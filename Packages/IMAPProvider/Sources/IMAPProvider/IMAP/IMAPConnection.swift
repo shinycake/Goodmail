@@ -109,9 +109,20 @@ actor IMAPConnection {
         }
     }
 
+    /// Subscribes the account to a mailbox, by its name on the wire.
+    func subscribe(to mailbox: String) async throws {
+        try await exclusively { connection in
+            try connection.requireAuthenticated()
+            _ = try await connection.run(.subscribe(mailbox))
+        }
+    }
+
+    /// Renames a mailbox, and with it every mailbox under it. Whichever is selected may then be known by a name
+    /// that is no longer its own, so none counts as selected after.
     func rename(_ mailbox: String, to name: String) async throws {
         try await exclusively { connection in
             try connection.requireAuthenticated()
+            connection.state = .authenticated
             _ = try await connection.run(.rename(mailbox, to: name))
         }
     }
@@ -130,14 +141,24 @@ actor IMAPConnection {
     /// Opens `mailbox`, by its name on the wire, for searching and fetching.
     @discardableResult
     func select(_ mailbox: String) async throws -> IMAPSelection {
+        try await exclusively { connection in try await connection.open(mailbox) }
+    }
+
+    /// `mailbox` as it is open, when it is the one selected, and opened when it isn't.
+    func selection(of mailbox: String) async throws -> IMAPSelection {
         try await exclusively { connection in
-            try connection.requireAuthenticated()
-            // A failed SELECT leaves no mailbox selected (RFC 3501 §6.3.1).
-            connection.state = .authenticated
-            let selection = try IMAPSelection(mailbox: mailbox, reply: try await connection.run(.select(mailbox)))
-            connection.state = .selected(selection)
-            return selection
+            if case .selected(let selection) = connection.state, selection.mailbox == mailbox { return selection }
+            return try await connection.open(mailbox)
         }
+    }
+
+    private func open(_ mailbox: String) async throws -> IMAPSelection {
+        try requireAuthenticated()
+        // A failed SELECT leaves no mailbox selected (RFC 3501 §6.3.1).
+        state = .authenticated
+        let selection = try IMAPSelection(mailbox: mailbox, reply: try await run(.select(mailbox)))
+        state = .selected(selection)
+        return selection
     }
 
     /// Whether the server supports `capability`, such as IDLE.
@@ -235,12 +256,16 @@ actor IMAPConnection {
         }
     }
 
+    /// Whether the server names the UIDs expunged from a mailbox, as it does once QRESYNC is enabled (RFC 7162
+    /// §3.2.5). Without it an expunge shows only in the mailbox's message count.
+    var namesExpungedUIDs: Bool { enabled.contains("QRESYNC") }
+
     /// What changed in the selected mailbox after `modSeq`: the UIDs whose flags changed, and when QRESYNC is
     /// enabled, the UIDs expunged. Without QRESYNC the server can't say which were.
     func changes(sinceModSeq modSeq: UInt64) async throws -> (flagged: [UInt32], expunged: IMAPExpunges) {
         try await exclusively { connection in
             try connection.requireSelected()
-            let vanished = connection.enabled.contains("QRESYNC")
+            let vanished = connection.namesExpungedUIDs
             let reply = try await connection.run(.uidFetchChanged(sinceModSeq: modSeq, vanished: vanished))
             let flagged = reply.data.compactMap { IMAPFetch(response: $0)?.items["UID"]?.number }
             guard vanished else { return (flagged, .unnamed) }

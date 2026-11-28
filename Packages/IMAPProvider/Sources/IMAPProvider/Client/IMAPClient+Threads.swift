@@ -58,6 +58,11 @@ extension IMAPClient {
 
     /// The summaries of these threads, from the messages already `known` and the headers of the rest of their
     /// messages, which the index names. Messages that are gone leave the index; a thread with none left is missing.
+    ///
+    /// An entry goes once the fetch finds its message gone, not once the sync has stored what was fetched, and that
+    /// leaves a gap. A sync that fetches a thread here and then fails to store it asks `changes(since:)` again from
+    /// the same cursor, and the expunged UID no longer names its thread. The store then keeps the thread as it was
+    /// until something else changes it or the cursor expires. Nothing here hears whether the store took a fetch.
     func threads(
         _ threadIDs: Set<String>, known: [FolderMessage], in folders: Folders, on connection: IMAPConnection
     ) async throws -> ThreadFetch {

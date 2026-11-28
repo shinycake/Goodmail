@@ -58,9 +58,13 @@ public struct OutlookClient: MailProvider {
         return ThreadPage(threads: fetch.found, nextPageToken: page.nextLink?.absoluteString)
     }
 
+    /// The index then holds each of these conversations' messages as they are now: what was fetched, without the
+    /// entries it had before for messages that are gone. An entry written while the fetch ran, as `changes(since:)`
+    /// writes one for a message that just arrived, is newer than the fetch and stays.
     public func threads(withIDs ids: [String]) async throws -> ThreadFetch {
         let directory = try await folderDirectory()
         let accountID = graph.session.accountID
+        let before = try index.indexEntries(inThreads: ids, account: accountID)
         var summaries: [String: ThreadSummary] = [:]
         var entries: [MessageIndexEntry] = []
         try await withThrowingTaskGroup(of: (String, [GraphMessage]).self) { group in
@@ -73,6 +77,9 @@ public struct OutlookClient: MailProvider {
                 entries += messages.map { MessageIndexEntry(key: $0.id, threadID: id) }
             }
         }
+        let fetched = Set(entries.map(\.key))
+        try index.forgetIndexEntries(
+            withKeys: before.map(\.key).filter { !fetched.contains($0) }, account: accountID)
         try index.record(entries, account: accountID)
         return ThreadFetch(found: ids.compactMap { summaries[$0] }, missing: ids.filter { summaries[$0] == nil })
     }

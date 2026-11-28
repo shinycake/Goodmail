@@ -24,9 +24,11 @@ struct GraphTransport: Sendable {
         return try await get(query.isEmpty ? url : url.appending(queryItems: query))
     }
 
-    /// A URL Graph handed back whole, such as a page's `@odata.nextLink`.
-    func get<Response: Decodable>(_ url: URL) async throws -> Response {
-        let data = try await send(url, method: "GET", payload: nil)
+    /// A URL Graph handed back whole, such as a page's `@odata.nextLink`. `pageSize` asks for pages of up to that
+    /// many items; `nil` leaves the size to Graph. A link carries its query but no headers, so every page of a walk
+    /// asks again.
+    func get<Response: Decodable>(_ url: URL, pageSize: Int? = nil) async throws -> Response {
+        let data = try await send(url, method: "GET", payload: nil, pageSize: pageSize)
         return try JSONDecoder.graph.decode(Response.self, from: data)
     }
 
@@ -45,7 +47,8 @@ struct GraphTransport: Sendable {
     /// token: a URL that came back from elsewhere, such as a tampered page token, is refused.
     @discardableResult
     func send(
-        _ url: URL, method: String, payload: (data: Data, type: String)?, replay: Replay = .safe
+        _ url: URL, method: String, payload: (data: Data, type: String)?, replay: Replay = .safe,
+        pageSize: Int? = nil
     ) async throws -> Data {
         guard url.absoluteString.hasPrefix(Self.baseURL.absoluteString) else { throw ProviderError.rejected }
         var attempt = 0
@@ -53,8 +56,7 @@ struct GraphTransport: Sendable {
             var request = URLRequest(url: url)
             request.httpMethod = method
             request.setValue("Bearer \(try await session.validAccessToken())", forHTTPHeaderField: "Authorization")
-            // IDs that survive a move to another folder, so a moved message keeps its place in the store.
-            request.setValue(#"IdType="ImmutableId""#, forHTTPHeaderField: "Prefer")
+            request.setValue(Self.preferences(pageSize: pageSize), forHTTPHeaderField: "Prefer")
             if let payload {
                 request.setValue(payload.type, forHTTPHeaderField: "Content-Type")
                 request.httpBody = payload.data
@@ -70,6 +72,13 @@ struct GraphTransport: Sendable {
 }
 
 extension GraphTransport {
+    /// The `Prefer` header: IDs that survive a move to another folder, so a moved message keeps its place in the
+    /// store, and with `pageSize`, pages of up to that many items (`odata.maxpagesize`), as one list of preferences
+    /// (RFC 7240 §2).
+    static func preferences(pageSize: Int?) -> String {
+        ([#"IdType="ImmutableId""#] + (pageSize.map { ["odata.maxpagesize=\($0)"] } ?? [])).joined(separator: ", ")
+    }
+
     /// The longest a throttled request waits for Graph's `Retry-After` before trying again.
     static let longestWait = Duration.seconds(60)
 

@@ -23,8 +23,12 @@ actor IMAPSession {
 
     /// Runs `operation` after every operation started before it. Servers drop idle connections, saying BYE, ending
     /// the stream or leaving a socket that fails on the next write; whichever way, the connection closes, and
-    /// `operation` runs once more on a new one. Operations read, or make changes that are the same when made twice,
-    /// except COPY: a connection lost between the server's copy and its reply files a second copy, which shows as one
+    /// `operation` runs once more on a new one.
+    ///
+    /// So an operation can run again over a change the server made and never answered for. Reads and flag changes
+    /// come out the same. A move or an expunge finds its messages gone the second time and has nothing left to do,
+    /// which a Delete Forever, finding nothing in Trash, reports as `ProviderError.rejected`: the outbox answers
+    /// that by fetching the thread as the server has it. A COPY or an APPEND files a second copy, which shows as one
     /// message, since threads count copies once.
     func run<T: Sendable>(_ operation: @escaping @Sendable (IMAPConnection) async throws -> T) async throws -> T {
         try await queue.run {

@@ -162,7 +162,9 @@ struct ICloudSendTests {
 
         let key = MessageKey(folder: "Drafts", uidValidity: 4, uid: 8).rawValue
         #expect(saved == Message.ID(accountID: IMAPClientTests.account, messageID: key), "for the next save to replace")
-        #expect(index.all.map(\.key) == [key])
-        #expect(index.all.map(\.threadID) == ["d@x"])
+        #expect(
+            index.all.map(\.key) == [old.messageID, key],
+            "the old draft's entry is how the next changes(since:) knows its thread")
+        #expect(index.all.map(\.threadID) == ["d@x", "d@x"])
     }
 }

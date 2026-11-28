@@ -20,7 +20,7 @@ extension OutlookClient {
             ])
         var deletedItems: URL?
         if let folder = try await folderDirectory().wellKnown[.deleteditems] {
-            deletedItems = try await readDelta(from: Self.deltaStart(in: folder)).next
+            deletedItems = try await deltaLink(endingRoundFrom: Self.deltaStart(in: folder))
         }
         let newest = latest.value.first
         return OutlookCursor(
@@ -32,8 +32,10 @@ extension OutlookClient {
     /// Throws `ProviderError.cursorExpired` for a cursor this client didn't write, and when Graph no longer keeps
     /// the Deleted Items delta it names.
     ///
-    /// Everything is read before the index changes, so a sync that fails partway leaves the index as it was and its
-    /// retry, from the same cursor, finds the same deleted messages' conversations.
+    /// The index says which conversation a deleted message was in, and nothing else does, so this never takes an
+    /// entry out of it. The sync asks again from the same cursor when anything after failed, here or in fetching
+    /// and storing the conversations, and finds the same deleted messages' conversations. A deleted message's entry
+    /// goes when its conversation is fetched and found without it (`threads(withIDs:)`).
     public func changes(since cursor: String) async throws -> ChangeSet {
         let old = try OutlookCursor(cursor)
         let accountID = graph.session.accountID
@@ -44,9 +46,6 @@ extension OutlookClient {
         var threadIDs = Set(try index.indexEntries(withKeys: gone, account: accountID).map(\.threadID))
         threadIDs.formUnion((delta?.changed ?? []).compactMap(\.conversationId))
         threadIDs.formUnion(modified.compactMap(\.conversationId))
-        // Forget before recording: a message restored from Deleted Items is reported removed there and modified
-        // where it went, and stays in the index.
-        try index.forgetIndexEntries(withKeys: gone, account: accountID)
         try index.record(
             modified.compactMap { message in
                 message.conversationId.map { MessageIndexEntry(key: message.id, threadID: $0) }
@@ -75,19 +74,13 @@ extension OutlookClient {
         return messages
     }
 
-    /// Every round of a delta query from `url`: what changed, what went, and the link for next time.
+    /// Every page of a round of a delta query from `url`: what changed, what went, and the link for next time.
     private func readDelta(from url: URL) async throws -> DeltaRound {
         var changed: [DeltaMessage] = []
         var removed: [DeltaMessage] = []
         var url = url
         while true {
-            let page: GraphDeltaPage<DeltaMessage>
-            do {
-                page = try await graph.get(url)
-            } catch let error as GraphError where error.status == 410 {
-                // Graph forgot this delta's state; only a full sync catches up.
-                throw ProviderError.cursorExpired
-            }
+            let page: GraphDeltaPage<DeltaMessage> = try await deltaPage(url)
             for message in page.value {
                 if message.removed == nil { changed.append(message) } else { removed.append(message) }
             }
@@ -95,6 +88,37 @@ extension OutlookClient {
             case .next(let next): url = next
             case .delta(let delta): return DeltaRound(changed: changed, removed: removed, next: delta)
             }
+        }
+    }
+
+    /// The delta link a round from `url` ends with, for a new cursor. Graph gives the link only once the round has
+    /// listed everything in the folder: asking for the latest link outright is documented for directory and file
+    /// resources, not for mail. So the round is walked in pages as large as Graph will give, and nothing of a page
+    /// is read but its link.
+    ///
+    /// Only this walk asks for a page size. A round that `readDelta` reads names messages by ID, which have to be
+    /// the immutable IDs the index holds, so that request's one preference is left as it has always been sent.
+    private func deltaLink(endingRoundFrom url: URL) async throws -> URL {
+        var url = url
+        while true {
+            let link: GraphDeltaLink = try await deltaPage(url, pageSize: Self.walkPageSize)
+            switch link {
+            case .next(let next): url = next
+            case .delta(let delta): return delta
+            }
+        }
+    }
+
+    /// The most messages this client asks Graph for in a page anywhere. It is a preference: Graph gives fewer when
+    /// its own limit is lower.
+    private static let walkPageSize = 1000
+
+    private func deltaPage<Page: Decodable>(_ url: URL, pageSize: Int? = nil) async throws -> Page {
+        do {
+            return try await graph.get(url, pageSize: pageSize)
+        } catch let error as GraphError where error.status == 410 {
+            // Graph forgot this delta's state; only a full sync catches up.
+            throw ProviderError.cursorExpired
         }
     }
 

@@ -1,58 +1,56 @@
 import Foundation
+import MailCore
 import Testing
 
 @testable import IMAPProvider
 
-/// A sync's cursor is kept between launches, so cursors that earlier builds saved must read with the same tracking,
-/// and the ones this build saves must read in those builds.
+/// A sync's cursor is kept between launches, so one reads back as it was saved: each folder's counters, how its flag
+/// changes are found, and the label it gave its messages.
 struct IMAPCursorTests {
-    /// A cursor as earlier builds wrote it: Inbox on a CONDSTORE server, Notes without, its marks by UID and value.
+    /// Inbox on a CONDSTORE server, Notes without, its marks by UID and value, and an Archive, which gives no label.
+    /// One mark, as a dictionary's are saved in no set order.
+    private static let cursor = IMAPCursor(folders: [
+        "INBOX": IMAPCursor.Folder(
+            IMAPFolderStatus(uidValidity: 7, uidNext: 32, messageCount: 2, highestModSeq: 100),
+            label: "INBOX", tracking: .modSeq(100)),
+        "Notes": IMAPCursor.Folder(
+            IMAPFolderStatus(uidValidity: 9, uidNext: 13, messageCount: 3, highestModSeq: nil),
+            label: "Notes", tracking: .flagMarks([12: [.seen, .flagged]])),
+        "Archive": IMAPCursor.Folder(
+            IMAPFolderStatus(uidValidity: 4, uidNext: 1, messageCount: 0, highestModSeq: 3),
+            label: nil, tracking: .modSeq(3)),
+    ])
+
     private static let saved = #"""
-        {"folders":{"INBOX":{"highestModSeq":100,"messageCount":2,"uidNext":32,"uidValidity":7},\#
-        "Notes":{"messageCount":3,"uidNext":13,"uidValidity":9}},"marks":{"Notes":[10,1,12,3]}}
+        {"folders":{"Archive":{"highestModSeq":3,"messageCount":0,"uidNext":1,"uidValidity":4},\#
+        "INBOX":{"highestModSeq":100,"messageCount":2,"uidNext":32,"uidValidity":7},\#
+        "Notes":{"messageCount":3,"uidNext":13,"uidValidity":9}},\#
+        "labels":{"INBOX":"INBOX","Notes":"Notes"},"marks":{"Notes":[12,3]}}
         """#
 
-    @Test func aSavedCursorReadsWithEachFoldersTracking() throws {
-        let cursor = try IMAPCursor(Self.saved)
-        #expect(
-            cursor.folders == [
-                "INBOX": IMAPCursor.Folder(
-                    IMAPFolderStatus(uidValidity: 7, uidNext: 32, messageCount: 2, highestModSeq: 100),
-                    tracking: .modSeq(100)),
-                "Notes": IMAPCursor.Folder(
-                    IMAPFolderStatus(uidValidity: 9, uidNext: 13, messageCount: 3, highestModSeq: nil),
-                    tracking: .flagMarks([10: [.seen], 12: [.seen, .flagged]])),
-            ])
-        #expect(try IMAPCursor(cursor.rawValue) == cursor)
+    @Test func aCursorIsSavedWithEachFoldersCountersLabelAndTracking() {
+        #expect(Self.cursor.rawValue == Self.saved)
     }
 
-    @Test func aFolderWithoutModSeqOrMarksComparesFromNothing() throws {
-        let cursor = try IMAPCursor(#"{"folders":{"INBOX":{"messageCount":3,"uidNext":13,"uidValidity":7}}}"#)
-        #expect(cursor.folders["INBOX"]?.tracking == .flagMarks([:]))
+    @Test func aSavedCursorReadsAsItWas() throws {
+        #expect(try IMAPCursor(Self.saved) == Self.cursor)
     }
 
-    /// Earlier builds kept a mailbox without mod-sequences at HIGHESTMODSEQ 0, where nothing ever changed.
-    @Test func aFolderSavedAtModSeqZeroComparesFlags() throws {
-        let cursor = try IMAPCursor(
-            #"{"folders":{"INBOX":{"highestModSeq":0,"messageCount":3,"uidNext":13,"uidValidity":7}}}"#)
-        #expect(cursor.folders["INBOX"]?.tracking == .flagMarks([:]))
-    }
-
-    @Test func aCursorIsSavedAsEarlierBuildsSavedIt() {
-        let cursor = IMAPCursor(folders: [
-            "INBOX": IMAPCursor.Folder(
-                IMAPFolderStatus(uidValidity: 7, uidNext: 32, messageCount: 2, highestModSeq: 100),
-                tracking: .modSeq(100))
-        ])
-        #expect(
-            cursor.rawValue
-                == #"{"folders":{"INBOX":{"highestModSeq":100,"messageCount":2,"uidNext":32,"uidValidity":7}}}"#)
+    /// Builds before folders' labels were kept saved the rest in the same shape. What their folders' messages were
+    /// stored under is unknown, so such a cursor expires, once: the cursor taken after it has the labels.
+    @Test func aCursorSavedWithoutLabelsExpires() {
+        let before = #"""
+            {"folders":{"INBOX":{"highestModSeq":100,"messageCount":2,"uidNext":32,"uidValidity":7},\#
+            "Notes":{"messageCount":3,"uidNext":13,"uidValidity":9}},"marks":{"Notes":[10,1,12,3]}}
+            """#
+        #expect(throws: ProviderError.cursorExpired) { try IMAPCursor(before) }
+        #expect(throws: ProviderError.cursorExpired) { try IMAPCursor("not a cursor") }
     }
 
     @Test func onlyAFolderTrackedByModSeqCanBeUnchanged() {
         let status = IMAPFolderStatus(uidValidity: 7, uidNext: 13, messageCount: 3, highestModSeq: 5)
-        #expect(IMAPCursor.Folder(status, tracking: .modSeq(5)).isUnchanged(at: status))
-        #expect(!IMAPCursor.Folder(status, tracking: .modSeq(4)).isUnchanged(at: status))
-        #expect(!IMAPCursor.Folder(status, tracking: .flagMarks([:])).isUnchanged(at: status))
+        #expect(IMAPCursor.Folder(status, label: "INBOX", tracking: .modSeq(5)).isUnchanged(at: status))
+        #expect(!IMAPCursor.Folder(status, label: "INBOX", tracking: .modSeq(4)).isUnchanged(at: status))
+        #expect(!IMAPCursor.Folder(status, label: "INBOX", tracking: .flagMarks([:])).isUnchanged(at: status))
     }
 }

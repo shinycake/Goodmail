@@ -43,7 +43,10 @@ struct FlagChangesTests {
             MessageIndexEntry(key: key(12), threadID: "star@x", internetMessageID: "star@x"),
         ])
         let cursor = IMAPCursor(
-            folders: ["INBOX": IMAPCursor.Folder(Self.inbox, tracking: .flagMarks([10: [.seen], 11: [], 12: [.seen]]))])
+            folders: [
+                "INBOX": IMAPCursor.Folder(
+                    Self.inbox, label: "INBOX", tracking: .flagMarks([10: [.seen], 11: [], 12: [.seen]]))
+            ])
         let client = IMAPClientTests.client(
             [
                 Self.login, Self.status, IMAPClientTests.select("INBOX", tag: 5, exists: 3),
@@ -70,7 +73,8 @@ struct FlagChangesTests {
         #expect(next.folders["INBOX"]?.tracking == .flagMarks([10: [.seen], 11: [.seen], 12: [.seen, .flagged]]))
     }
 
-    @Test func aCursorFromBeforeMarksTakesThemWithoutNamingAnything() async throws {
+    /// A message whose marks the cursor lacks, as one below the window when the cursor was taken.
+    @Test func aCursorWithoutAMessagesMarksTakesThemWithoutNamingAnything() async throws {
         let client = IMAPClientTests.client(
             [
                 Self.login, Self.status, IMAPClientTests.select("INBOX", tag: 5, exists: 3),
@@ -82,9 +86,11 @@ struct FlagChangesTests {
             ].joined(separator: "\n"),
             index: MemoryIndex())
 
-        // As builds from before marks were kept wrote it.
-        let changes = try await client.changes(
-            since: #"{"folders":{"INBOX":{"messageCount":3,"uidNext":13,"uidValidity":7}}}"#)
+        let cursor = IMAPCursor(folders: [
+            "INBOX": IMAPCursor.Folder(Self.inbox, label: "INBOX", tracking: .flagMarks([:]))
+        ])
+
+        let changes = try await client.changes(since: cursor.rawValue)
 
         #expect(changes.threadIDs.isEmpty)
         #expect(try IMAPCursor(changes.cursor).folders["INBOX"]?.tracking == .flagMarks([10: [.seen]]))
@@ -94,7 +100,7 @@ struct FlagChangesTests {
         let client = IMAPClientTests.client(
             [Self.login, Self.status, IMAPClientTests.select("INBOX", tag: 5, exists: 3)].joined(separator: "\n"),
             index: MemoryIndex())
-        let cursor = IMAPCursor(folders: ["INBOX": IMAPCursor.Folder(Self.inbox, tracking: .modSeq(5))])
+        let cursor = IMAPCursor(folders: ["INBOX": IMAPCursor.Folder(Self.inbox, label: "INBOX", tracking: .modSeq(5))])
 
         await #expect(throws: ProviderError.cursorExpired) { try await client.changes(since: cursor.rawValue) }
     }
@@ -117,7 +123,9 @@ struct FlagChangesTests {
                 """,
             ].joined(separator: "\n"),
             index: MemoryIndex())
-        let cursor = IMAPCursor(folders: ["INBOX": IMAPCursor.Folder(Self.inbox, tracking: .flagMarks([10: [.seen]]))])
+        let cursor = IMAPCursor(folders: [
+            "INBOX": IMAPCursor.Folder(Self.inbox, label: "INBOX", tracking: .flagMarks([10: [.seen]]))
+        ])
 
         let changes = try await client.changes(since: cursor.rawValue)
 

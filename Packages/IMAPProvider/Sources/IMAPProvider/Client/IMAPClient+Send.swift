@@ -41,6 +41,9 @@ extension IMAPClient: DirectSending {
         return saved.map { Message.ID(accountID: accountID, messageID: $0.rawValue) }
     }
 
+    /// Expunges the draft. Its index entry stays for a server that will name the UID as gone, so the next
+    /// `changes(since:)` can read from it which thread to fetch again without the draft, and is forgotten for one
+    /// that won't (`settleEntries(ofRemoved:on:)`).
     public func deleteDraft(_ message: Message.ID) async throws {
         guard let key = MessageKey(rawValue: message.messageID) else { return }
         try await session.run { connection in
@@ -48,7 +51,7 @@ extension IMAPClient: DirectSending {
                 try await connection.select(key.folder).uidValidity == key.uidValidity
             else { return }
             try await connection.expunge([key.uid])
-            try index.forgetIndexEntries(withKeys: [key.rawValue], account: accountID)
+            try await settleEntries(ofRemoved: [key], on: connection)
         }
     }
 

@@ -20,11 +20,6 @@ struct SMTPConversation {
     }
 
     @discardableResult
-    mutating func send(_ data: Data, expect codes: Int...) async throws -> SMTPReply {
-        try await send(data, expect: codes)
-    }
-
-    @discardableResult
     mutating func send(_ data: Data, expect codes: [Int]) async throws -> SMTPReply {
         try await transport.send(data)
         return try await expect(codes)
@@ -35,9 +30,13 @@ struct SMTPConversation {
         try await expect(codes)
     }
 
+    /// The server's next reply, which has `timeout` to come: the minute any command gets, unless the caller knows
+    /// the server needs longer.
     @discardableResult
-    mutating func expect(_ codes: [Int]) async throws -> SMTPReply {
-        let reply = try await nextReply()
+    mutating func expect(
+        _ codes: [Int], within timeout: Duration = MailTransportLimits.stall
+    ) async throws -> SMTPReply {
+        let reply = try await nextReply(within: timeout)
         guard codes.contains(reply.code) else { throw SMTPError.refused(reply) }
         return reply
     }
@@ -48,10 +47,10 @@ struct SMTPConversation {
         reader = SMTPReader()
     }
 
-    private mutating func nextReply() async throws -> SMTPReply {
+    private mutating func nextReply(within timeout: Duration) async throws -> SMTPReply {
         while true {
             if let reply = try reader.next() { return reply }
-            let bytes = try await transport.receive()
+            let bytes = try await transport.receive(timeout: timeout)
             guard !bytes.isEmpty else { throw SMTPError.closed }
             reader.append(bytes)
         }

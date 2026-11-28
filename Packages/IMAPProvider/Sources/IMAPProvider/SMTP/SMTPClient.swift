@@ -74,8 +74,14 @@ struct SMTPClient: Sendable {
             }
         }
         messageWent = true
-        try await conversation.send(SMTPEnvelope.dotStuffed(envelope.message) + Data(".\r\n".utf8), expect: 250)
+        try await conversation.transport.send(SMTPEnvelope.dotStuffed(envelope.message) + Data(".\r\n".utf8))
+        try await conversation.expect([250], within: Self.acceptanceWait)
     }
+
+    /// How long the server gets to answer the end of a message (RFC 5321 §4.5.3.2.6). It files and scans the
+    /// message before it answers, and one slow over a large message has usually accepted it: giving up after the
+    /// minute other replies get would send the message again.
+    static let acceptanceWait = Duration.seconds(600)
 
     /// The message is sent; a QUIT that fails changes nothing.
     private func quit(_ conversation: SMTPConversation) async {

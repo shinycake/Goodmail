@@ -55,7 +55,10 @@ struct OutlookSyncTests {
         #expect(next.readAtModifiedSince == ["m4"])
         #expect(next.deletedItems == URL(string: Self.trashDelta + "?$deltatoken=d2"))
         #expect(
-            index.all == [MessageIndexEntry(key: "m4", threadID: "c2"), MessageIndexEntry(key: "m6", threadID: "c6")])
+            index.all == [
+                MessageIndexEntry(key: "m4", threadID: "c2"), MessageIndexEntry(key: "m6", threadID: "c6"),
+                MessageIndexEntry(key: "m9", threadID: "c7"),
+            ], "the deleted message stays in the index until its conversation is fetched again")
 
         let query = try #require(graph.requests.first { $0.query("$orderby") == "lastModifiedDateTime" })
         #expect(query.query("$filter") == "lastModifiedDateTime ge 2026-11-10T09:30:00Z")
@@ -79,6 +82,36 @@ struct OutlookSyncTests {
 
         let retry = try await OutlookClient.signedIn(to: FixtureGraph(Self.mailbox), index: index)
         #expect(try await retry.changes(since: Self.cursor.rawValue).threadIDs.contains("c7"))
+    }
+
+    /// The sync keeps its cursor until the changed conversations are fetched and stored, so the next sync asks for
+    /// the same changes again, and the index is all that says which conversation a deleted message was in.
+    @Test func aSyncThatFailsAfterChangesFindsTheDeletedMessagesConversationWhenItRunsAgain() async throws {
+        let index = MemoryIndex([MessageIndexEntry(key: "m9", threadID: "c7")])
+        let failing = try await OutlookClient.signedIn(
+            to: FixtureGraph { $0.query("$filter") == "conversationId eq 'c7'" ? "status-400" : Self.mailbox($0) },
+            index: index)
+        #expect(try await failing.changes(since: Self.cursor.rawValue).threadIDs.contains("c7"))
+        await #expect(throws: GraphError.self) { try await failing.threads(withIDs: ["c7"]) }
+
+        let retry = try await OutlookClient.signedIn(to: FixtureGraph(Self.mailbox), index: index)
+        #expect(try await retry.changes(since: Self.cursor.rawValue).threadIDs.contains("c7"))
+        #expect(try await retry.threads(withIDs: ["c7"]).missing == ["c7"])
+        #expect(!index.all.contains { $0.threadID == "c7" }, "fetched and found gone, the message leaves the index")
+    }
+
+    @Test func aFetchedConversationsEntriesAreTheMessagesItHasNow() async throws {
+        let index = MemoryIndex([
+            MessageIndexEntry(key: "m1", threadID: "c1"), MessageIndexEntry(key: "deleted", threadID: "c1"),
+            MessageIndexEntry(key: "m4", threadID: "c2"),
+        ])
+        let outlook = try await OutlookClient.signedIn(to: FixtureGraph(Self.mailbox), index: index)
+        _ = try await outlook.threads(withIDs: ["c1"])
+        #expect(
+            index.all == [
+                MessageIndexEntry(key: "m1", threadID: "c1"), MessageIndexEntry(key: "m3", threadID: "c1"),
+                MessageIndexEntry(key: "m4", threadID: "c2"),
+            ], "c1 lost the message that is gone and gained the one that came; c2 wasn't fetched")
     }
 
     @Test func fetchedConversationsGoIntoTheIndex() async throws {

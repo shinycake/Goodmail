@@ -5,18 +5,24 @@ extension IMAPClient {
     /// Compares every folder's STATUS with the cursor's, and reads what changed in the folders that differ: new UIDs,
     /// flags changed since the folder's HIGHESTMODSEQ, and with QRESYNC the UIDs expunged. Without CONDSTORE, a flag
     /// change leaves STATUS as it was, so every folder's latest messages are compared with the cursor's flags. Throws
-    /// `ProviderError.cursorExpired` when a folder was added, removed or renamed, when a folder's UIDVALIDITY changed,
-    /// when a folder stopped reporting a HIGHESTMODSEQ, and when messages were expunged from a server that can't say
-    /// which.
+    /// `ProviderError.cursorExpired` when a folder was added, removed or renamed, when a folder's role changed, so
+    /// its stored threads have a label it no longer gives, when a folder's UIDVALIDITY changed, when a folder stopped
+    /// reporting a HIGHESTMODSEQ, and when messages were expunged from a server that can't say which.
+    ///
+    /// The index says which thread an expunged UID was in, and nothing else does. This only reads it, so asking
+    /// again from the same cursor names the same threads: the session asks again on a new connection when this one
+    /// drops partway, and the sync does when fetching or storing the threads failed after this returned. An expunged
+    /// message's entry goes when its thread is fetched and found without it (`threads(_:known:in:on:)`).
     public func changes(since cursor: String) async throws -> ChangeSet {
         let old = try IMAPCursor(cursor)
         return try await session.run { connection in
             let folders = Folders(try await connection.mailboxes())
             let pairs = folders.all.compactMap { folder in old.folders[folder.wireName].map { (folder, then: $0) } }
-            // Every folder is in the cursor, and every folder in the cursor is still there.
-            guard pairs.count == folders.all.count, pairs.count == old.folders.count else {
-                throw ProviderError.cursorExpired
-            }
+            // Every folder is in the cursor, every folder in the cursor is still there, and each gives its messages
+            // the label it gave them then.
+            guard pairs.count == folders.all.count, pairs.count == old.folders.count,
+                pairs.allSatisfy({ folder, then in Folders.label(of: folder) == then.label })
+            else { throw ProviderError.cursorExpired }
             var next: [String: IMAPCursor.Folder] = [:]
             var threadIDs: Set<String> = []
             for (folder, then) in pairs {
@@ -27,7 +33,7 @@ extension IMAPClient {
                 }
                 let changed = try await changedThreads(in: folder, from: then, to: status, on: connection)
                 threadIDs.formUnion(changed.threadIDs)
-                next[folder.wireName] = IMAPCursor.Folder(status, tracking: changed.tracking)
+                next[folder.wireName] = IMAPCursor.Folder(status, label: then.label, tracking: changed.tracking)
             }
             return ChangeSet(threadIDs: threadIDs, cursor: IMAPCursor(folders: next).rawValue)
         }
@@ -56,8 +62,8 @@ extension IMAPClient {
             let goneKeys = uids.map {
                 MessageKey(folder: folder.wireName, uidValidity: then.uidValidity, uid: $0).rawValue
             }
+            // Read, not forgotten: see `changes(since:)`.
             threadIDs.formUnion(try index.indexEntries(withKeys: goneKeys, account: accountID).map(\.threadID))
-            try index.forgetIndexEntries(withKeys: goneKeys, account: accountID)
         }
         return (threadIDs, tracking)
     }
@@ -84,20 +90,21 @@ extension IMAPClient {
         }
     }
 
-    /// Where each folder stands at `status`, for a new cursor. A folder without a HIGHESTMODSEQ is selected for its
-    /// latest messages' flags, to compare.
+    /// Where each folder stands at `status`, and the label it gives, for a new cursor. A folder without a
+    /// HIGHESTMODSEQ is selected for its latest messages' flags, to compare.
     func cursorFolders(
         _ statuses: [(folder: IMAPMailbox, status: IMAPFolderStatus)], on connection: IMAPConnection
     ) async throws -> [String: IMAPCursor.Folder] {
         var cursor: [String: IMAPCursor.Folder] = [:]
         for (folder, status) in statuses {
+            let tracking: IMAPCursor.ChangeTracking
             if let modSeq = status.highestModSeq {
-                cursor[folder.wireName] = IMAPCursor.Folder(status, tracking: .modSeq(modSeq))
+                tracking = .modSeq(modSeq)
             } else {
                 try await connection.select(folder.wireName)
-                let marks = try await connection.flagMarks(ofLast: FlagMarks.window)
-                cursor[folder.wireName] = IMAPCursor.Folder(status, tracking: .flagMarks(marks))
+                tracking = .flagMarks(try await connection.flagMarks(ofLast: FlagMarks.window))
             }
+            cursor[folder.wireName] = IMAPCursor.Folder(status, label: Folders.label(of: folder), tracking: tracking)
         }
         return cursor
     }

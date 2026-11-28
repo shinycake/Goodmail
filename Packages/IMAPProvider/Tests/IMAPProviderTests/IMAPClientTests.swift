@@ -30,6 +30,12 @@ struct IMAPClientTests {
         S: A4 OK LIST completed
         """#
 
+    /// The label each folder `login` lists gives its messages.
+    static let folderLabels: [String: String?] = [
+        "INBOX": SystemLabel.inbox, "Sent Messages": SystemLabel.sent, "Deleted Messages": SystemLabel.trash,
+        "Junk": SystemLabel.spam, "Drafts": SystemLabel.draft, "Archive": nil, "&BeIF0QXVBdMF1A-": "&BeIF0QXVBdMF1A-",
+    ]
+
     static func select(_ mailbox: String, tag: Int, uidValidity: UInt32 = 7, exists: Int = 2) -> String {
         """
         C: A\(tag) SELECT "\(mailbox)"
@@ -186,16 +192,11 @@ struct IMAPClientTests {
             MessageIndexEntry(key: key(30), threadID: "gone@x", internetMessageID: "gone@x"),
             MessageIndexEntry(key: key(31), threadID: "flag@x", internetMessageID: "flag@x"),
         ])
-        let unchanged = IMAPCursor.Folder(
-            IMAPFolderStatus(uidValidity: 9, uidNext: 4, messageCount: 1, highestModSeq: 5), tracking: .modSeq(5))
-        var folders = Dictionary(
-            uniqueKeysWithValues: [
-                "Sent Messages", "Deleted Messages", "Junk", "Drafts", "Archive", "&BeIF0QXVBdMF1A-",
-            ].map {
-                ($0, unchanged)
-            })
+        let unchanged = IMAPFolderStatus(uidValidity: 9, uidNext: 4, messageCount: 1, highestModSeq: 5)
+        var folders = Self.folderLabels.mapValues { IMAPCursor.Folder(unchanged, label: $0, tracking: .modSeq(5)) }
         folders["INBOX"] = IMAPCursor.Folder(
-            IMAPFolderStatus(uidValidity: 7, uidNext: 32, messageCount: 2, highestModSeq: 100), tracking: .modSeq(100))
+            IMAPFolderStatus(uidValidity: 7, uidNext: 32, messageCount: 2, highestModSeq: 100),
+            label: SystemLabel.inbox, tracking: .modSeq(100))
         let cursor = IMAPCursor(folders: folders).rawValue
         let status = { (tag: Int, name: String, line: String) in
             "C: A\(tag) STATUS \"\(name)\" (MESSAGES UIDNEXT UIDVALIDITY HIGHESTMODSEQ)\nS: * STATUS \"\(name)\" (\(line))\nS: A\(tag) OK"
@@ -233,20 +234,22 @@ struct IMAPClientTests {
         let changes = try await client.changes(since: cursor)
 
         #expect(changes.threadIDs == ["gone@x", "flag@x", "new@x"])
-        #expect(index.all.map(\.threadID) == ["flag@x", "new@x"], "the expunged message leaves the index")
+        #expect(
+            index.all.map(\.threadID) == ["gone@x", "flag@x", "new@x"],
+            "the expunged message stays in the index until its thread is fetched again")
         let next = try IMAPCursor(changes.cursor)
         #expect(
             next.folders["INBOX"]
                 == IMAPCursor.Folder(
                     IMAPFolderStatus(uidValidity: 7, uidNext: 33, messageCount: 2, highestModSeq: 104),
-                    tracking: .modSeq(104)))
-        #expect(next.folders["Junk"] == unchanged)
+                    label: SystemLabel.inbox, tracking: .modSeq(104)))
+        #expect(next.folders["Junk"] == folders["Junk"])
     }
 
     @Test func aChangedFolderListOrUIDValidityExpiresTheCursor() async throws {
-        let status = IMAPCursor.Folder(
-            IMAPFolderStatus(uidValidity: 7, uidNext: 1, messageCount: 0, highestModSeq: 1), tracking: .modSeq(1))
-        let onlyInbox = IMAPCursor(folders: ["INBOX": status])
+        let status = IMAPFolderStatus(uidValidity: 7, uidNext: 1, messageCount: 0, highestModSeq: 1)
+        let onlyInbox = IMAPCursor(
+            folders: ["INBOX": IMAPCursor.Folder(status, label: SystemLabel.inbox, tracking: .modSeq(1))])
         await #expect(throws: ProviderError.cursorExpired) {
             try await Self.client(Self.login, index: MemoryIndex()).changes(since: onlyInbox.rawValue)
         }
@@ -254,8 +257,8 @@ struct IMAPClientTests {
             try await Self.client(Self.login, index: MemoryIndex()).changes(since: "not a cursor")
         }
 
-        let names = ["INBOX", "Sent Messages", "Deleted Messages", "Junk", "Drafts", "Archive", "&BeIF0QXVBdMF1A-"]
-        let everyFolder = IMAPCursor(folders: Dictionary(uniqueKeysWithValues: names.map { ($0, status) }))
+        let everyFolder = IMAPCursor(
+            folders: Self.folderLabels.mapValues { IMAPCursor.Folder(status, label: $0, tracking: .modSeq(1)) })
         let rebuilt = """
             C: A5 STATUS "INBOX" (MESSAGES UIDNEXT UIDVALIDITY HIGHESTMODSEQ)
             S: * STATUS "INBOX" (MESSAGES 0 UIDNEXT 1 UIDVALIDITY 8 HIGHESTMODSEQ 1)

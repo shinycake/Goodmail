@@ -51,7 +51,7 @@ struct CopyPlanTests {
 }
 
 struct ICloudActionTests {
-    @Test func archivingMovesTheInboxCopiesAndKeepsTheIndexCurrent() async throws {
+    @Test func archivingMovesTheInboxCopiesAndIndexesThemWhereTheyLand() async throws {
         let inbox = { (uid: UInt32) in MessageKey(folder: "INBOX", uidValidity: 7, uid: uid).rawValue }
         let sent = MessageKey(folder: "Sent Messages", uidValidity: 9, uid: 3).rawValue
         let index = MemoryIndex([
@@ -62,123 +62,69 @@ struct ICloudActionTests {
         let client = IMAPClientTests.client(
             [
                 IMAPClientTests.login,
-                IMAPClientTests.select("INBOX", tag: 5),
-                "C: A6 UID FETCH 40:41 (UID FLAGS INTERNALDATE ENVELOPE BODY.PEEK[HEADER.FIELDS (REFERENCES CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.2048>)",
+                IMAPClientTests.select("Sent Messages", tag: 5, uidValidity: 9),
+                "C: A6 UID FETCH 3 (UID FLAGS INTERNALDATE ENVELOPE BODY.PEEK[HEADER.FIELDS (REFERENCES CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.2048>)",
+                IMAPClientTests.header(uid: 3, date: "1-Nov-2026 12:00:00 +0000", subject: "s", messageID: "s1@x"),
+                "S: A6 OK",
+                IMAPClientTests.select("INBOX", tag: 7),
+                "C: A8 UID FETCH 40:41 (UID FLAGS INTERNALDATE ENVELOPE BODY.PEEK[HEADER.FIELDS (REFERENCES CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.2048>)",
                 IMAPClientTests.header(uid: 40, date: "1-Nov-2026 09:00:00 +0000", subject: "a", messageID: "a0@x"),
                 IMAPClientTests.header(
                     uid: 41, flags: "", date: "2-Nov-2026 09:00:00 +0000", subject: "b", messageID: "a2@x"),
-                "S: A6 OK",
-                "C: A7 UID STORE 41 +FLAGS.SILENT (\\Seen)",
-                "S: A7 OK",
-                "C: A8 UID MOVE 40:41 \"Archive\"",
+                "S: A8 OK",
+                // The Inbox is still selected, and nothing changes in Sent.
+                "C: A9 UID STORE 41 +FLAGS.SILENT (\\Seen)",
+                "S: A9 OK",
+                "C: A10 UID MOVE 40:41 \"Archive\"",
                 "S: * OK [COPYUID 5 40:41 100:101] Moved",
                 "S: * 1 EXPUNGE",
                 "S: * 1 EXPUNGE",
-                "S: A8 OK Move completed",
-                IMAPClientTests.select("Sent Messages", tag: 9, uidValidity: 9),
-                "C: A10 UID FETCH 3 (UID FLAGS INTERNALDATE ENVELOPE BODY.PEEK[HEADER.FIELDS (REFERENCES CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.2048>)",
-                IMAPClientTests.header(uid: 3, date: "1-Nov-2026 12:00:00 +0000", subject: "s", messageID: "s1@x"),
-                "S: A10 OK",
+                "S: A10 OK Move completed",
             ].joined(separator: "\n"),
             index: index)
 
         try await client.perform(.modifyLabels(add: [], remove: ["INBOX", "UNREAD"]), onThread: "a0@x")
 
+        // On this QRESYNC server the entries of the Inbox's UIDs stay until the thread is fetched again
+        // (`RemovedEntriesTests`).
         #expect(
             index.all.map(\.key) == [
                 MessageKey(folder: "Archive", uidValidity: 5, uid: 100).rawValue,
                 MessageKey(folder: "Archive", uidValidity: 5, uid: 101).rawValue,
-                sent,
+                inbox(40), inbox(41), sent,
             ])
-        #expect(index.all.map(\.internetMessageID) == ["a0@x", "a2@x", "s1@x"])
+        #expect(index.all.map(\.internetMessageID) == ["a0@x", "a2@x", "a0@x", "a2@x", "s1@x"])
     }
 
-    @Test func addingALabelTwiceFilesOneCopy() async throws {
-        let work = "&BeIF0QXVBdMF1A-"
+    /// The UIDs an action changes are the ones it read. A folder remade in between has given them to other
+    /// messages, or to none.
+    @Test func aFolderRemadeWhileTheActionRunsIsLeftAsItIs() async throws {
         let index = MemoryIndex([
             MessageIndexEntry(
                 key: MessageKey(folder: "INBOX", uidValidity: 7, uid: 40).rawValue, threadID: "a0@x",
                 internetMessageID: "a0@x"),
             MessageIndexEntry(
-                key: MessageKey(folder: work, uidValidity: 3, uid: 5).rawValue, threadID: "a0@x",
-                internetMessageID: "a0@x"),
+                key: MessageKey(folder: "Sent Messages", uidValidity: 9, uid: 3).rawValue, threadID: "a0@x",
+                internetMessageID: "s1@x"),
         ])
-        let fetch = { (tag: Int, uid: UInt32) in
-            "C: A\(tag) UID FETCH \(uid) (UID FLAGS INTERNALDATE ENVELOPE BODY.PEEK[HEADER.FIELDS (REFERENCES CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.2048>)\n"
-                + IMAPClientTests.header(
-                    uid: uid, date: "1-Nov-2026 09:00:00 +0000", subject: "a", messageID: "a0@x")
-                + "\nS: A\(tag) OK"
+        let fetch = { (tag: Int, uid: UInt32, messageID: String) in
+            [
+                "C: A\(tag) UID FETCH \(uid) (UID FLAGS INTERNALDATE ENVELOPE BODY.PEEK[HEADER.FIELDS (REFERENCES CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.2048>)",
+                IMAPClientTests.header(uid: uid, date: "1-Nov-2026 09:00:00 +0000", subject: "a", messageID: messageID),
+                "S: A\(tag) OK",
+            ].joined(separator: "\n")
         }
         let client = IMAPClientTests.client(
             [
                 IMAPClientTests.login,
-                IMAPClientTests.select(work, tag: 5, uidValidity: 3), fetch(6, 5),
-                IMAPClientTests.select("INBOX", tag: 7), fetch(8, 40),
+                IMAPClientTests.select("Sent Messages", tag: 5, uidValidity: 9), fetch(6, 3, "s1@x"),
+                IMAPClientTests.select("INBOX", tag: 7), fetch(8, 40, "a0@x"),
+                #"C: A9 UID MOVE 40 "Deleted Messages""#, "S: * OK [COPYUID 2 40 15] Moved", "S: A9 OK",
+                IMAPClientTests.select("Sent Messages", tag: 10, uidValidity: 10),
             ].joined(separator: "\n"),
             index: index)
 
-        try await client.perform(.modifyLabels(add: [work], remove: []), onThread: "a0@x")
-
-        #expect(index.all.count == 2, "the Work folder already holds the message, so nothing is copied")
-    }
-
-    @Test func aCopyMovingWhereTheMessageIsAlreadyFiledIsRemoved() async throws {
-        let trashKey = MessageKey(folder: "Deleted Messages", uidValidity: 2, uid: 9).rawValue
-        let index = MemoryIndex([
-            MessageIndexEntry(
-                key: MessageKey(folder: "INBOX", uidValidity: 7, uid: 40).rawValue, threadID: "a0@x",
-                internetMessageID: "a0@x"),
-            MessageIndexEntry(key: trashKey, threadID: "a0@x", internetMessageID: "a0@x"),
-        ])
-        let fetch = { (tag: Int, uid: UInt32) in
-            "C: A\(tag) UID FETCH \(uid) (UID FLAGS INTERNALDATE ENVELOPE BODY.PEEK[HEADER.FIELDS (REFERENCES CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.2048>)\n"
-                + IMAPClientTests.header(
-                    uid: uid, date: "1-Nov-2026 09:00:00 +0000", subject: "a", messageID: "a0@x")
-                + "\nS: A\(tag) OK"
-        }
-        let client = IMAPClientTests.client(
-            [
-                IMAPClientTests.login,
-                IMAPClientTests.select("Deleted Messages", tag: 5, uidValidity: 2), fetch(6, 9),
-                IMAPClientTests.select("INBOX", tag: 7), fetch(8, 40),
-                #"C: A9 UID STORE 40 +FLAGS.SILENT (\Deleted)"#, "S: A9 OK",
-                "C: A10 UID EXPUNGE 40", "S: A10 OK",
-            ].joined(separator: "\n"),
-            index: index)
-
-        try await client.perform(.trash, onThread: "a0@x")
-
-        #expect(index.all.map(\.key) == [trashKey])
-    }
-
-    @Test func deleteForeverExpungesTheTrashCopiesAndForgetsThem() async throws {
-        let trash = { (uid: UInt32) in MessageKey(folder: "Deleted Messages", uidValidity: 2, uid: uid).rawValue }
-        let inbox = MessageKey(folder: "INBOX", uidValidity: 7, uid: 40).rawValue
-        let index = MemoryIndex([
-            MessageIndexEntry(key: trash(9), threadID: "a0@x", internetMessageID: "a0@x"),
-            MessageIndexEntry(key: trash(10), threadID: "a0@x", internetMessageID: "a1@x"),
-            MessageIndexEntry(key: inbox, threadID: "a0@x", internetMessageID: "a2@x"),
-        ])
-        let client = IMAPClientTests.client(
-            [
-                IMAPClientTests.login,
-                IMAPClientTests.select("Deleted Messages", tag: 5, uidValidity: 2),
-                "C: A6 UID FETCH 9:10 (UID FLAGS INTERNALDATE ENVELOPE BODY.PEEK[HEADER.FIELDS (REFERENCES CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.2048>)",
-                IMAPClientTests.header(uid: 9, date: "1-Nov-2026 09:00:00 +0000", subject: "a", messageID: "a0@x"),
-                IMAPClientTests.header(uid: 10, date: "2-Nov-2026 09:00:00 +0000", subject: "b", messageID: "a1@x"),
-                "S: A6 OK",
-                #"C: A7 UID STORE 9:10 +FLAGS.SILENT (\Deleted)"#, "S: A7 OK",
-                "C: A8 UID EXPUNGE 9:10", "S: * 1 EXPUNGE", "S: * 1 EXPUNGE", "S: A8 OK",
-                IMAPClientTests.select("INBOX", tag: 9),
-                "C: A10 UID FETCH 40 (UID FLAGS INTERNALDATE ENVELOPE BODY.PEEK[HEADER.FIELDS (REFERENCES CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.2048>)",
-                IMAPClientTests.header(uid: 40, date: "3-Nov-2026 09:00:00 +0000", subject: "c", messageID: "a2@x"),
-                "S: A10 OK",
-            ].joined(separator: "\n"),
-            index: index)
-
-        try await client.perform(.deleteForever, onThread: "a0@x")
-
-        #expect(index.all.map(\.key) == [inbox], "the Inbox copy stays")
+        await #expect(throws: ProviderError.rejected) { try await client.perform(.trash, onThread: "a0@x") }
     }
 
     @Test func aThreadTheIndexDoesntKnowIsNotFound() async throws {

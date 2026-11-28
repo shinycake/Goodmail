@@ -99,4 +99,31 @@ struct CapabilityTests {
         #expect(try await connection.supports("IDLE"))
         #expect(try await connection.supports("QRESYNC") == false)
     }
+
+    /// A rename moves the mailbox and every mailbox under it, so the name the connection has for the selected one
+    /// may be nobody's any more. Asked for by that name again, it is selected again, not taken as still open.
+    @Test(arguments: [("Trash", "Trash"), ("Trash/2026", "Trash")])
+    func aRenameLeavesNoMailboxCountedAsSelected(selected: String, renamed: String) async throws {
+        let transport = ScriptedTransport(
+            transcript: """
+                S: * OK ready
+                C: A1 LOGIN "dana@example.com" "secret"
+                S: A1 OK logged in
+                C: A2 SELECT "\(selected)"
+                S: * OK [UIDVALIDITY 7] ok
+                S: A2 OK
+                C: A3 RENAME "\(renamed)" "Bin"
+                S: A3 OK
+                C: A4 SELECT "\(selected)"
+                S: A4 NO [NONEXISTENT] No such mailbox
+                """)
+        let connection = try await IMAPConnection(transport: transport, security: .tls)
+        try await connection.login(user: "dana@example.com", password: "secret")
+        try await connection.select(selected)
+
+        try await connection.rename(renamed, to: "Bin")
+
+        await #expect(throws: IMAPError.self) { try await connection.selection(of: selected) }
+        #expect(await transport.sent.last == "A4 SELECT \"\(selected)\"\r\n")
+    }
 }

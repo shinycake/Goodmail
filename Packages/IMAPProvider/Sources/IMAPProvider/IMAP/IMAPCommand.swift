@@ -36,6 +36,9 @@ enum IMAPCommand: Equatable, Sendable {
     case append(mailbox: String, flags: Set<String>, message: Data)
     /// Makes a mailbox, and the ones above it in its name that don't exist yet (RFC 3501 §6.3.3).
     case create(String)
+    /// Puts a mailbox among those the account is subscribed to, which is all that some mail clients list
+    /// (RFC 3501 §6.3.6).
+    case subscribe(String)
     /// Renames a mailbox and every mailbox under it (RFC 3501 §6.3.5).
     case rename(String, to: String)
     case delete(String)
@@ -81,7 +84,7 @@ enum IMAPCommand: Equatable, Sendable {
             switch self {
             case .capability: [.text("CAPABILITY")]
             case .startTLS: [.text("STARTTLS")]
-            case .login(let user, let password): [.text("LOGIN \(try Self.quoted(user)) \(try Self.quoted(password))")]
+            case .login(let user, let password): [.text("LOGIN"), Self.string(user), Self.string(password)]
             case .list: [.text(#"LIST "" "*""#)]
             case .select(let mailbox): [.text("SELECT \(try Self.quoted(mailbox))")]
             case .enable(let capability): [.text("ENABLE \(capability)")]
@@ -114,6 +117,7 @@ enum IMAPCommand: Equatable, Sendable {
                     .literal(message),
                 ]
             case .create(let mailbox): [.text("CREATE \(try Self.quoted(mailbox))")]
+            case .subscribe(let mailbox): [.text("SUBSCRIBE \(try Self.quoted(mailbox))")]
             case .rename(let mailbox, let name): [.text("RENAME \(try Self.quoted(mailbox)) \(try Self.quoted(name))")]
             case .delete(let mailbox): [.text("DELETE \(try Self.quoted(mailbox))")]
             case .logout: [.text("LOGOUT")]
@@ -121,13 +125,22 @@ enum IMAPCommand: Equatable, Sendable {
         }
     }
 
-    /// A quoted string (RFC 3501 §4.3). Line breaks and non-ASCII need a literal instead.
-    static func quoted(_ text: String) throws -> String {
+    /// Text of any kind as an argument (RFC 3501 §4.3): a quoted string, or for text one can't carry, with a line
+    /// break or anything beyond ASCII, a literal of its UTF-8. A password is whatever its owner typed, in any
+    /// script, and is never refused for what it is written in.
+    static func string(_ text: String) -> Argument {
         guard text.unicodeScalars.allSatisfy({ $0.isASCII && $0 != "\r" && $0 != "\n" }) else {
-            throw IMAPError.unencodable
+            return .literal(Data(text.utf8))
         }
         let escaped = text.replacing("\\", with: "\\\\").replacing("\"", with: "\\\"")
-        return "\"\(escaped)\""
+        return .text("\"\(escaped)\"")
+    }
+
+    /// A quoted string, for an argument that is written on the command's line, as a mailbox's name in modified
+    /// UTF-7 is. Throws `IMAPError.unencodable` for text that needs a literal.
+    static func quoted(_ text: String) throws -> String {
+        guard case .text(let quoted) = string(text) else { throw IMAPError.unencodable }
+        return quoted
     }
 
     /// UIDs as ranges, such as `1:3,7`.

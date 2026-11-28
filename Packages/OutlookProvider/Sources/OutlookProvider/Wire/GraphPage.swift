@@ -18,31 +18,39 @@ struct GraphFolder: Decodable {
     let childFolderCount: Int?
 }
 
-/// One round of a delta query. Graph ends every round with exactly one link: the next page, or the delta link that
-/// picks up next time.
-struct GraphDeltaPage<Item: Decodable>: Decodable {
-    enum Link {
-        case next(URL)
-        case delta(URL)
-    }
-
-    let value: [Item]
-    let link: Link
+/// How a page of a delta query ends. Graph ends every page with exactly one link: the next page of the round, or
+/// the delta link that starts the next round.
+enum GraphDeltaLink: Decodable, Equatable {
+    case next(URL)
+    case delta(URL)
 
     private enum CodingKeys: String, CodingKey {
-        case value
         case nextLink = "@odata.nextLink"
         case deltaLink = "@odata.deltaLink"
     }
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        value = try container.decode([Item].self, forKey: .value)
         if let next = try container.decodeIfPresent(URL.self, forKey: .nextLink) {
-            link = .next(next)
+            self = .next(next)
         } else {
-            link = .delta(try container.decode(URL.self, forKey: .deltaLink))
+            self = .delta(try container.decode(URL.self, forKey: .deltaLink))
         }
+    }
+}
+
+/// One page of a delta query: what it reports, and its link.
+struct GraphDeltaPage<Item: Decodable>: Decodable {
+    let value: [Item]
+    let link: GraphDeltaLink
+
+    private enum CodingKeys: String, CodingKey {
+        case value
+    }
+
+    init(from decoder: any Decoder) throws {
+        value = try decoder.container(keyedBy: CodingKeys.self).decode([Item].self, forKey: .value)
+        link = try GraphDeltaLink(from: decoder)
     }
 }
 

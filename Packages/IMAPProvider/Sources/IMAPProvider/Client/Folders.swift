@@ -9,34 +9,23 @@ struct Folders: Sendable {
 
     init(_ mailboxes: [IMAPMailbox]) {
         let selectable = mailboxes.filter { $0.isSelectable && !$0.isVirtual }
-        // Servers without special-use attributes (RFC 6154), and iCloud for all but Sent and Trash, leave roles
-        // unmarked. A role no folder claims goes to the first folder with a usual name for it.
-        var claimed = Set(selectable.compactMap(\.role))
+        // A role no folder is marked with goes to the folder with the best known name for it (`RoleFolderNames`),
+        // wherever the server lists it: by the listing's order, the role would move with every reordering.
+        let marked = Set(selectable.compactMap(\.role))
+        let named = selectable.compactMap { folder -> (wireName: String, named: IMAPMailbox.NamedRole)? in
+            guard folder.role == nil, let named = folder.namedRole, !marked.contains(named.role) else { return nil }
+            return (folder.wireName, named)
+        }
+        let best = Dictionary(grouping: named, by: \.named.role).values.compactMap { candidates in
+            candidates.min { ($0.named.rank, $0.wireName) < ($1.named.rank, $1.wireName) }
+        }
+        let roles = Dictionary(best.map { ($0.wireName, $0.named.role) }) { first, _ in first }
         all = selectable.map { folder in
-            guard folder.role == nil, let role = Self.role(named: folder.wireName), !claimed.contains(role)
-            else { return folder }
-            claimed.insert(role)
-            var named = folder
-            named.role = role
-            return named
+            var folder = folder
+            folder.role = folder.role ?? roles[folder.wireName]
+            return folder
         }
     }
-
-    /// The role a folder's name gives it, as iCloud, Exchange, Dovecot, Yahoo and the rest name their role
-    /// folders. Courier and some Dovecot setups keep every folder inside INBOX, as `INBOX.Sent`.
-    private static func role(named wireName: String) -> IMAPMailbox.Role? {
-        let name = wireName.lowercased()
-        let top = ["inbox.", "inbox/"].first(where: name.hasPrefix).map { String(name.dropFirst($0.count)) } ?? name
-        return roles[top]
-    }
-
-    private static let roles: [String: IMAPMailbox.Role] = [
-        "sent messages": .sent, "sent": .sent, "sent items": .sent, "sent mail": .sent,
-        "drafts": .drafts, "draft": .drafts,
-        "deleted messages": .trash, "trash": .trash, "deleted items": .trash, "deleted": .trash,
-        "junk": .junk, "spam": .junk, "junk e-mail": .junk, "junk email": .junk, "bulk mail": .junk,
-        "archive": .archive, "archives": .archive,
-    ]
 
     static func label(of folder: IMAPMailbox) -> String? {
         switch folder.role {
