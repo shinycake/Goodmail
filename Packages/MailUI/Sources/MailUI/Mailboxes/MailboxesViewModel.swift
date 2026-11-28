@@ -299,9 +299,9 @@ extension MailboxesViewModel {
         switch row {
         case .header(let section):
             sectionStore(section)?.set(section, folded: folded)
-        case .mailbox(let item):
-            guard isFolded(item.destination) != folded else { return }
-            if folded { foldedRows.insert(item.destination) } else { foldedRows.remove(item.destination) }
+        case .mailbox(let destination):
+            guard isFolded(destination) != folded else { return }
+            if folded { foldedRows.insert(destination) } else { foldedRows.remove(destination) }
         }
     }
 

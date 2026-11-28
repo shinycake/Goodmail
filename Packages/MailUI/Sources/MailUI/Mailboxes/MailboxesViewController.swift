@@ -26,8 +26,9 @@ public final class MailboxesViewController: UIViewController {
     }
     private(set) var collectionView: UICollectionView!
     private(set) var dataSource: UICollectionViewDiffableDataSource<MailboxesViewModel.Section, SidebarRow>!
-    /// Each section's unread threads, which its header shows while folded.
-    var sectionUnread: [MailboxesViewModel.Section: Int] = [:]
+    /// What the rows say. Each row draws itself from it whenever it is drawn, and `updateProperties`, the only one
+    /// to change it, has the rows that say something else drawn again.
+    private(set) var content = SidebarContent()
     /// How mail is coming in, for a desktop sidebar's footer.
     let syncFooter: SyncFooterSource?
     private var observation: Task<Void, Never>?
@@ -95,12 +96,15 @@ public final class MailboxesViewController: UIViewController {
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: makeLayout())
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.accessibilityIdentifier = "mailboxes"
+        // Every cell there is has a row on screen, so a row drawn again by asking its cell (`redraw`) leaves no
+        // cell made ahead of time showing what the row said before. The list is a few dozen short rows.
+        collectionView.isPrefetchingEnabled = false
         collectionView.delegate = self
         view.addSubview(collectionView)
         configureDataSource()
         let mailDrop = SidebarDrop(
             viewModel: viewModel,
-            destination: { [weak self] in self?.dataSource.itemIdentifier(for: $0)?.item?.destination })
+            destination: { [weak self] in self?.dataSource.itemIdentifier(for: $0)?.destination })
         self.mailDrop = mailDrop
         collectionView.dropDelegate = mailDrop
         if case .list(let doodles) = chrome { installDoodles(doodles) }
@@ -141,7 +145,9 @@ public final class MailboxesViewController: UIViewController {
         placeDoodles()
     }
 
-    /// Called by UIKit whenever an observed view-model property changes.
+    /// Called by UIKit whenever an observed view-model property changes. It reads the mailboxes and what is folded,
+    /// and nothing of how mail is coming in: the footer follows that by itself (`SidebarFooterView`), so a sync
+    /// starting or ending leaves the rows alone.
     public override func updateProperties() {
         super.updateProperties()
         let groups = viewModel.groups
@@ -153,13 +159,26 @@ public final class MailboxesViewController: UIViewController {
             snapshot.appendSections(sections)
             dataSource.apply(snapshot, animatingDifferences: false)
         }
+        let said = content
+        // Before the rows come in, which are drawn from it.
+        content = SidebarContent(groups)
         let animated = collectionView.window != nil
         for group in groups {
             dataSource.apply(sectionSnapshot(of: group), to: group.section, animatingDifferences: animated)
         }
-        updateFoldedCounts(groups)
-        if case .sidebar(let footer?) = chrome, let syncFooter { footer.show(syncFooter.status) }
+        redraw(content.changed(since: said))
         selectShownMailbox()
+    }
+
+    /// Draws `rows` again where they are, as a mailbox whose unread count changed, or a folded section's header.
+    /// Each cell draws itself from `content` when asked to, so the cells are asked and the list is left as it is:
+    /// applying the whole list again to redraw a row would be one more thing to keep what the reader folded. A row
+    /// that isn't on screen has no cell to ask, and is drawn from `content` when it gets one.
+    private func redraw(_ rows: Set<SidebarRow>) {
+        for row in rows {
+            guard let indexPath = dataSource.indexPath(for: row) else { continue }
+            collectionView.cellForItem(at: indexPath)?.setNeedsUpdateConfiguration()
+        }
     }
 
     /// The group's rows with their nested labels, unfolded unless the reader folded them. In a sidebar they hang under
@@ -170,11 +189,12 @@ public final class MailboxesViewController: UIViewController {
     ) -> NSDiffableDataSourceSectionSnapshot<SidebarRow> {
         var section = NSDiffableDataSourceSectionSnapshot<SidebarRow>()
         func append(_ items: [MailboxesViewModel.Item], to parent: SidebarRow?) {
-            section.append(items.map(SidebarRow.mailbox), to: parent)
+            section.append(items.map { .mailbox($0.destination) }, to: parent)
             for item in items {
                 guard let children = group.children[item.destination] else { continue }
-                append(children, to: .mailbox(item))
-                if !viewModel.isFolded(item.destination) { section.expand([.mailbox(item)]) }
+                let row = SidebarRow.mailbox(item.destination)
+                append(children, to: row)
+                if !viewModel.isFolded(item.destination) { section.expand([row]) }
             }
         }
         if viewModel.foldsUnderHeader(group.section) {
@@ -194,15 +214,14 @@ public final class MailboxesViewController: UIViewController {
         let isFolded =
             switch row {
             case .header(let section): viewModel.isFolded(section)
-            case .mailbox(let item): viewModel.isFolded(item.destination)
+            case .mailbox(let destination): viewModel.isFolded(destination)
             }
         viewModel.fold(row, folded: !isFolded)
     }
 
     private func selectShownMailbox() {
         guard style == .sidebar, let dataSource else { return }
-        let row = dataSource.snapshot().itemIdentifiers.first { $0.item?.destination == selected }
-        guard let indexPath = row.flatMap(dataSource.indexPath(for:)) else { return }
+        guard let indexPath = selected.flatMap({ dataSource.indexPath(for: .mailbox($0)) }) else { return }
         collectionView.selectItem(at: indexPath, animated: false, scrollPosition: [])
     }
 
@@ -213,15 +232,24 @@ public final class MailboxesViewController: UIViewController {
 
     private func configureDataSource() {
         let style = style
-        let mailboxRow = UICollectionView.CellRegistration<UICollectionViewListCell, MailboxesViewModel.Item> {
-            [weak self] cell, indexPath, item in
-            let isParent = item.isParent
+        let mailboxRow = UICollectionView.CellRegistration<UICollectionViewListCell, MailboxesViewModel.Destination> {
+            [weak self] cell, indexPath, destination in
             let theme = self?.theme(at: indexPath)
             // A level of nesting reads at a glance in the list, as it does in the sidebar.
             if style == .list { cell.indentationWidth = 20 }
-            // Folded away, a parent counts its nested labels' unread threads with its own.
-            cell.configurationUpdateHandler = { cell, state in
+            // The cell draws itself from what its row says at the time, so a row that says something else is drawn
+            // again by asking its cell (`redraw`).
+            cell.configurationUpdateHandler = { [weak self] cell, state in
                 guard let cell = cell as? UICollectionViewListCell else { return }
+                // Every row in the list is in `content` but one on its way out, which shows nothing rather than
+                // what the row this cell was last used for said.
+                guard let item = self?.content.items[destination] else {
+                    cell.contentConfiguration = nil
+                    cell.accessories = []
+                    return
+                }
+                let isParent = item.isParent
+                // Folded away, a parent counts its nested labels' unread threads with its own.
                 let shown = isParent && !state.isExpanded ? item.nestedCount : item.count
                 let count = shown > 0 ? shown.formatted() : nil
                 // `cell()` takes the sidebar's look by itself in a sidebar list (iOS 18).
@@ -263,7 +291,7 @@ public final class MailboxesViewController: UIViewController {
                 cell.contentConfiguration = content
             }
             cell.accessibilityIdentifier =
-                switch item.destination {
+                switch destination {
                 case .mailbox(let mailbox):
                     "mailbox.\(mailbox.labelID ?? "all")" + (mailbox.accountID.map { ".\($0.rawValue)" } ?? "")
                 case .scheduled: "mailbox.scheduled"
@@ -284,8 +312,8 @@ public final class MailboxesViewController: UIViewController {
             switch row {
             case .header(let section):
                 collectionView.dequeueConfiguredReusableCell(using: headerRow, for: indexPath, item: section)
-            case .mailbox(let item):
-                collectionView.dequeueConfiguredReusableCell(using: mailboxRow, for: indexPath, item: item)
+            case .mailbox(let destination):
+                collectionView.dequeueConfiguredReusableCell(using: mailboxRow, for: indexPath, item: destination)
             }
         }
         dataSource.supplementaryViewProvider = { collectionView, _, indexPath in
@@ -311,8 +339,8 @@ extension MailboxesViewController: UICollectionViewDelegate {
     }
 
     public func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-        guard let item = dataSource.itemIdentifier(for: indexPath)?.item else { return }
-        viewModel.open(item.destination)
+        guard let destination = dataSource.itemIdentifier(for: indexPath)?.destination else { return }
+        viewModel.open(destination)
     }
 
     /// A section's header and a folder that is no label open nothing: a click folds or unfolds it, and the sidebar
@@ -323,8 +351,8 @@ extension MailboxesViewController: UICollectionViewDelegate {
         case .header:
             toggle(row)
             return false
-        case .mailbox(let item):
-            guard case .folder = item.destination else { return true }
+        case .mailbox(let destination):
+            guard case .folder = destination else { return true }
             toggle(row)
             return false
         }
@@ -336,7 +364,7 @@ extension MailboxesViewController: UICollectionViewDelegate {
         point: CGPoint
     ) -> UIContextMenuConfiguration? {
         guard indexPaths.count == 1, let indexPath = indexPaths.first else { return nil }
-        if let menu = smartMailboxMenu(for: dataSource.itemIdentifier(for: indexPath)?.item) { return menu }
+        if let menu = smartMailboxMenu(at: dataSource.itemIdentifier(for: indexPath)?.destination) { return menu }
         guard let edits = labelEdits(at: indexPath) else { return nil }
         return UIContextMenuConfiguration(actionProvider: { _ in
             UIMenu(children: [
@@ -398,8 +426,8 @@ extension MailboxesViewController {
     /// What can change the label at a row, or the labels in a folder that is no label; `nil` for the standard
     /// mailboxes.
     private func labelEdits(at indexPath: IndexPath) -> LabelEdits? {
-        guard let item = dataSource.itemIdentifier(for: indexPath)?.item else { return nil }
-        if let group = viewModel.labelGroup(at: item.destination), let flow = labelFlow(for: group.accountID) {
+        guard let destination = dataSource.itemIdentifier(for: indexPath)?.destination else { return nil }
+        if let group = viewModel.labelGroup(at: destination), let flow = labelFlow(for: group.accountID) {
             return LabelEdits(
                 target: .folder, rename: { flow.rename(group) },
                 delete: { [weak self, viewModel] in
@@ -407,14 +435,14 @@ extension MailboxesViewController {
                     flow.delete(group) { if leaves { self?.leaveDeletedLabel() } }
                 })
         }
-        guard let label = viewModel.label(at: item.destination), let account = label.mailbox.accountID,
+        guard let label = viewModel.label(at: destination), let account = label.mailbox.accountID,
             let labelID = label.mailbox.labelID, let flow = labelFlow(for: account)
         else { return nil }
         return LabelEdits(
             target: .label, rename: { flow.rename(labelID, named: label.name) },
             delete: { [weak self, viewModel] in
                 flow.delete(labelID, named: label.name, nested: viewModel.nestedLabelCount(in: label)) {
-                    self?.leave(item.destination)
+                    self?.leave(destination)
                 }
             })
     }
