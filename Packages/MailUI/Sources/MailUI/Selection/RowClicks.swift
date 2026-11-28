@@ -20,8 +20,10 @@ final class RowClicks: NSObject, UIGestureRecognizerDelegate {
         for recognizer in [single, double] {
             recognizer.addTarget(self, action: #selector(clicked(_:)))
             recognizer.delegate = self
-            // The row's own highlight still comes and goes under the pointer.
+            // The row's own highlight still comes and goes under the pointer, and goes as the button comes up rather
+            // than once a double click is ruled out.
             recognizer.cancelsTouchesInView = false
+            recognizer.delaysTouchesEnded = false
             collectionView.addGestureRecognizer(recognizer)
         }
     }

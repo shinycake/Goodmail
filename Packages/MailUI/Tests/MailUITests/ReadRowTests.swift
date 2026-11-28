@@ -100,7 +100,7 @@ struct ReadRowTests {
         #expect(pick.trail == rows, "the same pick again keeps it")
         pick.pick(.reading(ids[3]), from: rows)
         #expect(pick.trail.isEmpty, "picked while not listed")
-        pick.pick(.several([ids[0], ids[1]], anchor: ids[0]), from: rows)
+        pick.pick(.several([ids[0], ids[1]], anchor: .at(ids[0])), from: rows)
         #expect(pick.trail.isEmpty)
     }
 
@@ -112,7 +112,8 @@ struct ReadRowTests {
         list.click(ids[0], .plain)
         list.click(ids[2], .toggle)
         list.markReading(nil)
-        #expect(list.selection == .several([ids[0], ids[2]], anchor: ids[2]))
+        #expect(list.selection.ids == [ids[0], ids[2]])
+        #expect(list.selection.dropped == .reading(ids[2]))
         list.markReading(ids[3])
         list.markReading(nil)
         #expect(list.selection == .none)

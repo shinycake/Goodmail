@@ -80,8 +80,7 @@ extension MailboxViewController {
     private func endDissolving() {
         guard case .dissolving(let ids, _) = listMotion else { return }
         listMotion = .free
-        applySections(viewModel.sections)
-        updateEmptyState()
+        showRows()
         for id in ids {
             dataSource.indexPath(for: id).flatMap(collectionView.cellForItem)?.alpha = 1
         }
@@ -118,8 +117,7 @@ extension MailboxViewController {
         guard case .stowing(let ids) = listMotion else { return }
         listMotion = .free
         collectionView.isUserInteractionEnabled = true
-        applySections(viewModel.sections)
-        updateEmptyState()
+        showRows()
         for id in ids {
             dataSource.indexPath(for: id).flatMap(collectionView.cellForItem)?.contentView.alpha = 1
         }

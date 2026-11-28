@@ -235,10 +235,7 @@ public final class MailboxViewController: UIViewController {
         super.updateProperties()
         // A label's list learns its name once it is read off the main actor; Select mode titles itself.
         if !isEditing { title = viewModel.title }
-        applySections(viewModel.sections)
-        showPick()
-        showReadRow()
-        updateEmptyState()
+        showRows()
         if problemsItem.show(viewModel.problems) { toolbarEndsChanged() }
         showFilter()
         if let categoryButton, let category = viewModel.category {
@@ -379,6 +376,15 @@ public final class MailboxViewController: UIViewController {
         header.backgroundConfiguration = .pinnedHeader(in: header)
     }
 
+    /// Shows the view model's rows, and the pick or the read row on them. After the list stood still, the held-back
+    /// changes and any row that came back meanwhile, as on a quick Undo, show at once.
+    func showRows() {
+        applySections(viewModel.sections)
+        showPick()
+        showReadRow()
+        updateEmptyState()
+    }
+
     func applySections(_ sections: [MailboxViewModel.Section]) {
         guard case .free = listMotion else { return }
         var snapshot = NSDiffableDataSourceSnapshot<MailboxSection, ThreadSummary.ID>()
@@ -456,6 +462,11 @@ extension MailboxViewController: UICollectionViewDelegate {
     public func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
         // A tap while actions are open just closes them. A desktop window's clicks pick through the view model.
         !picksWithPointer && !swipes.close()
+    }
+
+    /// A desktop window's clicks pick through the view model, so a click never deselects a row here.
+    public func collectionView(_ collectionView: UICollectionView, shouldDeselectItemAt indexPath: IndexPath) -> Bool {
+        !picksWithPointer
     }
 
     /// A row held under the finger is likely to open, so its bodies start downloading before the tap ends.

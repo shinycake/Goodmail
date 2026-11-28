@@ -9,8 +9,36 @@ public enum ListSelection: Hashable, Sendable {
     /// One conversation, shown in the reader.
     case reading(ThreadSummary.ID)
     /// Several, chosen in Select mode on touch or with ⌘ and ⇧ on a desktop. The reader shows how many. `anchor` is
-    /// the row ⇧ extends from and Escape goes back to: the last one clicked on its own or with ⌘.
-    case several(Set<ThreadSummary.ID>, anchor: ThreadSummary.ID?)
+    /// where ⇧ extends from and Escape goes back to; Select mode on touch has none. The anchor's row and kept rows are
+    /// among the ids.
+    case several(Set<ThreadSummary.ID>, anchor: Anchor?)
+
+    /// Where ⇧ extends a pointer's pick from, as in Mail and the Finder.
+    public struct Anchor: Hashable, Sendable {
+        /// The last row clicked on its own or with ⌘: ⇧ extends from it and Escape goes back to it.
+        public let row: ThreadSummary.ID
+        /// The far end of the range from `row`, which ⇧ and the arrows move.
+        public let head: ThreadSummary.ID
+        /// What was already picked when `row` was ⌘-clicked, or all of it after Select All. It stays picked beside the
+        /// range.
+        public let kept: Set<ThreadSummary.ID>
+
+        /// An anchor at `row`, its range reaching `head`, keeping `kept` beside it.
+        public static func at(
+            _ row: ThreadSummary.ID, to head: ThreadSummary.ID? = nil, keeping kept: Set<ThreadSummary.ID> = []
+        ) -> Anchor {
+            Anchor(row: row, head: head ?? row, kept: kept)
+        }
+
+        /// The anchor once `left` no longer count, as when they leave the list or ⌘ takes them away, with `picked`
+        /// still picked, or `nil` when its row is among them. They are no longer kept. A head among them goes back to
+        /// the anchor's row, keeping what is still picked, so ⇧ goes on from there without losing any of it.
+        func dropping(_ left: Set<ThreadSummary.ID>, picked: Set<ThreadSummary.ID>) -> Anchor? {
+            guard !left.contains(row) else { return nil }
+            guard !left.contains(head) else { return .at(row, keeping: picked.subtracting([row])) }
+            return .at(row, to: head, keeping: kept.subtracting(left))
+        }
+    }
 
     /// How a click picks a row.
     public enum Click: Sendable {
@@ -37,11 +65,11 @@ public enum ListSelection: Hashable, Sendable {
         return rows.filter(ids.contains)
     }
 
-    /// The row ⇧ extends from: the one being read, or the anchor of several.
-    private var anchor: ThreadSummary.ID? {
+    /// Where ⇧ extends from: the row being read, or the anchor of several.
+    private var anchor: Anchor? {
         switch self {
         case .none: nil
-        case .reading(let id): id
+        case .reading(let id): .at(id)
         case .several(_, let anchor): anchor
         }
     }
@@ -57,13 +85,14 @@ public enum ListSelection: Hashable, Sendable {
             // Only listed rows: a conversation still read after its row left isn't picked along.
             var ids = Set(ids(in: rows))
             guard ids.remove(row) == nil else {
-                return .picked(ids, anchor: anchor.flatMap { ids.contains($0) ? $0 : nil })
+                return .picked(ids, anchor: anchor?.dropping([row], picked: ids))
             }
-            ids.insert(row)
-            return .picked(ids, anchor: row)
+            return .picked(ids.union([row]), anchor: .at(row, keeping: ids))
         case .extend:
-            guard let anchor, let range = Self.range(from: anchor, to: row, in: rows) else { return .reading(row) }
-            return .picked(Set(range), anchor: anchor)
+            guard let anchor, let from = rows.firstIndex(of: anchor.row), let to = rows.firstIndex(of: row) else {
+                return .reading(row)
+            }
+            return Self.extending(anchor, from: from, to: to, in: rows)
         }
     }
 
@@ -82,30 +111,25 @@ public enum ListSelection: Hashable, Sendable {
             return rows.first.map(ListSelection.reading) ?? .none
         }
         func clamped(_ index: Int) -> Int { min(max(index, 0), rows.count - 1) }
-        guard extending, let anchor, let anchorIndex = rows.firstIndex(of: anchor) else {
+        guard extending, let anchor, let from = rows.firstIndex(of: anchor.row) else {
             // Plain arrows leave several from their edge in the direction of travel.
             return .reading(rows[clamped((offset > 0 ? bottom : top) + offset)])
         }
-        // The moving end is the one away from the anchor; with the anchor alone or inside, the one ahead.
-        let head: Int
-        switch (anchorIndex == top, anchorIndex == bottom) {
-        case (true, false): head = bottom
-        case (false, true): head = top
-        default: head = offset > 0 ? bottom : top
-        }
-        let moved = clamped(head + offset)
-        return .picked(Set(rows[min(anchorIndex, moved)...max(anchorIndex, moved)]), anchor: anchor)
+        // ⇧ moves the range's far end, or from the anchor when that end has left.
+        let head = rows.firstIndex(of: anchor.head) ?? from
+        return Self.extending(anchor, from: from, to: clamped(head + offset), in: rows)
     }
 
-    /// After Select All: every row, keeping the anchor.
+    /// After Select All: every row, keeping the anchor's row. All of them are kept, so ⇧ adds to them.
     public func selectingAll(in rows: [ThreadSummary.ID]) -> ListSelection {
-        .picked(Set(rows), anchor: anchor.flatMap { rows.contains($0) ? $0 : nil } ?? rows.first)
+        let row = anchor.map(\.row).flatMap { rows.contains($0) ? $0 : nil } ?? rows.first
+        return .picked(Set(rows), anchor: row.map { .at($0, keeping: Set(rows).subtracting([$0])) })
     }
 
     /// After Escape: several drop back to the anchor alone.
     public var dropped: ListSelection {
         guard case .several(_, let anchor) = self else { return self }
-        return anchor.map(ListSelection.reading) ?? .none
+        return anchor.map { .reading($0.row) } ?? .none
     }
 
     /// What a menu opened on `row` acts on: the whole pick when the row is in it, otherwise that row alone.
@@ -126,28 +150,29 @@ public enum ListSelection: Hashable, Sendable {
         case .none, .reading:
             return self
         case .several(let ids, let anchor):
-            return .several(ids.subtracting(left), anchor: anchor.flatMap { left.contains($0) ? nil : $0 })
+            let kept = ids.subtracting(left)
+            return .several(kept, anchor: anchor?.dropping(left, picked: kept))
         }
     }
 
-    /// A pointer's pick of `rows`, top to bottom, anchored at the first: one is read, none is nothing.
+    /// A pointer's pick of `rows`, top to bottom, anchored at the first with its range reaching the last: one is read,
+    /// none is nothing.
     public static func picking(_ rows: [ThreadSummary.ID]) -> ListSelection {
-        picked(Set(rows), anchor: rows.first)
+        guard let first = rows.first, let last = rows.last else { return .none }
+        return picked(Set(rows), anchor: .at(first, to: last))
     }
 
     // MARK: Helpers
 
     /// A pointer's pick of `ids`: one is read, none is nothing.
-    private static func picked(_ ids: Set<ThreadSummary.ID>, anchor: ThreadSummary.ID?) -> ListSelection {
+    private static func picked(_ ids: Set<ThreadSummary.ID>, anchor: Anchor?) -> ListSelection {
         guard ids.count > 1 else { return ids.first.map(ListSelection.reading) ?? .none }
         return .several(ids, anchor: anchor)
     }
 
-    /// The rows from `start` to `end`, whichever way round, or `nil` when either isn't listed.
-    private static func range(from start: ThreadSummary.ID, to end: ThreadSummary.ID, in rows: [ThreadSummary.ID])
-        -> ArraySlice<ThreadSummary.ID>?
-    {
-        guard let from = rows.firstIndex(of: start), let to = rows.firstIndex(of: end) else { return nil }
-        return rows[min(from, to)...max(from, to)]
+    /// ⇧'s pick: what `anchor` keeps, and the rows from its row at `from` to the head at `to`, either way round.
+    private static func extending(_ anchor: Anchor, from: Int, to: Int, in rows: [ThreadSummary.ID]) -> ListSelection {
+        let range = rows[min(from, to)...max(from, to)]
+        return picked(anchor.kept.union(range), anchor: .at(anchor.row, to: rows[to], keeping: anchor.kept))
     }
 }

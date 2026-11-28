@@ -85,7 +85,7 @@ struct ListPickTests {
         list.click(ids[0], .plain)
         list.click(ids[2], .extend)
         await show([ids[0], ids[1], ids[3]], in: list, through: feed)
-        #expect(list.selection == .several([ids[0], ids[1]], anchor: ids[0]))
+        #expect(list.selection.ids == [ids[0], ids[1]])
         await show([ids[3]], in: list, through: feed)
         #expect(list.selection == .none)
         #expect(
@@ -103,12 +103,14 @@ struct ListPickTests {
         await show([ids[2], ids[3]], in: list, through: feed)
         list.click(ids[2], .plain)
         list.repick([ids[0], ids[1]])
-        #expect(list.selection == .several([ids[0], ids[1]], anchor: ids[0]), "at once, before the rows come back")
+        #expect(
+            list.selection.ids == [ids[0], ids[1]], "at once, before the rows come back")
         await show([ids[1], ids[2], ids[3]], in: list, through: feed)
-        #expect(list.selection == .several([ids[0], ids[1]], anchor: ids[0]), "waits for the row not back yet")
+        #expect(list.selection.ids == [ids[0], ids[1]], "waits for the row not back yet")
         await show(ids, in: list, through: feed)
         await show([ids[0], ids[2], ids[3]], in: list, through: feed)
-        #expect(list.selection == .several([ids[0]], anchor: ids[0]), "once back, a row that leaves again drops out")
+        #expect(
+            list.selection.ids == [ids[0]], "once back, a row that leaves again drops out")
         #expect(routes.all == [.thread(ids[2], in: .inbox), .selection(count: 2), .selection(count: 1)])
         feed.finish()
         await observing.value
@@ -124,7 +126,8 @@ struct ListPickTests {
         #expect(list.selection == .reading(ids[3]))
         list.click(ids[2], .toggle)
         await show([ids[2], ids[3]], in: list, through: feed)
-        #expect(list.selection == .several([ids[2], ids[3]], anchor: ids[2]))
+        #expect(list.selection.ids == [ids[2], ids[3]])
+        #expect(list.selection.dropped == .reading(ids[2]))
         feed.finish()
         await observing.value
     }

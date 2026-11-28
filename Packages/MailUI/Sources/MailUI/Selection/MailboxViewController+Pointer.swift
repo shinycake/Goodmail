@@ -14,6 +14,8 @@ extension MailboxViewController {
         guard picksWithPointer else { return }
         // Several rows show as selected at once, as the view model picks them.
         collectionView.allowsMultipleSelection = true
+        // The list takes the keys itself, so no row takes the focus and shows a highlight apart from the pick.
+        collectionView.allowsFocus = false
         rowClicks = RowClicks(
             on: collectionView,
             click: { [weak self] indexPath, click in self?.click(at: indexPath, click) },
