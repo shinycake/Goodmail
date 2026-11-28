@@ -49,7 +49,8 @@ public struct SenderLogos: Sendable {
         var fetched = await bimiLogo(of: domain)
         if fetched == nil { fetched = await siteIcon(of: domain.organization) }
         guard let data = fetched else {
-            remember(Data(), at: missing)
+            // A lookup cut short, as when an alert stops waiting for its picture, says nothing about the domain.
+            if !Task.isCancelled { remember(Data(), at: missing) }
             return cached
         }
         remember(data, at: logo)

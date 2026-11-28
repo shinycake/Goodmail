@@ -11,7 +11,9 @@ import os
 /// thread with the sender's picture and a preview, and stores what it fetched for the app (ADR-002). The relay only
 /// sends a push it has read the email for, with its sender and subject (PushWorker/README.md), so a push whose mail
 /// can't be fetched in time shows as the relay sent it. One whose mail the app doesn't alert for here (already
-/// alerted, muted, or out of Focus) shows quietly (`NewMailSilence`).
+/// alerted, muted, or out of Focus) shows quietly (`NewMailSilence`). Once the mail is claimed, `NewMailDelivery`
+/// gives every thread but the newest its alert before anything slower, so iOS's deadline loses one only if it falls
+/// in the moment between the claim and those posts, and after them it shows the newest thread's own alert.
 final class NotificationService: UNNotificationServiceExtension {
     private let delivery = Mutex<Delivery?>(nil)
 
@@ -40,21 +42,68 @@ final class NotificationService: UNNotificationServiceExtension {
     @concurrent private static func alert(_ target: NewMailFetch.Target, through delivery: Delivery) async {
         do {
             let (fetch, pictures) = try Self.fetch()
-            let outcome = try await fetch.run(target)
-            do {
-                let badge = try await fetch.badgeCount()
-                try await UNUserNotificationCenter.current().setBadgeCount(badge)
-                Logger.push.notice("Set the badge to \(badge, privacy: .public) after a push")
-            } catch {
-                Logger.push.error("Couldn't set the badge after a push: \(error, privacy: .private)")
+            switch try await fetch.run(target) {
+            case .alerts(let claim):
+                let account = claim.account
+                // Names the plain alerts as this push's, so only they are replaced (`PlainAlert`).
+                let push = UUID().uuidString
+                // From here on the deadline shows the newest thread's own alert, not the push as it came.
+                delivery.claimed(claim.newest, in: account)
+                await NewMailDelivery(
+                    post: { thread in
+                        let plain = NewMailAlert.content(for: thread, in: account)
+                        PlainAlert.mark(plain, postedBy: push)
+                        return await Self.post(plain, for: thread)
+                    },
+                    picture: { await pictures.picture(for: $0.address) },
+                    showsPlain: { await PlainAlert.isStillShown(for: $0.id, postedBy: push) },
+                    show: { mail, picture, arrival in
+                        let alert = await SenderAlert.content(for: mail, in: account, picture: picture)
+                        switch arrival {
+                        case .inPlaceOfPlain: await Self.post(NewMailAlert.replacement(alert), for: mail.thread)
+                        case .first: await Self.post(alert, for: mail.thread)
+                        }
+                    },
+                    tidy: { await Self.tidy(after: fetch) },
+                    deliver: { await delivery.deliver($0, in: account, picture: $1) }
+                ).run(claim)
+            case .nothingNew:
+                await Self.tidy(after: fetch)
+                await delivery.nothingNew()
             }
-            // The catch-up also brought what was read, filed or deleted since, here or anywhere else.
-            await fetch.dismissHandledAlerts()
-            await delivery.finish(with: outcome, pictures: pictures)
         } catch {
             Logger.push.error("Couldn't fetch the new mail: \(error, privacy: .private)")
-            delivery.asSent()
+            delivery.expire()
         }
+    }
+
+    /// Posts a thread's own alert, in place of any it already shows. Returns whether iOS took it.
+    @discardableResult
+    private static func post(_ content: UNNotificationContent, for thread: ThreadSummary) async -> Bool {
+        let request = UNNotificationRequest(
+            identifier: NewMailAlert.identifier(for: thread.id), content: content, trigger: nil)
+        do {
+            try await UNUserNotificationCenter.current().add(request)
+            return true
+        } catch {
+            // A plain alert that fails is tried once more with its picture (`NewMailDelivery`); past that the
+            // thread waits for the next push or the app, and the push's alert still shows the newest.
+            Logger.push.error("Couldn't post the alert for a new thread: \(error, privacy: .private)")
+            return false
+        }
+    }
+
+    /// Sets the badge and takes down the alerts for mail dealt with. The catch-up also brought what was read, filed
+    /// or deleted since, here or anywhere else.
+    private static func tidy(after fetch: NewMailFetch) async {
+        do {
+            let badge = try await fetch.badgeCount()
+            try await UNUserNotificationCenter.current().setBadgeCount(badge)
+            Logger.push.notice("Set the badge to \(badge, privacy: .public) after a push")
+        } catch {
+            Logger.push.error("Couldn't set the badge after a push: \(error, privacy: .private)")
+        }
+        await fetch.dismissHandledAlerts()
     }
 
     /// Tells the relay this iPhone has the alert, so it doesn't send it to the watch as well (ADR-023). A failure
@@ -80,7 +129,7 @@ final class NotificationService: UNNotificationServiceExtension {
         // The fetch may still be writing, and iOS suspends the extension next: holding a lock in the shared container
         // then gets it killed (0xdead10cc).
         MailDatabase.suspendAll()
-        delivery.withLock { $0 }?.asSent()
+        delivery.withLock { $0 }?.expire()
     }
 
     /// The fetch, and senders' pictures from the cache the app shares.
@@ -96,48 +145,40 @@ final class NotificationService: UNNotificationServiceExtension {
 }
 
 /// Hands iOS one alert per push, exactly once: the fetched mail's, or the push's silence. The fetch and iOS's
-/// deadline race to it.
+/// deadline race to it, and `PushHandover` decides between them; this guards it and calls iOS's handler.
 ///
 /// `@unchecked Sendable` because iOS's handler and content types aren't `Sendable`. Safe: every access to them is
-/// under `state`'s lock, the push is never mutated, and the handler runs at most once.
+/// under `handover`'s lock, the push and the alerts made from it are never mutated once stored, and the handler runs
+/// at most once.
 private final class Delivery: @unchecked Sendable {
-    private enum State {
-        /// The push as it came, which the silence is made from, and where to hand the alert.
-        case waiting(push: UNNotificationContent, handler: (UNNotificationContent) -> Void)
-        case delivered
-    }
+    private typealias Handover = PushHandover<UNNotificationContent, (UNNotificationContent) -> Void>
 
-    private let state: OSAllocatedUnfairLock<State>
+    private let handover: OSAllocatedUnfairLock<Handover>
     private let silenceKind: NewMailSilence
 
     init(push: UNNotificationContent, silence: NewMailSilence, handler: @escaping (UNNotificationContent) -> Void) {
-        state = OSAllocatedUnfairLock(uncheckedState: .waiting(push: push, handler: handler))
+        handover = OSAllocatedUnfairLock(uncheckedState: Handover(push: push, handler: handler))
         silenceKind = silence
     }
 
-    func finish(with outcome: NewMailFetch.Outcome, pictures: SenderPictureSources) async {
-        switch outcome {
-        case .alerts(let mail, let account):
-            guard let newest = mail.first else { return silence() }
-            // The push shows the newest; each other thread gets its own alert, posted before the push's lands.
-            for other in mail.dropFirst() {
-                let content = await SenderAlert.content(for: other, in: account, pictures: pictures)
-                let request = UNNotificationRequest(
-                    identifier: NewMailAlert.identifier(for: other.thread.id), content: content, trigger: nil)
-                do {
-                    try await UNUserNotificationCenter.current().add(request)
-                } catch {
-                    // The push's alert still shows the newest; this thread waits for the next push or the app.
-                    Logger.push.error("Couldn't post the alert for a new thread: \(error, privacy: .private)")
-                }
-            }
-            let alert = await SenderAlert.content(for: newest, in: account, pictures: pictures)
-            deliver { _ in alert }
-        case .nothingNew:
-            // One placeholder at a time: this one replaces any left from earlier pushes.
-            if silenceKind == .quiet { await NewMailAlert.removePlaceholders() }
-            silence()
-        }
+    /// The mail the push announced is claimed, `newest` first: no other push will alert for it, so from now on the
+    /// deadline hands iOS this thread's alert rather than the push as it came, which names no conversation.
+    func claimed(_ newest: ThreadSummary, in account: Account) {
+        let plain = NewMailAlert.content(for: newest, in: account)
+        handover.withLockUnchecked { $0.claim(plain: plain) }
+    }
+
+    /// Hands iOS the newest thread's alert with its sender's `picture`, unless the deadline already handed one over.
+    func deliver(_ newest: NewMail, in account: Account, picture: Data?) async {
+        let alert = await SenderAlert.content(for: newest, in: account, picture: picture)
+        deliver { _ in alert }
+    }
+
+    /// Nothing alerts: hands iOS the push's silence.
+    func nothingNew() async {
+        // One placeholder at a time: this one replaces any left from earlier pushes.
+        if silenceKind == .quiet { await NewMailAlert.removePlaceholders() }
+        silence()
     }
 
     /// Hands iOS the push's silence, unless an alert was already handed over.
@@ -145,18 +186,16 @@ private final class Delivery: @unchecked Sendable {
         deliver(silenceKind.content(for:))
     }
 
-    /// Hands iOS the push as the relay sent it, with the email's sender and subject, unless an alert was already
-    /// handed over.
-    func asSent() {
+    /// Time is up, or the mail couldn't be fetched: hands iOS the best alert there is, unless one was already handed
+    /// over. That is the push as the relay sent it, with the email's sender and subject, until the mail is claimed.
+    func expire() {
         deliver { $0 }
     }
 
-    /// Hands iOS `content` made from the push as it came.
     private func deliver(_ content: (UNNotificationContent) -> UNNotificationContent) {
-        state.withLockUnchecked { state in
-            guard case .waiting(let push, let handler) = state else { return }
-            state = .delivered
-            handler(content(push))
+        handover.withLockUnchecked { handover in
+            guard let handed = handover.deliver(content) else { return }
+            handed.handler(handed.alert)
         }
     }
 }

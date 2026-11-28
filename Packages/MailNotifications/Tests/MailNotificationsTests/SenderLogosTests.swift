@@ -71,10 +71,39 @@ struct SenderLogosTests {
         #expect(site.urls.isEmpty)
     }
 
+    /// An alert stops waiting for its picture when its time is up, on a network that may only be slow.
+    @Test(.timeLimit(.minutes(1)))
+    func aLookupCutShortSaysNothingAboutTheDomain() async throws {
+        let directory = try temporaryDirectory()
+        let (asked, asking) = AsyncStream.makeStream(of: Void.self)
+        let logos = SenderLogos(directory: directory, http: SilentSite(asking: asking), dns: FakeDNS())
+        let lookup = Task { await logos.logo(for: "a@example.com") }
+        for await _ in asked { break }
+        lookup.cancel()
+        #expect(await lookup.value == nil)
+
+        let site = FakeSite(image: FakeSite.png(side: 120))
+        let later = SenderLogos(directory: directory, http: site, dns: FakeDNS())
+        #expect(await later.logo(for: "a@example.com") != nil, "the domain isn't remembered as having no logo")
+    }
+
     private func temporaryDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
+    }
+}
+
+/// A server that never answers: a request ends only when its task is cancelled, as `URLSession`'s do.
+private struct SilentSite: HTTPClient {
+    let asking: AsyncStream<Void>.Continuation
+
+    func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        asking.yield()
+        let (never, hold) = AsyncStream.makeStream(of: Void.self)
+        for await _ in never {}
+        hold.finish()
+        throw CancellationError()
     }
 }
 
