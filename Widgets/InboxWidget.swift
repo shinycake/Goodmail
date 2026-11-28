@@ -5,7 +5,7 @@ import WidgetKit
 
 /// The newest Inbox conversations of every account, each with buttons to open or archive it.
 struct InboxWidget: Widget {
-    static let kind = "Inbox"
+    static let kind = InboxWidgetFeed.kind
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: Self.kind, provider: Provider()) { entry in
@@ -22,7 +22,9 @@ struct InboxWidget: Widget {
         let content: InboxSnapshot
     }
 
-    /// Reads the shared database once per timeline; the app asks for a new one after each sync.
+    /// Reads the shared database once per timeline. The app asks for a new one after each change it stores, and the
+    /// notification extension after a push whose mail changed what the widget shows; a timeline nobody replaced is
+    /// made again by itself, seldom (`InboxRefresh`).
     struct Provider: TimelineProvider {
         func placeholder(in context: Context) -> Entry { Entry(date: .now, content: .placeholder) }
 
@@ -36,8 +38,30 @@ struct InboxWidget: Widget {
         func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<Entry>) -> Void) {
             // Unowned on purpose, as in `getSnapshot`.
             Task { @concurrent in
-                completion(Timeline(entries: [Entry(date: .now, content: await InboxSnapshot.load())], policy: .never))
+                let content = await InboxSnapshot.load()
+                let now = Date.now
+                completion(
+                    Timeline(
+                        entries: [Entry(date: now, content: content)],
+                        policy: InboxRefresh.policy(after: content.reading, now: now)))
             }
+        }
+    }
+}
+
+/// When a timeline ends by itself. How often is `InboxWidgetReadings`'s to say; this keeps its count of readings that failed
+/// in a row in the extension's own defaults, since iOS ends the widget's process between most timelines.
+enum InboxRefresh {
+    private static let failedInARow = "inboxWidgetReadingsFailedInARow"
+
+    static func policy(after reading: InboxWidgetReadings.Reading, now: Date) -> TimelineReloadPolicy {
+        let defaults = UserDefaults.standard
+        var readings = InboxWidgetReadings(failedInARow: defaults.integer(forKey: failedInARow))
+        let refresh = readings.refresh(after: reading)
+        defaults.set(readings.failedInARow, forKey: failedInARow)
+        switch refresh {
+        case .after(let wait): return .after(now.addingTimeInterval(wait))
+        case .never: return .never
         }
     }
 }
@@ -52,7 +76,7 @@ struct InboxWidgetView: View {
         switch entry.content {
         case .noAccounts:
             ContentUnavailableView("No Accounts", systemImage: "envelope")
-        case .unavailable:
+        case .unavailable, .noStore:
             ContentUnavailableView("Mail Unavailable", systemImage: "exclamationmark.triangle")
         case .inbox(let rows) where rows.isEmpty:
             ContentUnavailableView("Inbox Zero", systemImage: "tray")

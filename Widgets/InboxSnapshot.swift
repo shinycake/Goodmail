@@ -5,9 +5,11 @@ import MailStore
 /// What the Inbox widget shows: the newest Inbox conversations, or why there are none.
 enum InboxSnapshot: Sendable {
     case noAccounts
-    /// The shared database couldn't be opened or read: before the first unlock after a restart, while the app holds
-    /// it for a migration, or in an unsigned build without the App Group.
+    /// The shared database couldn't be opened or read this time: before the first unlock after a restart, or while
+    /// the app holds it for a migration.
     case unavailable
+    /// There is no shared database, now or later: the build has no App Group, as an unsigned one.
+    case noStore
     case inbox([Row])
 
     struct Row: Identifiable, Sendable {
@@ -19,7 +21,7 @@ enum InboxSnapshot: Sendable {
     }
 
     /// As many rows as the largest widget shows.
-    static let limit = 6
+    static let limit = InboxWidgetFeed.limit
 
     static let placeholder = InboxSnapshot.inbox(
         (0..<limit).map { index in
@@ -30,6 +32,16 @@ enum InboxSnapshot: Sendable {
                     isUnread: index < 2, messageCount: 1, labelIDs: [SystemLabel.inbox]),
                 color: .blue)
         })
+
+    /// What reading the store came to, which decides when the widget reads it again by itself
+    /// (`InboxWidgetReadings`).
+    var reading: InboxWidgetReadings.Reading {
+        switch self {
+        case .noAccounts, .inbox: .read
+        case .unavailable: .unreadable
+        case .noStore: .noStore
+        }
+    }
 
     /// The shared database's newest Inbox conversations, read off the main actor.
     static func load() async -> InboxSnapshot {
@@ -43,6 +55,8 @@ enum InboxSnapshot: Sendable {
                         Row(thread: thread, color: colors[thread.id.accountID] ?? .blue)
                     })
             }
+        } catch WidgetDatabase.Failure.noAppGroup {
+            return .noStore
         } catch {
             return .unavailable
         }
