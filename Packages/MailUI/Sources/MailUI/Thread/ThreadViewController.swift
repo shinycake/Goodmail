@@ -53,6 +53,9 @@ public final class ThreadViewController: UIViewController {
     private var readableWidth: [NSLayoutConstraint] = []
     private var chatWidth: [NSLayoutConstraint] = []
     private var observation: Task<Void, Never>?
+    /// The scene the reader last showed in, whose going to the background keeps the chat's reply
+    /// (`ThreadViewController+UnsentReply`). Under a sheet that covers the window its view is in no window to ask.
+    weak var scene: UIScene?
     private var firstPage = Signpost.Once(.threadOpen)
     /// A fetch asked for again from Try Again, which a newer one replaces; leaving the reader cancels it.
     private var fetchingAgain: Task<Void, Never>?
@@ -160,6 +163,7 @@ public final class ThreadViewController: UIViewController {
         ])
 
         installReaderOverlays()
+        followScene()
         subject.setSubjectText(displaySubject)
         observation = Task { [viewModel] in await viewModel.observe() }
     }
@@ -174,6 +178,7 @@ public final class ThreadViewController: UIViewController {
     /// as it started to appear.
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        scene = view.window?.windowScene
         showToolbar(animated: animated)
         if announcesOnAppear {
             announcesOnAppear = false
@@ -205,12 +210,6 @@ public final class ThreadViewController: UIViewController {
     public func leave() {
         keepUnsentReply()
         composer.finish()
-    }
-
-    /// A chat reply typed and never sent goes to Drafts rather than away with the reader.
-    private func keepUnsentReply() {
-        guard let reply = composer.takeUnsent() else { return }
-        viewModel.keepChatReply(reply.text, attachments: reply.attachments)
     }
 
     /// Letters keep the toolbar; the chat's composer takes its place. The toolbar belongs to the stack, and each
