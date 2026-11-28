@@ -10,7 +10,7 @@ extension MailboxesViewController {
 
     func installFooter() {
         guard case .sidebar(footer: .none) = chrome, showsFooter, let syncFooter else { return }
-        let footer = SidebarFooterView(newLabel: newLabelItem())
+        let footer = SidebarFooterView(source: syncFooter, newLabel: newLabelItem())
         footer.onProblem = { [weak self] notice in self?.explain(notice, with: syncFooter) }
         wear(footer)
         footer.translatesAutoresizingMaskIntoConstraints = false
@@ -20,9 +20,6 @@ extension MailboxesViewController {
             footer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             footer.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
         ])
-        footer.show(syncFooter.status)
-        // The rows' update reads the board only while the footer is there, so it starts watching the board now.
-        setNeedsUpdateProperties()
         view.layoutIfNeeded()
         // The rows scroll clear of the footer, as they would of a toolbar.
         collectionView.contentInset.bottom = footer.bounds.height

@@ -19,14 +19,17 @@ public struct SyncFooterSource {
 }
 
 /// The quiet line under a desktop sidebar: how mail is coming in, and New Label at its end. A problem's line is a
-/// button that asks about it, with its fix.
+/// button that asks about it, with its fix. It follows `source` by itself, so each sync starting and ending redraws
+/// this line and none of the rows above it.
 final class SidebarFooterView: UIView {
+    private let source: SyncFooterSource
     private let line = ConfiguredButton(configuration: .plain())
     private let newLabel: UIButton?
     var onProblem: ((AccountProblemNotice) -> Void)?
     private var shown = SyncStatus.quiet
 
-    init(newLabel item: UIBarButtonItem?) {
+    init(source: SyncFooterSource, newLabel item: UIBarButtonItem?) {
+        self.source = source
         newLabel = item.map { item in
             var configuration = UIButton.Configuration.plain()
             configuration.image = item.image
@@ -61,12 +64,20 @@ final class SidebarFooterView: UIView {
             row.topAnchor.constraint(equalTo: topAnchor, constant: 6),
             row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
         ])
+        // As it is now, so the footer is its full height when it is first laid out.
+        show(source.status)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Programmatic UI only") }
 
-    func show(_ status: SyncStatus, now: Date = .now) {
+    /// Called by UIKit whenever what the board said last time changes.
+    override func updateProperties() {
+        super.updateProperties()
+        show(source.status)
+    }
+
+    private func show(_ status: SyncStatus, now: Date = .now) {
         shown = status
         let problem: Bool
         if case .problem = status { problem = true } else { problem = false }
