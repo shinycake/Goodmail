@@ -198,8 +198,30 @@ struct BackgroundSendTests {
     @Test(arguments: [(FakeMailServer.SendPath.direct, 1), (.upload, 0)])
     func onlyADirectSendIsPreparedFor(path: FakeMailServer.SendPath, prepared: Int) async throws {
         let bench = try SendBench(sendPath: path)
-        await bench.sender().prepare()
+        try await bench.commands().send(bench.draft(), after: .seconds(10))
+        await bench.sender().prepare(forSendsDueBy: .distantFuture)
         #expect(bench.server.preparedSends == prepared)
+    }
+
+    /// Every sync asks each account's sender to deliver what is due, and every autosave asks it to save a draft:
+    /// neither logs in to send.
+    @Test func nothingIsPreparedForWithNoMessageToSend() async throws {
+        let bench = try SendBench(sendPath: .direct)
+        await bench.sender().prepare(forSendsDueBy: .distantFuture)
+        try await bench.commands().saveDraft(bench.draft("Kept"))
+        try await bench.commands().deleteDraft(bench.draft("Dropped"))
+        await bench.sender().prepare(forSendsDueBy: .distantFuture)
+        #expect(bench.server.preparedSends == 0)
+    }
+
+    @Test func aMessageDueLaterIsNotPreparedForYet() async throws {
+        let bench = try SendBench(sendPath: .direct)
+        let now = bench.clock.next()
+        try await bench.commands().schedule(bench.draft(), at: now.addingTimeInterval(3600))
+        await bench.sender().prepare(forSendsDueBy: now.addingTimeInterval(60))
+        #expect(bench.server.preparedSends == 0)
+        await bench.sender().prepare(forSendsDueBy: now.addingTimeInterval(3600))
+        #expect(bench.server.preparedSends == 1, "a scheduled message is prepared for as its time comes")
     }
 
     @Test func aDirectSendThatIsRefusedIsKeptForTheWriter() async throws {

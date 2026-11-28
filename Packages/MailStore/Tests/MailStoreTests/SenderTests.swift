@@ -58,7 +58,7 @@ struct SenderTests {
 
         current.withLock { $0 = signedInAgain }
         try await bench.commands().send(bench.draft("After"), after: .zero)
-        await sender.prepare()
+        await sender.prepare(forSendsDueBy: .distantFuture)
         await sender.flush()
 
         #expect(bench.server.sent.count == 1)

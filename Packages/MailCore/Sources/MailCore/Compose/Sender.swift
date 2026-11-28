@@ -76,11 +76,19 @@ public actor Sender {
         return await settleUploads(on: provider)
     }
 
-    /// Gets the provider ready for a message due soon, as by logging in while its undo window runs. Returns without
-    /// waiting for that.
-    public func prepare() async {
-        guard case .direct(let direct) = try? provider().sending else { return }
+    /// Gets the provider ready for the messages that go by `date`, as by logging in while an undo window runs, and
+    /// returns without waiting for that. Only when one is queued to send by then: a sync asks every account to
+    /// deliver what is due, and autosave asks as the writer types, and neither should log in to send nothing.
+    public func prepare(forSendsDueBy date: Date) async {
+        guard case .direct(let direct) = try? provider().sending, hasSend(dueBy: date) else { return }
         await direct.prepareToSend()
+    }
+
+    /// Whether a message is queued to send by `date`. A queue that can't be read prepares nothing: the flush that
+    /// follows reads it again, and records that.
+    private func hasSend(dueBy date: Date) -> Bool {
+        let due = (try? store.dueMessages(for: accountID, by: date)) ?? []
+        return due.contains { $0.purpose == .send || $0.purpose == .scheduledSend }
     }
 
     /// Takes in how upload `id` ended. Returns the draft when its message went. An outcome for an attempt that is

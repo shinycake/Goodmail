@@ -363,7 +363,7 @@ final class AppModel {
         }
     }
 
-    /// Sends queued actions, then syncs, every account at once, and tells `health` how each went. Each engine
+    /// Sends queued messages and actions, then syncs, every account at once, and tells `health` how each went. Each engine
     /// coalesces overlapping calls, so this is safe to call often. One account that fails doesn't stop the others;
     /// once all are done, the first account's failure is thrown, which `health` already has unless it no longer
     /// speaks for that account. One before the accounts', as waking the snoozed threads, is logged and stops nothing.
@@ -386,11 +386,13 @@ final class AppModel {
             // No account's sync tells of it, so it's logged here. They go on, and the next sync wakes the threads.
             Logger.snooze.error("Couldn't wake the snoozed threads that are due: \(error, privacy: .private)")
         }
-        // Messages whose undo window closed while the app was away.
-        for account in accounts { await senders.deliver(account.id, at: .now) }
+        let senders = senders
         let outcomes = await withTaskGroup(of: (AccountID, Result<Void, any Error>).self) { group in
             for (id, engine) in engines {
                 group.addTask {
+                    // Messages whose undo window closed while the app was away. Each account sends its own beside
+                    // the others, so one whose server is slow to take a message holds back no other account's mail.
+                    await senders.deliver(id, at: .now)
                     let outcome = await Result {
                         let engine = try engine.get()
                         // Replay first, so the sync reads the server after the reader's actions.
@@ -617,7 +619,7 @@ final class Senders {
         await BackgroundDatabaseWork.shared.run("Send") {
             let sender = sender(for: id)
             // Logs in while the undo window runs, so only the message is left when it closes.
-            await sender.prepare()
+            await sender.prepare(forSendsDueBy: date)
             let wait = date.timeIntervalSinceNow
             // A wait cut short sends nothing early: `flush` takes only the messages due by now.
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
