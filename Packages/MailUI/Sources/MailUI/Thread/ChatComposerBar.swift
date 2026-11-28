@@ -151,7 +151,8 @@ final class ChatComposerBar: UIView, UITextViewDelegate {
     }
 
     private func makePicker() -> AttachmentPicker {
-        let picker = AttachmentPicker { [weak self] in self?.attach($0) }
+        let picker = AttachmentPicker(
+            room: { [weak self] in self?.attachments.room ?? 0 }, add: { [weak self] in self?.attach($0) })
         picker.presenter = presenter
         return picker
     }

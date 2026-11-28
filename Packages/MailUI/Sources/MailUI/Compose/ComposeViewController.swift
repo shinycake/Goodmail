@@ -618,7 +618,8 @@ public final class ComposeViewController: UIViewController {
     }
 
     private func makePicker() -> AttachmentPicker {
-        let picker = AttachmentPicker { [weak self] in self?.add($0) }
+        let picker = AttachmentPicker(
+            room: { [weak self] in self?.viewModel.attachmentRoom ?? 0 }, add: { [weak self] in self?.add($0) })
         picker.presenter = self
         return picker
     }
