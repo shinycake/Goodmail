@@ -102,11 +102,13 @@ final class MessageWebView: UIView {
     }
 
     func show(_ content: Content) {
+        // Before anything else, and for the page that already shows too: the same parts come with new tokens to
+        // fetch them by when the message is fetched again, and an image the page loads later needs the newest.
+        cidHandler.inline = content.inline
         guard content != body.content else { return }
         // Loading remote images keeps the body that shows; only another message starts from its words.
         let sameMessage = content.inline.message == body.content?.inline.message
         if !sameMessage { readWords(of: content.body) }
-        cidHandler.inline = content.inline
         // The page going away takes the link under the pointer with it, and it says nothing as it goes.
         leaveLink()
         body.show(content, sameMessage: sameMessage, work: prepare(content))

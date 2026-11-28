@@ -53,6 +53,19 @@ struct MessageContentTests {
         #expect(content(message(attachments: [report])) != content(message()), "the part is gone")
     }
 
+    /// Gmail names a part's bytes anew with every fetch of its message, and a conversation is fetched again each time
+    /// it is opened: the page that shows must not reload for that, folding its quotes again under the reader.
+    @Test func aPartFetchedAgainUnderANewTokenIsTheSamePage() {
+        var first = logo
+        first.fetchToken = "token of the first fetch"
+        var second = logo
+        second.fetchToken = "token of the second fetch"
+        #expect(content(message(attachments: [second, report])) == content(message(attachments: [first, report])))
+        #expect(
+            content(message(attachments: [second, report])).inline.parts.first?.fetchToken
+                == "token of the second fetch", "which whoever fetches the part still gets")
+    }
+
     @Test func loadingRemoteContentIsAnotherPageOfTheSameMessage() {
         let blocked = content(message())
         let loaded = content(message(), allowsRemoteContent: true)

@@ -48,4 +48,48 @@ struct MessageBodyLoadTests {
         }
         #expect(view.previewText == nil, "the page has taken the place of the words shown while it loaded")
     }
+
+    /// A conversation is fetched again each time it is opened, and Gmail then names each part's bytes anew. The page
+    /// that shows stays: its reports still count, which a page being replaced by another load's would not.
+    @Test func aMessageFetchedAgainKeepsItsPage() async {
+        let (laidOut, layout) = AsyncStream.makeStream(of: Void.self)
+        var height: CGFloat?
+        let view = MessageWebView(attachmentData: { [pixel] _, _ in pixel })
+        view.onLayout = { reported, _ in
+            height = reported
+            layout.yield()
+        }
+        layOut(view)
+        let html = #"<p>See the plan</p><img src="cid:logo@example.com">"#
+        view.show(.init(message: message(html: html, logoToken: "first fetch"), allowsRemoteContent: false))
+        for await _ in laidOut { break }
+
+        view.show(.init(message: message(html: html, logoToken: "second fetch"), allowsRemoteContent: false))
+        // As the page reports next, were it to grow. A view that had started the message over would be waiting for
+        // its new page by now, and take no report until that one was in.
+        view.handle(["height": 4321.0, "hasRemote": false])
+
+        #expect(height == 4321)
+    }
+
+    /// A picture the page loads after its message was fetched again is fetched by the newest name for its bytes: the
+    /// one from the fetch before may no longer work.
+    @Test func aPictureLoadedAfterItsMessageWasFetchedAgainIsFetchedByTheNewToken() async {
+        let (tokens, asked) = AsyncStream.makeStream(of: String?.self)
+        let view = MessageWebView(attachmentData: { [pixel] attachment, _ in
+            asked.yield(attachment.fetchToken)
+            return pixel
+        })
+        layOut(view)
+        let html = #"<p>See the plan</p><img src="cid:logo@example.com">"#
+
+        view.show(.init(message: message(html: html, logoToken: "first fetch"), allowsRemoteContent: false))
+        // The same message, fetched again before its page asked for the picture.
+        view.show(.init(message: message(html: html, logoToken: "second fetch"), allowsRemoteContent: false))
+
+        for await token in tokens {
+            #expect(token == "second fetch")
+            break
+        }
+    }
 }
