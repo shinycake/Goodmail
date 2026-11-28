@@ -52,7 +52,7 @@ public struct NewMailFetch: Sendable {
         case unknownAccount
     }
 
-    private let database: MailDatabase
+    let database: MailDatabase
     private let provider: @Sendable (Account) throws -> any MailProvider
     private let notify: @Sendable ([RuleAlert], Account) async -> Void
     private let now: @Sendable () -> Date
