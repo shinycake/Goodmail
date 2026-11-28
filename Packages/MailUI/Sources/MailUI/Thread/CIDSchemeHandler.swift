@@ -7,6 +7,22 @@ nonisolated struct InlineParts: Equatable {
     let message: Message.ID
     let parts: [Attachment]
 
+    /// The same parts under the same names make the same page. How a part is fetched is not what it is: Gmail
+    /// gives a part a new `fetchToken` with every fetch of its message, and a conversation is fetched again each
+    /// time it is opened, so parts compared whole would reload the page of every message with a picture in it, a
+    /// moment after it showed. The newest parts still go to whoever fetches them (`CIDSchemeHandler.inline`).
+    static func == (one: InlineParts, other: InlineParts) -> Bool {
+        one.message == other.message && one.names == other.names
+    }
+
+    /// What a page can tell one part from another by.
+    private struct Name: Equatable {
+        let id: String
+        let contentID: String?
+    }
+
+    private var names: [Name] { parts.map { Name(id: $0.id, contentID: $0.contentID) } }
+
     init(of message: Message) {
         self.message = message.id
         parts = message.attachments.filter { $0.contentID != nil }
@@ -24,7 +40,8 @@ nonisolated struct InlineParts: Equatable {
 
 /// Serves `cid:` URLs from the message's inline parts.
 final class CIDSchemeHandler: NSObject, WKURLSchemeHandler {
-    /// The parts of the message the web view shows; set with each message by the view that took the web view.
+    /// The parts of the message the web view shows, as last fetched; set with each message by the view that took
+    /// the web view, the same message fetched again included, since a part is fetched by its newest token.
     var inline: InlineParts?
     /// Fetches a part a `cid:` URL names; set by the view that takes the web view.
     var attachmentData: ((Attachment, Message.ID) async throws -> Data)?
