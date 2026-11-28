@@ -37,7 +37,7 @@ public enum SharedItems {
     }
 
     /// One way to read a provider.
-    fileprivate enum Reading {
+    enum Reading {
         /// The title and address ShareScript.js read from a page in Safari.
         case page
         case link
@@ -204,16 +204,37 @@ public enum SharedItems {
     /// What `provider` holds, read one way after another until one finds something; after the first, when a read
     /// already tried it.
     private static func piece(of provider: NSItemProvider, skippingFirst: Bool, room: Int) async -> Piece? {
-        for reading in readings(of: provider).dropFirst(skippingFirst ? 1 : 0) {
-            let read = read(reading, of: provider, room: room)
-            let piece = await withTaskCancellationHandler {
-                await read.piece()
-            } onCancel: {
-                read.cancel()
-            }
-            if let piece { return piece }
+        await piece(trying: readings(of: provider).dropFirst(skippingFirst ? 1 : 0)) {
+            await piece(read($0, of: provider, room: room))
+        }
+    }
+
+    /// What the first of `readings` to find something finds, each tried through `read` only once the one before it
+    /// found nothing. A task cancelled along the way tries no more of them: a read stopped as it starts finds
+    /// nothing, and starting the next would have the app the item came from prepare it, a file among them, only to
+    /// be told to stop.
+    static func piece(trying readings: some Sequence<Reading>, _ read: (Reading) async -> Piece?) async -> Piece? {
+        for reading in readings {
+            guard !Task.isCancelled else { return nil }
+            if let piece = await read(reading) { return piece }
         }
         return nil
+    }
+
+    /// What `read` finds. Cancelling the task stops the read, and with it the provider's copy of a file.
+    private static func piece(_ read: PieceRead) async -> Piece? {
+        await withTaskCancellationHandler {
+            await read.piece()
+        } onCancel: {
+            read.cancel()
+        }
+    }
+
+    /// The file a provider holds as `type`, as a photo or video picked in Photos, which never comes as words: `.file`
+    /// when it fits in `room`, `.tooLarge` when it doesn't, `nil` when it can't be read. The provider copies it to
+    /// disk and only a file that fits is read from there, as for a share; cancelling the task stops the copy.
+    static func file(of provider: NSItemProvider, as type: UTType, room: Int) async -> Piece? {
+        await piece(read(.file(type), of: provider, room: room))
     }
 
     /// Starts reading `provider` one way, now.
@@ -258,17 +279,18 @@ public enum SharedItems {
     ) -> Progress {
         let suggested = provider.suggestedName
         return provider.loadFileRepresentation(for: type, openInPlace: false) { url, _, _ in
-            guard let url, let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
-                return deliver(nil)
+            guard let url else { return deliver(nil) }
+            switch MeasuredFile(at: url, room: room) {
+            case .fits(let data):
+                let fileType = UTType(filenameExtension: url.pathExtension) ?? type
+                deliver(
+                    .file(
+                        DraftAttachment(
+                            filename: filename(suggested, for: url, type: fileType),
+                            mimeType: fileType.preferredMIMEType ?? "application/octet-stream", data: data)))
+            case .tooLarge: deliver(.tooLarge)
+            case nil: deliver(nil)
             }
-            guard size <= room else { return deliver(.tooLarge) }
-            guard let data = try? Data(contentsOf: url) else { return deliver(nil) }
-            let fileType = UTType(filenameExtension: url.pathExtension) ?? type
-            deliver(
-                .file(
-                    DraftAttachment(
-                        filename: filename(suggested, for: url, type: fileType),
-                        mimeType: fileType.preferredMIMEType ?? "application/octet-stream", data: data)))
         }
     }
 
