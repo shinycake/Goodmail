@@ -253,17 +253,20 @@ final class MessageWebView: UIView {
 }
 
 extension MessageWebView: WKNavigationDelegate {
-    /// The body loads once; every link the reader taps leaves the web view.
+    /// The body loads once, as the view asked; every link the reader taps leaves the web view, and nothing else
+    /// loads (`BodyNavigation`).
     func webView(
         _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction
     ) async -> WKNavigationActionPolicy {
-        guard navigationAction.navigationType == .other, navigationAction.targetFrame?.isMainFrame != false else {
-            if let url = navigationAction.request.url, navigationAction.navigationType == .linkActivated {
-                openURL?(url)
-            }
+        switch BodyNavigation(navigationAction, awaitsBody: body.awaitsPage) {
+        case .load:
+            return .allow
+        case .open(let url):
+            openURL?(url)
+            return .cancel
+        case .refuse:
             return .cancel
         }
-        return .allow
     }
 
     /// WebKit passes no navigation for a load it starts itself, which is never the body's.
