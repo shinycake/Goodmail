@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import { HANDLED_GAP_MS, HandledPushes } from "../src/handled";
 import { generateApnsKey } from "./keys";
+import { noteTimeLimit, requestsWithoutTimeLimit } from "./time-limits";
 
 const PHONE = { token: "a".repeat(64), environment: "sandbox" as const };
 
@@ -18,12 +19,14 @@ describe("quiet pushes", () => {
     clock = 1_000_000;
     waits = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      noteTimeLimit(input, init);
       sent.push(await new Request(input, init).json());
       return new Response(null, { status: 200 });
     });
   });
 
   afterEach(() => {
+    expect(requestsWithoutTimeLimit()).toEqual([]);
     vi.restoreAllMocks();
   });
 

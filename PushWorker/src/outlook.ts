@@ -1,6 +1,7 @@
 import { AccessTokens, GrantChanged } from "./access-tokens";
 import { type Arrival, NONE, newestOf, RETRY } from "./new-mail";
 import { Sealer } from "./sealing";
+import { GRAPH_CHECK_MS, TOKEN_TIMEOUT_MS, timeLimit } from "./time-limits";
 
 export const MICROSOFT_TOKEN_URL = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
 export const GRAPH_API = "https://graph.microsoft.com/v1.0";
@@ -24,6 +25,7 @@ export async function refreshOutlookToken(refreshToken: string, clientId: string
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken, client_id: clientId, scope: SCOPE }),
+    signal: timeLimit(TOKEN_TIMEOUT_MS),
   });
   const body = (await response.json().catch(() => ({}))) as {
     access_token?: unknown;
@@ -40,8 +42,12 @@ export async function refreshOutlookToken(refreshToken: string, clientId: string
   };
 }
 
-async function graph<T>(token: MicrosoftToken, path: string): Promise<{ status: number; body?: T }> {
-  const response = await fetch(`${GRAPH_API}${path}`, { headers: { authorization: `Bearer ${token.value}` } });
+/** Reads `path` from Graph within `limit`, the time the whole try has (`time-limits.ts`); rejects when it runs out. */
+async function graph<T>(token: MicrosoftToken, path: string, limit: AbortSignal): Promise<{ status: number; body?: T }> {
+  const response = await fetch(`${GRAPH_API}${path}`, {
+    headers: { authorization: `Bearer ${token.value}` },
+    signal: limit,
+  });
   if (!response.ok) return { status: response.status };
   return { status: response.status, body: (await response.json()) as T };
 }
@@ -144,7 +150,8 @@ export class OutlookCheck {
       const signIn = await grants.signIn(account);
       if (signIn === undefined) return NONE;
       const token = await this.tokens.token(account, signIn, () => this.refresh(grants, clientId, account, signIn));
-      const inbox = await this.inbox(token, account);
+      const limit = timeLimit(GRAPH_CHECK_MS);
+      const inbox = await this.inbox(token, account, limit);
       const states = await Promise.all(
         messageIds.map(async (id) => {
           const select = "$select=subject,from,isRead,parentFolderId,receivedDateTime,conversationId";
@@ -155,7 +162,7 @@ export class OutlookCheck {
             parentFolderId?: unknown;
             receivedDateTime?: unknown;
             conversationId?: unknown;
-          }>(token, `/me/messages/${encodeURIComponent(id)}?${select}`);
+          }>(token, `/me/messages/${encodeURIComponent(id)}?${select}`, limit);
           if (message.status === 404) return "quiet" as const;
           if (!message.body) return "retry" as const;
           const { subject, from, isRead, parentFolderId, receivedDateTime, conversationId } = message.body;
@@ -163,6 +170,7 @@ export class OutlookCheck {
           if (isRead !== false || parentFolderId !== inbox || !address) return "quiet" as const;
           const name = typeof from?.emailAddress?.name === "string" ? from.emailAddress.name.trim() : "";
           return {
+            id,
             mail: {
               sender: name || address,
               subject: typeof subject === "string" ? subject : "",
@@ -205,10 +213,10 @@ export class OutlookCheck {
     return token;
   }
 
-  private async inbox(token: MicrosoftToken, account: string): Promise<string> {
+  private async inbox(token: MicrosoftToken, account: string, limit: AbortSignal): Promise<string> {
     const cached = this.inboxes.get(account);
     if (cached) return cached;
-    const folder = await graph<{ id?: unknown }>(token, "/me/mailFolders/inbox?$select=id");
+    const folder = await graph<{ id?: unknown }>(token, "/me/mailFolders/inbox?$select=id", limit);
     if (typeof folder.body?.id !== "string") throw new Error(`Graph inbox failed with ${folder.status}`);
     this.inboxes.set(account, folder.body.id);
     return folder.body.id;

@@ -1,7 +1,8 @@
 import { AccessTokens, GrantChanged } from "./access-tokens";
-import { type AccessToken, GrantRevoked, inboxArrival, refreshAccessToken } from "./gmail";
+import { type AccessToken, GrantRevoked, type InboxArrival, inboxArrival, refreshAccessToken } from "./gmail";
 import type { GmailGrants } from "./grants";
-import { type Arrival, NONE, RETRY } from "./new-mail";
+import { NONE, RETRY } from "./new-mail";
+import { GMAIL_CHECK_MS, timeLimit } from "./time-limits";
 
 /**
  * Reads what a Gmail notification brought, with the app's own token for the account (`new-mail.ts` decides what
@@ -16,16 +17,13 @@ export class MailboxCheck {
     this.tokens = new AccessTokens(now);
   }
 
-  /** What arrived since `previousHistoryId`, or since the token was stored when this is the first notification. */
-  async arrival(grants: GmailGrants, clientId: string, account: string, previousHistoryId: string | null): Promise<Arrival> {
+  /** What arrived after `since`, the history position the account is checked through (`gmail-progress.ts`). */
+  async arrival(grants: GmailGrants, clientId: string, account: string, since: string): Promise<InboxArrival> {
     try {
-      const settings = await grants.settings(account);
-      const { signIn } = settings;
+      const { signIn, primaryOnly } = await grants.settings(account);
       if (signIn === null) return NONE;
       const token = await this.tokens.token(account, signIn, () => this.refresh(grants, clientId, account, signIn));
-      const start = previousHistoryId ?? settings.historyId;
-      if (start === null) return NONE;
-      const arrival = await inboxArrival(token, start.replace(/^0+(?=\d)/, ""), settings.primaryOnly);
+      const arrival = await inboxArrival(token, since, primaryOnly, timeLimit(GMAIL_CHECK_MS));
       if (arrival.kind === "retry") this.tokens.forget(account);
       return arrival;
     } catch (error) {

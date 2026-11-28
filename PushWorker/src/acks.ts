@@ -1,5 +1,5 @@
 import type { Env } from "./env";
-import { ALERT_ID, move } from "./fallback";
+import { ALERT_ID, confirm } from "./fallback";
 import { BadRequest, readJson } from "./shared";
 
 /**
@@ -10,6 +10,6 @@ import { BadRequest, readJson } from "./shared";
 export async function acknowledge(request: Request, env: Env): Promise<Response> {
   const { alert } = await readJson(request);
   if (typeof alert !== "string" || !ALERT_ID.test(alert)) throw new BadRequest("bad alert");
-  await move(env.DB, alert.toLowerCase(), "confirmed");
+  await confirm(env.DB, alert.toLowerCase());
   return new Response(null, { status: 204 });
 }

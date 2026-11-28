@@ -18,7 +18,9 @@ export interface InboxStatus {
 }
 
 /**
- * The newest mail at or above UID `since` that the app alerts for (unread and not deleted), read as it is now, as `new-mail.ts` wants it. `retry` when the server couldn't answer.
+ * The newest mail at or above UID `since` that the app alerts for (unread and not deleted), read as it is now, as
+ * `new-mail.ts` wants it. `retry` when the server couldn't answer. The mail's `id` is its UID, which names it only
+ * within the Inbox's UIDVALIDITY (`InboxStatus`).
  */
 export type FreshMail = (since: number) => Promise<Arrival>;
 
@@ -239,7 +241,13 @@ class Inbox {
           message.uid >= since &&
           !message.flags.some((flag) => /^\\(Seen|Deleted)$/i.test(flag)),
       );
-      return newestOf(found.map((message) => ({ mail: { sender: senderName(message.from), subject: message.subject }, at: message.uid })));
+      return newestOf(
+        found.map((message) => ({
+          mail: { sender: senderName(message.from), subject: message.subject },
+          id: String(message.uid),
+          at: message.uid,
+        })),
+      );
     } catch (error) {
       console.warn(`IMAP new-mail check failed: ${error instanceof Error ? error.message : String(error)}`);
       return RETRY;

@@ -65,7 +65,7 @@ The owner decided these on 2026-10-20 after talking through the options. Each en
 
 - **Decision:** a Cloudflare Worker in TypeScript with zero runtime dependencies. APNs JWT signing and Google OIDC/ID-token checks use WebCrypto.
 - **Dev tooling only:** `wrangler`, `typescript`, and the Cloudflare Vitest integration.
-- **Storage:** D1 holds HMAC(email) → device tokens and APNs environment. Duplicate Pub/Sub deliveries are dropped by a conditional write on `(account, historyId)`.
+- **Storage:** D1 holds HMAC(email) → device tokens and APNs environment. For each Gmail account it also holds the history ID the account is checked through, moved by a conditional write, and a short-lived lease on each email whose alert is being sent, so duplicate Pub/Sub deliveries are dropped and an email alerts once (PushWorker/README.md, "Push" and "One alert per email").
 - **Why:** D1 is the simplest fit for one table and has generous free limits.
 - **Rejected:**
   - Durable Objects: more moving parts now. iCloud didn't need them either: a cron run every 5 minutes logs in to each watched IMAP Inbox and holds IDLE until the next run. An always-on object holding IDLE would use about 83% of the free daily duration quota (research in the project files, 2026-11-16). ADR-026 moved the IMAP watching into one.

@@ -64,16 +64,16 @@ Google here is the user's own mail provider, acting for the user. Data the app e
 - `POST`/`DELETE /v1/graph/subscriptions` and `POST /v1/graph`: Outlook's Graph subscriptions and their change notifications, which name a subscription and carry no mail.
 - `POST`/`DELETE /v1/imap/watches`: an iCloud or IMAP account's server, user name and app password, the app's account ID, the device token, and a watch ID and secret the device made.
 - `watchToken` on the three registrations: the APNs token of the iPhone's paired Apple Watch. The watch never registers itself.
-- `POST /v1/acks`: an alert's random ID, which the iPhone's notification extension sends as the alert arrives. It names no account or device.
+- `POST /v1/acks`: an alert's ID, which the iPhone's notification extension sends as the alert arrives. The relay makes it as a keyed hash (HMAC) of the device token, the account and the mail service's ID of the email, so it names no account, device or email to anyone without the relay's secret.
 
 **What it stores** (`migrations/`)
 
-- `devices`, `deliveries`, `push_times`: `HMAC-SHA256(lowercased email, EMAIL_HMAC_SECRET)`, APNs tokens, the newest Gmail history ID pushed, and when the last push went out.
+- `devices`, `deliveries`, `gmail_alert_leases`: `HMAC-SHA256(lowercased email, EMAIL_HMAC_SECRET)`, APNs tokens, the Gmail history ID each account's mail is checked through, and, for each alert being sent, the history ID its email was added at and when the send began. The history ID is written for an account with no registered device too, for as long as Gmail keeps notifying about it, which is up to 7 days after its last device left; rows in `deliveries` are never deleted. An alert's row in `gmail_alert_leases` is deleted when its send ends; one left by a request that died stays until the account is next checked past that email. `push_times`, which held when an account's last push went out, is no longer read or written.
 - `gmail_grants`: the refresh token, AES-GCM encrypted, and an HMAC of it to recognize it when sent again.
 - `graph_subscriptions`: the subscription ID, a SHA-256 of its secret, the app's opaque account ID, the device token and the expiry.
 - `imap_watches`: the login (server, user name and password) as AES-GCM encrypted JSON, an HMAC of it, a SHA-256 of the watch secret, the app's account ID, the device token, the Inbox's UIDVALIDITY and UIDNEXT, and whether the server refused the login, how many times in a row and when.
 - `watch_token` in `devices`, `graph_subscriptions` and `imap_watches` (migration `0010`): the paired watch's APNs token, cleared by a registration without one or when APNs calls it gone.
-- `acks`: each alert's random ID, when it went out, and whether the iPhone confirmed it or the watch got it instead. Kept for a day.
+- `acks`: each alert's ID (the keyed hash above), when it last went out, and whether the iPhone confirmed it or the watch got it instead. Kept for a day.
 - `attest_keys`: each install's App Attest public key, its environment, its newest counter and when it was last used, so only the genuine app can register (`src/attest-routes.ts`). A key names no person or account. `attest_challenges` holds one-time challenges for 5 minutes.
 - No addresses in the clear and no mail. The ID token is verified and dropped.
 - **Encryption:** the AES-GCM keys are derived with HKDF from the Worker secret `EMAIL_HMAC_SECRET`, one key per kind of secret. A copy of the database alone reveals no token or password. Someone who controls the Cloudflare account, or Cloudflare itself, could run code with the secret and decrypt them. D1 is also encrypted at rest by Cloudflare.

@@ -1,21 +1,21 @@
 import { acknowledge } from "./acks";
-import { type ApnsEnvironment, type PushOutcome } from "./apns";
+import type { ApnsEnvironment } from "./apns";
 import { guardDevice, issueChallenge, registerKey } from "./attest-routes";
 import { base64Decode } from "./encoding";
 import type { Env } from "./env";
 import { alertsFor, pruneAlerts } from "./fallback";
 import { KeysUnavailable, TokenError, verifyIdToken, verifyPubSubToken } from "./google";
-import { forgetGrant, grantsFor, storeGrant } from "./grant-routes";
-import { sendHandled } from "./handled";
+import { HISTORY_ID } from "./gmail";
+import { DELIVERED_AGAIN, type GmailNotification, handleNotification } from "./gmail-notification";
+import { forgetGrant, storeGrant } from "./grant-routes";
 import { keepInboxesWatched } from "./inbox-holder";
 import { registerWatch, unregisterWatch } from "./imap-routes";
-import { NONE } from "./new-mail";
 import { OutlookGrantRevoked, OutlookGrants, refreshOutlookToken } from "./outlook";
+import { OutlookAlerts } from "./outlook-alerts";
 import {
   BadRequest,
   DEVICE_TOKEN,
   googleKeys,
-  mailboxCheck,
   nowSeconds,
   outlookCheck,
   readJson,
@@ -27,21 +27,11 @@ import {
   unregisterGraphSubscription,
   verifiedSubscription,
 } from "./graph";
-import {
-  accountId,
-  claimHistoryId,
-  claimPushSlot,
-  devicesFor,
-  registerDevice,
-  releaseHistoryId,
-  releasePushSlot,
-  unregisterDevice,
-} from "./store";
+import { accountId, devicesFor, registerDevice, unregisterDevice } from "./store";
 
 export type { Env } from "./env";
 export { InboxHolder } from "./inbox-holder";
 
-const HISTORY_ID = /^\d{1,20}$/;
 const ENVIRONMENTS: readonly ApnsEnvironment[] = ["sandbox", "production"];
 const GRAPH_SUBSCRIPTION_ID = /^[0-9a-f-]{36}$/i;
 /** Graph allows up to 128 characters; the app sends 64 hex digits. */
@@ -143,8 +133,8 @@ async function unregister(request: Request, env: Env): Promise<Response> {
 }
 
 /**
- * Handles one Pub/Sub push. Any 2xx acknowledges the message; malformed messages are acknowledged too, since
- * redelivering them can't help.
+ * Handles one Pub/Sub push (`gmail-notification.ts`). Any 2xx acknowledges the message; malformed messages are
+ * acknowledged too, since redelivering them can't help. A 503 asks Pub/Sub to deliver the notification again.
  */
 async function pubSubPush(request: Request, env: Env, context: ExecutionContext): Promise<Response> {
   const bearer = /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1];
@@ -153,49 +143,8 @@ async function pubSubPush(request: Request, env: Env, context: ExecutionContext)
 
   const notification = await decodeNotification(request);
   if (!notification) return new Response(null, { status: 204 });
-  const { emailAddress, historyId } = notification;
-
-  const account = await accountId(emailAddress, env.EMAIL_HMAC_SECRET);
-  const devices = await devicesFor(env.DB, account);
-  if (devices.length === 0) return new Response(null, { status: 204 });
-  const claim = await claimHistoryId(env.DB, account, historyId);
-  if (!claim) return new Response(null, { status: 204 });
-  // Only mail the relay has read alerts (new-mail.ts). One it couldn't read yet gives the claim back and asks
-  // Pub/Sub to deliver the notification again.
-  const arrival = await mailboxCheck.arrival(grantsFor(env), env.GOOGLE_CLIENT_ID, account, claim.previous);
-  if (arrival.kind === "retry") {
-    await releaseHistoryId(env.DB, claim);
-    return new Response(null, { status: 503 });
-  }
-  if (arrival.kind === "none") {
-    // A read, archive, move or delete: the devices take down alerts for what was dealt with (handled.ts).
-    const target = { account: emailAddress, historyId };
-    context.waitUntil(Promise.all(devices.map((device) => sendHandled(env, device, target))));
-    return new Response(null, { status: 204 });
-  }
-  const slot = await claimPushSlot(env.DB, account, Date.now());
-  if (!slot) return new Response(null, { status: 204 });
-  const release = async () => {
-    await releaseHistoryId(env.DB, claim);
-    await releasePushSlot(env.DB, slot);
-  };
-
-  // Pub/Sub's redelivery is the only retry, so an alert that reached no device gives its claim back and asks for it.
-  let outcomes: PushOutcome[];
-  try {
-    const alerts = alertsFor(env, (work) => context.waitUntil(work));
-    outcomes = await Promise.all(
-      devices.map((device) => alerts.send(device, arrival.newest, { account: emailAddress, historyId })),
-    );
-  } catch (error) {
-    await release();
-    throw error;
-  }
-  if (outcomes.includes("failed") && !outcomes.includes("delivered")) {
-    await release();
-    return new Response(null, { status: 503 });
-  }
-  return new Response(null, { status: 204 });
+  const outcome = await handleNotification(env, context, notification);
+  return new Response(null, { status: DELIVERED_AGAIN.has(outcome) ? 503 : 204 });
 }
 
 /** Reads a Graph subscription's ID and clientState from a registration body. */
@@ -268,17 +217,16 @@ async function storeGraphGrant(request: Request, env: Env): Promise<Response> {
   return new Response(null, { status: 204 });
 }
 
-/** Waits before each new try at reading a notification's mail that Graph couldn't hand over yet. */
-const GRAPH_RETRY_DELAYS_MS = [3_000, 10_000];
+/** Shared by every request this isolate serves. */
+const outlookAlerts = new OutlookAlerts();
 
 /**
  * Graph's change notifications. Creating a subscription first checks the URL by sending a `validationToken`, which
  * must come straight back as text. A notification batch is acknowledged at once, as Graph wants within seconds. Each
- * subscription it names with the right clientState gets one alert, for the newest message it named as created that
- * the app alerts for (`new-mail.ts`), tried again a couple of times when the mail can't be read yet. One whose batch
- * named only messages that changed or left the Inbox (read, moved, deleted) gets the quiet push instead, so the
- * device takes down the alerts it no longer needs (`handled.ts`). Only a created message can alert, since Graph also
- * reports changes to mail that just arrived.
+ * subscription it names with the right clientState is then alerted for what the batch named (`outlook-alerts.ts`):
+ * the newest message it called created, or the quiet push when it only named messages that changed or left the Inbox
+ * (read, moved, deleted). Only a created message can alert, since Graph also reports changes to mail that just
+ * arrived.
  */
 async function graphNotification(request: Request, url: URL, env: Env, context: ExecutionContext): Promise<Response> {
   const validationToken = url.searchParams.get("validationToken");
@@ -302,30 +250,12 @@ async function graphNotification(request: Request, url: URL, env: Env, context: 
     named.set(subscriptionId.toLowerCase(), entry);
   }
   const grants = new OutlookGrants(env.DB, env.EMAIL_HMAC_SECRET);
+  const alerts = alertsFor(env, (work) => context.waitUntil(work));
   context.waitUntil(
     Promise.all(
       [...named].map(async ([subscriptionId, { clientState, created, changed }]) => {
         const subscription = await verifiedSubscription(env.DB, subscriptionId, clientState);
-        if (!subscription) return;
-        const target = { accountID: subscription.account };
-        const ids = [...created];
-        let arrival = ids.length > 0 ? await outlookCheck.arrival(grants, env.OUTLOOK_CLIENT_ID, subscription.account, ids) : NONE;
-        for (const delay of GRAPH_RETRY_DELAYS_MS) {
-          if (arrival.kind !== "retry") break;
-          await new Promise((resolve) => setTimeout(resolve, delay));
-          arrival = await outlookCheck.arrival(grants, env.OUTLOOK_CLIENT_ID, subscription.account, ids);
-        }
-        if (arrival.kind === "mail") {
-          const outcome = await alertsFor(env, (work) => context.waitUntil(work))
-            .send(subscription.device, arrival.newest, target)
-            .catch((error: unknown): PushOutcome => {
-              console.warn(`Outlook alert failed: ${error instanceof Error ? error.message : String(error)}`);
-              return "failed";
-            });
-          // The alert's own catch-up takes down what was dealt with too, once it reached the device.
-          if (outcome !== "failed") return;
-        }
-        if (changed) await sendHandled(env, subscription.device, target);
+        if (subscription) await outlookAlerts.alert(env, alerts, grants, subscription, { created: [...created], changed });
       }),
     ),
   );
@@ -333,7 +263,7 @@ async function graphNotification(request: Request, url: URL, env: Env, context: 
 }
 
 /** Gmail's notification is `{emailAddress, historyId}` as base64 JSON in `message.data`. */
-async function decodeNotification(request: Request): Promise<{ emailAddress: string; historyId: string } | undefined> {
+async function decodeNotification(request: Request): Promise<GmailNotification | undefined> {
   try {
     const envelope = (await request.json()) as { message?: { data?: string } };
     const data = JSON.parse(new TextDecoder().decode(base64Decode(envelope.message?.data ?? ""))) as {

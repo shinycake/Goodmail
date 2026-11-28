@@ -1,10 +1,15 @@
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { signerFor } from "../src/apns";
+import { Alerts } from "../src/fallback";
 import { handledPushes } from "../src/handled";
 import worker, { type Env } from "../src/index";
 import { verifiedSubscription } from "../src/graph";
-import { GRAPH_API, MICROSOFT_TOKEN_URL } from "../src/outlook";
+import { GRAPH_API, MICROSOFT_TOKEN_URL, OutlookGrants } from "../src/outlook";
+import { OutlookAlerts, RETRY_DELAYS_MS } from "../src/outlook-alerts";
+import { timer } from "../src/timer";
 import { generateApnsKey } from "./keys";
+import { noteTimeLimit, requestsWithoutTimeLimit } from "./time-limits";
 
 const SUBSCRIPTION = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const OTHER_SUBSCRIPTION = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
@@ -26,6 +31,13 @@ let slow: { token: string; until: Promise<void> } | undefined;
 let revoked: Set<string>;
 /** Whether sending an alert to APNs fails before any answer, as on a network error. */
 let alertsThrow: boolean;
+/** How many more alerts APNs answers with a 500 before it takes them. */
+let alertsRefused: number;
+/** How many more times Graph fails to hand a message over. */
+let messagesUnreadable: number;
+/** The time by the clock `OutlookAlerts` is given, and how much of it reading a message takes. */
+let clock: number;
+let readingTakes: number;
 
 const APP_TOKEN = "M.app-refresh-token";
 
@@ -56,7 +68,12 @@ beforeEach(async () => {
   slow = undefined;
   revoked = new Set();
   alertsThrow = false;
+  alertsRefused = 0;
+  messagesUnreadable = 0;
+  clock = 1_800_000_000_000;
+  readingTakes = 0;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    noteTimeLimit(input, init);
     const request = new Request(input, init);
     if (request.url === MICROSOFT_TOKEN_URL) {
       const token = String((await request.formData()).get("refresh_token"));
@@ -68,6 +85,8 @@ beforeEach(async () => {
     }
     if (request.url.startsWith(`${GRAPH_API}/me/mailFolders/inbox`)) return Response.json({ id: "inbox-id" });
     if (request.url.startsWith(`${GRAPH_API}/me/messages/`)) {
+      clock += readingTakes;
+      if (messagesUnreadable-- > 0) return new Response(null, { status: 503 });
       const id = decodeURIComponent(new URL(request.url).pathname.split("/").pop() ?? "");
       const found = messages.get(id);
       return found ? Response.json(found) : Response.json({ error: { code: "ErrorItemNotFound" } }, { status: 404 });
@@ -75,11 +94,13 @@ beforeEach(async () => {
     if (!request.url.includes("push.apple.com")) throw new Error(`unexpected fetch ${request.url}`);
     if (alertsThrow && request.headers.get("apns-push-type") === "alert") throw new TypeError("Network connection lost");
     apnsCalls.push({ url: request.url, body: await request.json(), type: request.headers.get("apns-push-type") });
+    if (request.headers.get("apns-push-type") === "alert" && alertsRefused-- > 0) return new Response(null, { status: 500 });
     return new Response(apnsStatus === 410 ? JSON.stringify({ reason: "Unregistered" }) : null, { status: apnsStatus });
   });
 });
 
 afterEach(() => {
+  expect(requestsWithoutTimeLimit()).toEqual([]);
   vi.restoreAllMocks();
 });
 
@@ -294,20 +315,6 @@ describe("Graph notifications", () => {
     expect(apnsCalls.map((call) => call.type)).toEqual(["alert"]);
   });
 
-  it("still tells the device to take down alerts when other mail changed and the new mail's alert didn't go out", async () => {
-    await subscribed();
-    apnsStatus = 500;
-    await notify(created("m1"), created("m2", CLIENT_STATE, "updated"));
-    expect(apnsCalls.map((call) => call.type)).toEqual(["alert", "background"]);
-  });
-
-  it("still tells the device to take down alerts when sending the new mail's alert threw", async () => {
-    await subscribed();
-    alertsThrow = true;
-    await notify(created("m1"), created("m2", CLIENT_STATE, "updated"));
-    expect(apnsCalls.map((call) => call.type)).toEqual(["background"]);
-  });
-
   it("sends nothing for an account whose token it doesn't hold, since it can't read the mail", async () => {
     await subscriptions("POST", registration());
     await notify(created("m1"));
@@ -401,5 +408,145 @@ describe("Graph notifications", () => {
     apnsStatus = 410;
     await notify(created("m1"));
     expect(await stored()).toHaveLength(0);
+  });
+});
+
+describe("trying a Graph notification's mail again", () => {
+  const WATCH = "e".repeat(64);
+
+  /**
+   * Alerts the subscription's device for what a batch named. Each wait between tries is recorded and passes at once
+   * by the clock, with `meanwhile` happening in it. A watch's own wait for its iPhone never ends here.
+   */
+  async function alert(created: string[], changed = false, meanwhile: () => void = () => {}): Promise<number[]> {
+    const waits: number[] = [];
+    const tries = new OutlookAlerts(
+      async (ms) => {
+        waits.push(ms);
+        clock += ms;
+        meanwhile();
+      },
+      () => clock,
+    );
+    const subscription = await verifiedSubscription(env.DB, SUBSCRIPTION, CLIENT_STATE);
+    const grants = new OutlookGrants(env.DB, testEnv.EMAIL_HMAC_SECRET);
+    const topics = { app: testEnv.APNS_TOPIC, watch: testEnv.APNS_WATCH_TOPIC };
+    const never = () => new Promise<void>(() => {});
+    const alerts = new Alerts(env.DB, signerFor(testEnv), topics, testEnv.EMAIL_HMAC_SECRET, () => {}, never);
+    await tries.alert(testEnv, alerts, grants, subscription!, { created, changed });
+    return waits;
+  }
+
+  it("alerts at once when the mail can be read and APNs takes the alert", async () => {
+    await subscribed();
+    expect(await alert(["m1"])).toEqual([]);
+    expect(apnsCalls.map((call) => call.type)).toEqual(["alert"]);
+  });
+
+  it("sends the alert again when APNs didn't take it, as the same alert, and stops once it did", async () => {
+    await subscribed();
+    alertsRefused = 1;
+    expect(await alert(["m1"])).toEqual(RETRY_DELAYS_MS.slice(0, 1));
+    expect(apnsCalls.map((call) => call.type)).toEqual(["alert", "alert"]);
+    const ids = apnsCalls.map((call) => (call.body as { alert: string }).alert);
+    expect(ids[1]).toBe(ids[0]);
+  });
+
+  it("sends the alert again when the send broke off before APNs answered", async () => {
+    await subscribed();
+    alertsThrow = true;
+    const waits = await alert(["m1"], false, () => (alertsThrow = false));
+    expect(waits).toEqual(RETRY_DELAYS_MS.slice(0, 1));
+    expect(apnsCalls.map((call) => call.type)).toEqual(["alert"]);
+  });
+
+  it("reads the mail again when Graph couldn't hand it over yet", async () => {
+    await subscribed();
+    messagesUnreadable = 1;
+    expect(await alert(["m1"])).toEqual(RETRY_DELAYS_MS.slice(0, 1));
+    expect(apnsCalls.map((call) => call.type)).toEqual(["alert"]);
+  });
+
+  it("doesn't send the alert again for mail read meanwhile", async () => {
+    await subscribed();
+    alertsRefused = 1;
+    const waits = await alert(["m1"], false, () => messages.set("m1", message({ isRead: true })));
+    expect(waits).toHaveLength(1);
+    expect(apnsCalls.map((call) => call.type)).toEqual(["alert"]);
+  });
+
+  it("tells the device to take down alerts before it tries again, when other mail changed, and gives up after its last try", async () => {
+    await subscribed();
+    alertsRefused = Infinity;
+    expect(await alert(["m1"], true)).toEqual(RETRY_DELAYS_MS);
+    expect(apnsCalls.map((call) => call.type)).toEqual(["alert", "background", "alert", "alert"]);
+  });
+
+  it("gives up on mail Graph never hands over, with no alert", async () => {
+    await subscribed();
+    messagesUnreadable = Infinity;
+    expect(await alert(["m1"])).toEqual(RETRY_DELAYS_MS);
+    expect(apnsCalls).toEqual([]);
+  });
+
+  it("tells the device to take down alerts without waiting when the batch named no new mail", async () => {
+    await subscribed();
+    expect(await alert([], true)).toEqual([]);
+    expect(apnsCalls.map((call) => call.type)).toEqual(["background"]);
+  });
+
+  it("makes no try it might not finish in the time a Worker has after it answered", async () => {
+    await subscribed();
+    messagesUnreadable = Infinity;
+    // Two tries this slow leave less than a wait and a try at its slowest.
+    readingTakes = 9_000;
+    expect(await alert(["m1"])).toEqual(RETRY_DELAYS_MS.slice(0, 1));
+  });
+
+  for (const seconds of [1, 4]) {
+    it(`makes every try for a device with a watch that it makes for one without, with tries of ${seconds} s`, async () => {
+      await subscriptions("POST", registration({ watchToken: WATCH }));
+      expect((await grant()).status).toBe(204);
+      readingTakes = seconds * 1_000;
+      // No try is given up to keep time for the watch's copy: a try skipped loses the alert on both for certain.
+      for (const failing of ["reading", "sending"]) {
+        messagesUnreadable = failing === "reading" ? Infinity : 0;
+        alertsRefused = failing === "sending" ? Infinity : 0;
+        await subscriptions("POST", registration({ watchToken: WATCH }));
+        const withWatch = await alert(["m1"]);
+        await subscriptions("POST", registration());
+        expect(withWatch).toEqual(await alert(["m1"]));
+        expect(withWatch).toEqual(RETRY_DELAYS_MS);
+      }
+    });
+  }
+});
+
+describe("a Graph notification whose alert didn't go out at first", () => {
+  /** The waits the Worker made, which pass at once here. */
+  let waits: number[];
+
+  beforeEach(() => {
+    waits = [];
+    vi.spyOn(timer, "wait").mockImplementation(async (ms) => {
+      waits.push(ms);
+    });
+  });
+
+  it("sends the alert again a moment later, after telling the device what else changed", async () => {
+    await subscribed();
+    alertsRefused = 1;
+    expect((await notify(created("m1"), created("m2", CLIENT_STATE, "deleted"))).status).toBe(202);
+    expect(apnsCalls.map((call) => call.type)).toEqual(["alert", "background", "alert"]);
+    expect(waits).toEqual(RETRY_DELAYS_MS.slice(0, 1));
+  });
+
+  it("reads the mail again a moment later when Graph couldn't hand it over", async () => {
+    await subscribed();
+    messagesUnreadable = 1;
+    expect((await notify(created("m1"))).status).toBe(202);
+    expect(apnsCalls.map((call) => call.type)).toEqual(["alert"]);
+    expect(apnsCalls[0]?.body).toMatchObject({ aps: { alert: { title: "Dana Levi", body: "Lunch?" } } });
+    expect(waits).toEqual(RETRY_DELAYS_MS.slice(0, 1));
   });
 });
