@@ -45,6 +45,15 @@ nonisolated enum BodyLoad<Content: Equatable, Navigation: AnyObject> {
         return shown.content
     }
 
+    /// Whether the view started on a page that hasn't committed yet: the only time a navigation is the body's own
+    /// (`BodyNavigation`). A spare's blank page, taken before it loaded, counts with the message that took it.
+    var awaitsPage: Bool {
+        switch self {
+        case .preparing, .navigating: true
+        case .blank, .committed: false
+        }
+    }
+
     /// Whether the message's words stand in for a body that has no height yet.
     var showsPreview: Bool { shown.map { !$0.sized } ?? false }
 

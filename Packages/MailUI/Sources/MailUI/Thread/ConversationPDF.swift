@@ -50,10 +50,10 @@ enum ConversationPDF {
                 for: message, subject: index == 0 ? subject : nil,
                 dateText: message.date.formatted(date: .long, time: .shortened), appearance: forced,
                 allowsRemoteContent: allows)
-            let view = try await loadedView(
+            let page = try await loadedPage(
                 html, message: message, appearance: forced, width: printable.width, allowsRemoteContent: allows,
                 attachmentData: attachmentData)
-            let pdf = try await view.pdf(configuration: WKPDFConfiguration())
+            let pdf = try await page.pdf()
             // WebKit returned a PDF, so it parses; if it ever doesn't, the export fails rather than drop a message.
             guard let document = CGDataProvider(data: pdf as CFData).flatMap(CGPDFDocument.init),
                 let page = document.page(at: 1)
@@ -94,12 +94,12 @@ enum ConversationPDF {
         } while offset < height
     }
 
-    /// A web view off screen with `html` loaded, its `cid:` images included and our script, answered for
-    /// `appearance`, run over it.
-    private static func loadedView(
+    /// A page off screen with `html` loaded, its `cid:` images included and our script, answered for `appearance`,
+    /// run over it.
+    private static func loadedPage(
         _ html: String, message: Message, appearance: ForcedAppearance, width: CGFloat, allowsRemoteContent: Bool,
         attachmentData: @escaping (Attachment, Message.ID) async throws -> Data
-    ) async throws -> WKWebView {
+    ) async throws -> PrintPage {
         let cid = CIDSchemeHandler()
         cid.attachmentData = attachmentData
         cid.inline = InlineParts(of: message)
@@ -118,57 +118,90 @@ enum ConversationPDF {
             configuration.userContentController.add(blocker)
         }
         // As short as can be, so the content sets the height of its PDF and no blank paper follows a short message.
-        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: width, height: 1), configuration: configuration)
-        let loader = PageLoader()
-        view.navigationDelegate = loader
+        let page = PrintPage(
+            WKWebView(frame: CGRect(x: 0, y: 0, width: width, height: 1), configuration: configuration))
+        try await page.load(html)
+        return page
+    }
+}
+
+/// One message's page off screen, from its one document's load to its PDF. It is the web view's navigation delegate
+/// for all of that time, which is why it holds the view: only the document it was asked for loads, and once that has,
+/// nothing does (`BodyNavigation`), so a message that sends its page elsewhere, as with a
+/// `<meta http-equiv="refresh">`, still prints as the message.
+final class PrintPage: NSObject, WKNavigationDelegate {
+    private let view: WKWebView
+    private var document = Document.notAsked
+
+    /// How far the page's one document has come.
+    private enum Document {
+        /// Not asked for yet. Nothing loads.
+        case notAsked
+        /// Loading, the only time the page lets a navigation through, with whoever waits for it.
+        case loading(CheckedContinuation<Void, any Error>)
+        /// It loaded, failed or was stopped, and whoever waited was told. Nothing loads any more.
+        case ended
+    }
+
+    init(_ view: WKWebView) {
+        self.view = view
+        super.init()
+        view.navigationDelegate = self
+    }
+
+    /// Loads `html` and returns once it has finished, or throws what stopped it, a cancelled task included.
+    func load(_ html: String) async throws {
         try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                loader.finished = { continuation.resume(with: $0) }
+            try await withCheckedThrowingContinuation { waiting in
+                document = .loading(waiting)
                 view.loadHTMLString(html, baseURL: nil)
             }
         } onCancel: {
             // The handler runs off the main actor. This hop's only effect is to resume the continuation above with
             // a CancellationError, which the awaiting caller owns, so the hop needs no handle of its own.
-            Task { @MainActor in loader.cancel(view) }
+            Task { @MainActor in self.cancel() }
         }
-        view.navigationDelegate = nil
-        return view
-    }
-}
-
-/// Reports when the one document a print view loads has finished, once, and lets nothing else load.
-private final class PageLoader: NSObject, WKNavigationDelegate {
-    var finished: ((Result<Void, any Error>) -> Void)?
-
-    private func finish(_ result: Result<Void, any Error>) {
-        finished?(result)
-        finished = nil
     }
 
-    /// Stops the load and resumes the waiting caller with `CancellationError`, unless it already finished.
-    func cancel(_ webView: WKWebView) {
-        webView.stopLoading()
-        finish(.failure(CancellationError()))
+    /// The page as one tall PDF page.
+    func pdf() async throws -> Data {
+        try await view.pdf(configuration: WKPDFConfiguration())
+    }
+
+    /// The document's load ended with `result`, which whoever waits for it gets, once.
+    private func end(_ result: Result<Void, any Error>) {
+        guard case .loading(let waiting) = document else { return }
+        document = .ended
+        waiting.resume(with: result)
+    }
+
+    /// Stops the load and resumes the waiting caller with `CancellationError`, unless it already ended.
+    private func cancel() {
+        view.stopLoading()
+        end(.failure(CancellationError()))
+    }
+
+    private var awaitsDocument: Bool {
+        if case .loading = document { true } else { false }
     }
 
     func webView(
         _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction
     ) async -> WKNavigationActionPolicy {
-        navigationAction.navigationType == .other && navigationAction.targetFrame?.isMainFrame != false
-            ? .allow : .cancel
+        BodyNavigation(navigationAction, awaitsBody: awaitsDocument) == .load ? .allow : .cancel
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        finish(.success(()))
+        end(.success(()))
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
-        finish(.failure(error))
+        end(.failure(error))
     }
 
     func webView(
         _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error
     ) {
-        finish(.failure(error))
+        end(.failure(error))
     }
 }

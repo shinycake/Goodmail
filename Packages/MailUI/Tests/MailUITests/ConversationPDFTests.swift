@@ -3,6 +3,7 @@ import MailCore
 import PDFKit
 import Testing
 import UIKit
+import WebKit
 
 @testable import MailUI
 
@@ -48,6 +49,74 @@ struct ConversationPDFTests {
         let pages = (0..<document.pageCount).map { document.page(at: $0)?.string ?? "" }
         #expect(pages.allSatisfy { !$0.isEmpty }, "no page is left blank")
         #expect(pages.last?.contains("Line 120 of the agenda.") == true, "the end of the message reaches the last page")
+    }
+
+    /// A page that sends itself elsewhere once it has loaded, as a refresh does: the paper shows the message, not
+    /// where it went. (Whether the refresh is refused is `onceItsDocumentHasLoadedAPrintPageLoadsNothingElse`'s to
+    /// say: here it may simply not have got anywhere by the time the page is printed.)
+    @Test(.timeLimit(.minutes(1)))
+    func aMessageThatSendsItsPageElsewhereStillPrintsItsWords() async throws {
+        var redirecting = message(1, from: "Dana", body: "Thursday works for me.")
+        redirecting.body = MessageBody(
+            html: """
+                <html><head><meta http-equiv="refresh" content="0;url=https://example.com/elsewhere"></head>\
+                <body><p>Thursday works for me.</p></body></html>
+                """)
+        let data = try await ConversationPDF.data(
+            for: [redirecting, message(2, from: "Yael", body: "See you then.")], subject: "Plan",
+            appearance: { _ in .light }, allowsRemoteContent: [redirecting.id],
+            attachmentData: { _, _ in Data() })
+
+        let text = try #require(PDFDocument(data: data)?.string)
+        #expect(text.contains("Thursday works for me."))
+        #expect(text.contains("See you then."))
+    }
+
+    /// Stands between a web view and its print page, so a test hears what the page answers about a navigation WebKit
+    /// itself asks about. A `WKNavigationAction` or `WKFrameInfo` a test makes for itself has nothing of WebKit's
+    /// behind it, and the test process traps as one is released.
+    private final class Asked: NSObject, WKNavigationDelegate {
+        private let page: PrintPage
+        private let answers: AsyncStream<WKNavigationActionPolicy>
+        private let answer: AsyncStream<WKNavigationActionPolicy>.Continuation
+
+        init(_ page: PrintPage) {
+            self.page = page
+            (answers, answer) = AsyncStream.makeStream()
+        }
+
+        func webView(
+            _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction
+        ) async -> WKNavigationActionPolicy {
+            let policy = await page.webView(webView, decidePolicyFor: navigationAction)
+            answer.yield(policy)
+            return policy
+        }
+
+        /// What the page answers next.
+        func nextAnswer() async -> WKNavigationActionPolicy? {
+            for await policy in answers { return policy }
+            return nil
+        }
+    }
+
+    /// The page is its web view's delegate from its document's load until its PDF is made, and once the document has
+    /// loaded it lets nothing take its place: not a remote page, and not a blank one, the address its own load had.
+    /// The load asked for here is one no reader started, in the main frame, as a refresh is.
+    @Test(
+        .timeLimit(.minutes(1)),
+        arguments: ["https://example.com/elsewhere", "about:blank"])
+    func onceItsDocumentHasLoadedAPrintPageLoadsNothingElse(address: String) async throws {
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 400, height: 1))
+        let page = PrintPage(view)
+        try await page.load("<p>Thursday works for me.</p>")
+        #expect(view.navigationDelegate === page, "still asked, for as long as the page lives")
+
+        let asked = Asked(page)
+        view.navigationDelegate = asked
+        view.load(URLRequest(url: try #require(URL(string: address))))
+
+        #expect(await asked.nextAnswer() == .cancel)
     }
 
     /// A sender's own dark styles that miss their white panel, as a delivery notice's did: in dark its text turned

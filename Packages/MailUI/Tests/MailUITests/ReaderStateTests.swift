@@ -192,6 +192,25 @@ struct BodyLoadTests {
         #expect(load.reloadable(at: start + Load.reloadQuiet) == plain, "much later, a page lost once comes back")
     }
 
+    /// The navigation delegate lets the body's page load only while the view waits for one (`BodyNavigation`).
+    @Test func thePageIsAwaitedFromItsStartUntilItCommits() {
+        var load = Load.blank
+        #expect(!load.awaitsPage, "a spare no message took")
+        load.show(plain, sameMessage: false, work: Task {})
+        #expect(load.awaitsPage, "its document is being built")
+
+        let navigation = Navigation()
+        load.load(navigation)
+        #expect(load.awaitsPage)
+        load.commit(navigation)
+        #expect(!load.awaitsPage, "the page is in, so whatever else asks to load isn't the body")
+        _ = load.laidOut()
+        #expect(!load.awaitsPage)
+
+        load.reload(work: Task {}, at: .now)
+        #expect(load.awaitsPage, "loading it again after its page went")
+    }
+
     @Test func nothingReloadsWhileTheDocumentIsBeingPrepared() {
         let now = ContinuousClock.now
         var load = Load.blank
