@@ -39,6 +39,16 @@ public enum NewMailAlert {
         return content
     }
 
+    /// `alert` as it takes the place of the plain alert its thread already shows (`NewMailDelivery`). It goes out
+    /// under the same identifier, and iOS announces whatever is posted, so the second time it makes no sound and
+    /// shows no banner: the reader was told once, and the alert in the list only gains its picture.
+    public static func replacement(_ alert: UNNotificationContent) -> UNNotificationContent {
+        guard let quiet = alert.mutableCopy() as? UNMutableNotificationContent else { return alert }
+        quiet.sound = nil
+        quiet.interruptionLevel = .passive
+        return quiet
+    }
+
     /// Removes delivered alerts that name no thread: placeholders, and pushes shown as they came.
     public static func removePlaceholders() async {
         let center = UNUserNotificationCenter.current()
