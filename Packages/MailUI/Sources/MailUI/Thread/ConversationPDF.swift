@@ -102,7 +102,7 @@ enum ConversationPDF {
     ) async throws -> WKWebView {
         let cid = CIDSchemeHandler()
         cid.attachmentData = attachmentData
-        cid.message = message
+        cid.inline = InlineParts(of: message)
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = MessageWebViewPool.dataStore
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
