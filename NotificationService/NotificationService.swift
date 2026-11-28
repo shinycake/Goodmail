@@ -5,6 +5,7 @@ import MailStore
 import OSLog
 import Synchronization
 import UserNotifications
+import WidgetKit
 import os
 
 /// Turns the relay's new-mail push into alerts for the mail it announced: catches the account up, alerts for each new
@@ -42,6 +43,7 @@ final class NotificationService: UNNotificationServiceExtension {
     @concurrent private static func alert(_ target: NewMailFetch.Target, through delivery: Delivery) async {
         do {
             let (fetch, pictures) = try Self.fetch()
+            let widget = await fetch.inboxWidgetWatch()
             switch try await fetch.run(target) {
             case .alerts(let claim):
                 let account = claim.account
@@ -64,11 +66,11 @@ final class NotificationService: UNNotificationServiceExtension {
                         case .first: await Self.post(alert, for: mail.thread)
                         }
                     },
-                    tidy: { await Self.tidy(after: fetch) },
+                    tidy: { await Self.tidy(after: fetch, widget: widget) },
                     deliver: { await delivery.deliver($0, in: account, picture: $1) }
                 ).run(claim)
             case .nothingNew:
-                await Self.tidy(after: fetch)
+                await Self.tidy(after: fetch, widget: widget)
                 await delivery.nothingNew()
             }
         } catch {
@@ -93,9 +95,12 @@ final class NotificationService: UNNotificationServiceExtension {
         }
     }
 
-    /// Sets the badge and takes down the alerts for mail dealt with. The catch-up also brought what was read, filed
-    /// or deleted since, here or anywhere else.
-    private static func tidy(after fetch: NewMailFetch) async {
+    /// Sets the badge and takes down the alerts for mail dealt with: the catch-up also brought what was read, filed
+    /// or deleted since, here or anywhere else. The Inbox widget reads the same store, and nothing else tells it of
+    /// mail that came while the app wasn't running, so it is asked to read again, when the catch-up changed what it
+    /// shows: iOS grants a widget few reloads a day, and most pushes change nothing in it (`InboxWidgetWatch`).
+    private static func tidy(after fetch: NewMailFetch, widget: InboxWidgetWatch) async {
+        if await widget.hasNews() { WidgetCenter.shared.reloadTimelines(ofKind: InboxWidgetFeed.kind) }
         do {
             let badge = try await fetch.badgeCount()
             try await UNUserNotificationCenter.current().setBadgeCount(badge)
