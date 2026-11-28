@@ -1,7 +1,8 @@
 import type { Env } from "./env";
 import type { Alerts } from "./fallback";
 import type { Connect } from "./imap";
-import { label, MOST_AT_ONCE, watchMailbox } from "./imap-poll";
+import { MOST_AT_ONCE, watchMailbox } from "./imap-poll";
+import { label } from "./label";
 import { loginsDue, type WatchedLogin } from "./imap-watches";
 
 /** How the holder paces its watches. Tests pass shorter times. */

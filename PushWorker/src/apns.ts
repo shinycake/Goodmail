@@ -1,6 +1,7 @@
 import { base64Decode, base64UrlEncode, encodeUtf8 } from "./encoding";
 import type { Env } from "./env";
 import { type AlertDevice, alertPayload, type NewMail, type Target } from "./new-mail";
+import { APNS_TIMEOUT_MS, timeLimit } from "./time-limits";
 
 export type ApnsEnvironment = "sandbox" | "production";
 
@@ -71,9 +72,17 @@ export interface Recipient {
 }
 
 /**
- * Sends the alert for `mail` (`alertPayload`), named `alert` and collapsed under it, so the copy a watch gets when the
- * iPhone is silent replaces nothing and shows once: the only way the relay reaches a device, so every alert carries a
- * real email's sender and subject.
+ * Sends the alert for `mail` (`alertPayload`), named `alert` in its payload: the only way the relay reaches a device,
+ * so every alert carries a real email's sender and subject.
+ *
+ * iOS replaces a delivered notification with a later one sent under the same `apns-collapse-id`, and the two devices
+ * need opposite things of that:
+ * - The iPhone's sends each go under an ID of their own. An alert can reach an iPhone twice, as when the first send
+ *   arrived after the relay had given up on it. The app's extension shows mail it already alerted for as a quiet
+ *   placeholder, so under one ID the second send would put that placeholder in the place of the alert the reader is
+ *   looking at. Apart, the alert stays and the second shows quietly beside it.
+ * - The watch's copies go under `alert`, so one that reaches the watch twice shows once. The watch app has no
+ *   extension that could turn a copy into a placeholder.
  */
 export async function sendAlert(
   signer: ApnsSigner,
@@ -89,10 +98,11 @@ export async function sendAlert(
       "apns-push-type": "alert",
       "apns-topic": recipient.topic,
       "apns-priority": "10",
-      "apns-collapse-id": alert,
+      "apns-collapse-id": recipient.device === "watch" ? alert : crypto.randomUUID(),
       "content-type": "application/json",
     },
     body: JSON.stringify(alertPayload(mail, target, alert, recipient.device)),
+    signal: timeLimit(APNS_TIMEOUT_MS),
   });
   if (response.ok) return "delivered";
   const reason = await response

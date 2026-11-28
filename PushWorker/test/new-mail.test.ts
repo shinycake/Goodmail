@@ -35,9 +35,9 @@ describe("the alert gate", () => {
   });
 
   it("picks the newest, and none from nothing", () => {
-    const older = { mail: { sender: "A", subject: "" }, at: 1 };
-    const newer = { mail: { sender: "B", subject: "" }, at: 2 };
-    expect(newestOf([newer, older])).toEqual({ kind: "mail", newest: newer.mail });
+    const older = { mail: { sender: "A", subject: "" }, id: "a", at: 1 };
+    const newer = { mail: { sender: "B", subject: "" }, id: "b", at: 2 };
+    expect(newestOf([newer, older])).toEqual({ kind: "mail", newest: newer.mail, id: "b" });
     expect(newestOf([])).toEqual({ kind: "none" });
   });
 });

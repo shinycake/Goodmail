@@ -11,6 +11,7 @@ import { findWatch, WATCH_LIFETIME_MS } from "../src/imap-watches";
 import { RECHECK_AFTER_MS, registerWatch, unregisterWatch } from "../src/imap-routes";
 import { fakeImap, inboxServer, type Reply } from "./fake-imap";
 import { generateApnsKey } from "./keys";
+import { noteTimeLimit, requestsWithoutTimeLimit } from "./time-limits";
 
 const WATCH_ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const OTHER_WATCH_ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
@@ -23,6 +24,8 @@ let testEnv: Env;
 let signer: ApnsSigner;
 let apnsCalls: { url: string; body: unknown }[];
 let apnsReplies: Map<string, Response>;
+/** The device tokens APNs can't be reached for: the connection breaks before any answer. */
+let apnsUnreachable: Set<string>;
 /** What the fake server answers on the next connections. */
 let server: Reply;
 /** Each test checks logins from its own address, so the rate limit doesn't carry over between tests. */
@@ -36,7 +39,7 @@ beforeAll(async () => {
 
 /** Alerts as the cron run sends them; a watch's fallback isn't waited for here. */
 const alerts = () =>
-  new Alerts(env.DB, signer, { app: "com.idanbirman.goodmail", watch: "com.idanbirman.goodmail.watchkitapp" }, () => {});
+  new Alerts(env.DB, signer, { app: "com.idanbirman.goodmail", watch: "com.idanbirman.goodmail.watchkitapp" }, "test-hmac-secret", () => {});
 
 beforeEach(async () => {
   handledPushes.clear();
@@ -45,17 +48,22 @@ beforeEach(async () => {
   await env.DB.prepare("DELETE FROM devices").run();
   apnsCalls = [];
   apnsReplies = new Map();
+  apnsUnreachable = new Set();
   server = inboxServer({ uidValidity: 7, uidNext: 100 });
   testAddress++;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    noteTimeLimit(input, init);
     const request = new Request(input, init);
     if (!request.url.includes("push.apple.com")) throw new Error(`unexpected fetch ${request.url}`);
+    const token = request.url.split("/").pop() ?? "";
+    if (apnsUnreachable.has(token)) throw new TypeError("Network connection lost");
     apnsCalls.push({ url: request.url, body: await request.json() });
-    return apnsReplies.get(request.url.split("/").pop() ?? "")?.clone() ?? new Response(null, { status: 200 });
+    return apnsReplies.get(token)?.clone() ?? new Response(null, { status: 200 });
   });
 });
 
 afterEach(() => {
+  expect(requestsWithoutTimeLimit()).toEqual([]);
   vi.restoreAllMocks();
 });
 
@@ -461,6 +469,67 @@ describe("polling", () => {
     await poll();
     expect(apnsCalls).toHaveLength(2);
     expect((await findWatch(env.DB, WATCH_ID))?.inbox?.uidNext).toBe(101);
+    // Both tries are one alert, so the device shows it once and its watch is handed it once.
+    const ids = apnsCalls.map((call) => (call.body as { alert: string }).alert);
+    expect(ids[1]).toBe(ids[0]);
+  });
+
+  it("names the alert for another email, or the same UID in a renumbered Inbox, differently", async () => {
+    await register();
+    server = inboxServer({ uidValidity: 7, uidNext: 101 });
+    await poll();
+    server = inboxServer({ uidValidity: 7, uidNext: 102 });
+    await poll();
+    // The Inbox is renumbered, and mail arrives under a UID used before.
+    server = inboxServer({ uidValidity: 8, uidNext: 101 });
+    await poll();
+    server = inboxServer({ uidValidity: 8, uidNext: 102 });
+    await poll();
+    const ids = apnsCalls.map((call) => (call.body as { alert: string }).alert);
+    expect(ids).toHaveLength(3);
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  it("alerts on the next check when the send broke off before APNs answered", async () => {
+    await register();
+    server = inboxServer({ uidValidity: 7, uidNext: 101 });
+    apnsUnreachable.add(DEVICE);
+    await poll();
+    expect(apnsCalls).toHaveLength(0);
+    expect((await findWatch(env.DB, WATCH_ID))?.inbox?.uidNext).toBe(100);
+    apnsUnreachable.clear();
+    await poll();
+    expect(apnsCalls).toHaveLength(1);
+    expect((await findWatch(env.DB, WATCH_ID))?.inbox?.uidNext).toBe(101);
+  });
+
+  it("alerts the other devices watching a mailbox when the send to one broke off", async () => {
+    await register();
+    await register({ watchId: OTHER_WATCH_ID, deviceToken: OTHER_DEVICE });
+    server = inboxServer({ uidValidity: 7, uidNext: 101 });
+    apnsUnreachable.add(DEVICE);
+    await poll();
+    expect(apnsCalls.map((call) => call.url.split("/").pop())).toEqual([OTHER_DEVICE]);
+    expect((await findWatch(env.DB, WATCH_ID))?.inbox?.uidNext).toBe(100);
+    expect((await findWatch(env.DB, OTHER_WATCH_ID))?.inbox?.uidNext).toBe(101);
+  });
+
+  it("alerts the other devices watching a mailbox when one device's watch can't be moved", async () => {
+    await register();
+    await register({ watchId: OTHER_WATCH_ID, deviceToken: OTHER_DEVICE });
+    server = inboxServer({ uidValidity: 7, uidNext: 101 });
+    await env.DB.exec(
+      `CREATE TRIGGER watch_fails BEFORE UPDATE ON imap_watches WHEN old.watch_id = '${WATCH_ID}' BEGIN SELECT RAISE(ABORT, 'watch unavailable'); END`,
+    );
+    try {
+      await poll();
+    } finally {
+      await env.DB.exec("DROP TRIGGER watch_fails");
+    }
+    expect(apnsCalls.map((call) => call.url.split("/").pop())).toEqual([OTHER_DEVICE]);
+    // Nothing was recorded for the first device, so the next check alerts it.
+    await poll();
+    expect(apnsCalls.map((call) => call.url.split("/").pop())).toEqual([OTHER_DEVICE, DEVICE]);
   });
 
   it("forgets a device APNs says is gone", async () => {

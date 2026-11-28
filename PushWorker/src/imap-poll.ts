@@ -12,6 +12,7 @@ import {
 } from "./imap";
 import { recordRefusal, recordTaken } from "./imap-logins";
 import { advanceWatch, type ImapWatch, loginsDue, loginSealer, type WatchedLogin, watchesOn } from "./imap-watches";
+import { label } from "./label";
 
 /** Mailboxes watched at once. A Worker may hold six connections, and APNs needs one too. */
 export const MOST_AT_ONCE = 4;
@@ -69,8 +70,16 @@ export async function watchMailbox(
       // The server took the login: one it refused before watches again.
       if (await recordTaken(env.DB, login.loginHash)) console.log(`IMAP login ${label(login.loginHash)} taken again`);
       // Read each time: devices start and stop watching while the connection is held, and another check may have
-      // moved a watch. One at a time: the new-mail check talks over the one connection.
-      for (const watch of await watchesOn(env.DB, login.loginHash)) await alert(env, alerts, watch, inbox, fresh);
+      // moved a watch. One at a time: the new-mail check talks over the one connection. Each on its own: a device
+      // whose watch couldn't be moved must not cost the others their alert, or end the watch on the mailbox.
+      for (const watch of await watchesOn(env.DB, login.loginHash)) {
+        try {
+          await alert(env, alerts, watch, inbox, fresh);
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : String(error);
+          console.warn(`IMAP alert for watch ${label(watch.watchId)} broke off: ${reason}`);
+        }
+      }
     };
     // Mail read, moved or deleted in another app: each watching device takes down the alerts it no longer needs.
     // Best effort: a failure here must never end the watch that finds new mail.
@@ -94,19 +103,14 @@ export async function watchMailbox(
   }
 }
 
-/** The start of a watch's ID or a login's hash: enough to find its rows from a log line, and no secret. */
-export function label(id: string): string {
-  return id.slice(0, 8);
-}
-
 /** Mail this far below UIDNEXT and older is left alone: after a long gap, only the newest is worth an alert. */
 const MOST_CHECKED = 50;
 
 /**
  * Moves `watch` to `inbox`, alerting its device with the newest mail that arrived and that the app alerts for
  * (`FreshMail`): mail read or deleted before the check stays quiet. A watch without a position yet takes this one
- * as its start. Mail the server couldn't be asked about, or an alert APNs didn't take, moves the watch back, so the
- * next STATUS or check tries again.
+ * as its start. Mail the server couldn't be asked about, or an alert that didn't go out (APNs refused it, or the send
+ * broke off, which `Alerts.send` reports the same way), moves the watch back, so the next STATUS or check tries again.
  */
 async function alert(env: Env, alerts: Alerts, watch: ImapWatch, inbox: InboxStatus, fresh: FreshMail) {
   const before = watch.inbox;
@@ -115,8 +119,11 @@ async function alert(env: Env, alerts: Alerts, watch: ImapWatch, inbox: InboxSta
   if (before === null || before.uidValidity !== inbox.uidValidity || inbox.uidNext <= before.uidNext) return;
   const arrival = await fresh(Math.max(before.uidNext, inbox.uidNext - MOST_CHECKED));
   if (arrival.kind === "none") return;
+  // A UID names an email only until the Inbox is renumbered, so the alert is named after both.
   const outcome =
-    arrival.kind === "mail" ? await alerts.send(watch.device, arrival.newest, { accountID: watch.account }) : "failed";
+    arrival.kind === "mail"
+      ? await alerts.send(watch.device, arrival.newest, { accountID: watch.account }, `${inbox.uidValidity}.${arrival.id}`)
+      : "failed";
   console.log(`IMAP alert for watch ${label(watch.watchId)}: ${arrival.kind === "mail" ? outcome : "couldn't read the mail"}`);
   if (outcome === "failed") await advanceWatch(env.DB, watch.watchId, inbox, before);
 }

@@ -1,4 +1,5 @@
 import { base64Decode, decodeJsonSegment, encodeUtf8 } from "./encoding";
+import { TOKEN_TIMEOUT_MS, timeLimit } from "./time-limits";
 
 export const GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs";
 const GOOGLE_ISSUERS = ["https://accounts.google.com", "accounts.google.com"];
@@ -52,7 +53,8 @@ export class GoogleKeys {
 
   constructor(
     private readonly now: () => number = () => Date.now(),
-    private readonly fetcher: (url: string) => Promise<Response> = (url) => fetch(url),
+    private readonly fetcher: (url: string) => Promise<Response> = (url) =>
+      fetch(url, { signal: timeLimit(TOKEN_TIMEOUT_MS) }),
   ) {}
 
   /**

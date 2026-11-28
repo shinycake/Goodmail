@@ -17,11 +17,14 @@ export interface NewMail {
  * What a provider found in a change: `mail` to alert for (the newest such email), `none` when the change brought
  * nothing the app alerts for (a read, an archive, a delete), or `retry` when it couldn't tell
  * yet. A retry never alerts: the caller tries again later, so no real email is lost and no empty alert goes out.
+ *
+ * `id` is the service's own ID of the email, the same each time it is read: its alert is named after it
+ * (`alert-id.ts`), so an alert sent again is the same alert. It never leaves the relay.
  */
-export type Arrival = { kind: "mail"; newest: NewMail } | { kind: "none" } | { kind: "retry" };
+export type Arrival = { kind: "mail"; newest: NewMail; id: string } | { kind: "none" } | { kind: "retry" };
 
-export const NONE: Arrival = { kind: "none" };
-export const RETRY: Arrival = { kind: "retry" };
+export const NONE = { kind: "none" } as const satisfies Arrival;
+export const RETRY = { kind: "retry" } as const satisfies Arrival;
 
 /** How the device finds the account: Gmail's address with its history ID, or the app's own account ID. */
 export type Target = { account: string; historyId: string } | { accountID: string };
@@ -58,13 +61,20 @@ export function alertPayload(mail: NewMail, target: Target, alert: string, devic
   };
 }
 
+/** An email a provider read, with its ID at the service and when it arrived, by any measure that orders them. */
+export interface Found {
+  mail: NewMail;
+  id: string;
+  at: number;
+}
+
 /** The newest of `found`, or `none` when it is empty. */
-export function newestOf(found: { mail: NewMail; at: number }[]): Arrival {
-  const newest = found.reduce<{ mail: NewMail; at: number } | undefined>(
+export function newestOf(found: Found[]): Arrival {
+  const newest = found.reduce<Found | undefined>(
     (best, next) => (best === undefined || next.at > best.at ? next : best),
     undefined,
   );
-  return newest ? { kind: "mail", newest: newest.mail } : NONE;
+  return newest ? { kind: "mail", newest: newest.mail, id: newest.id } : NONE;
 }
 
 function clip(text: string, most: number): string {

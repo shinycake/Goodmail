@@ -1,5 +1,6 @@
 import type { Env } from "./env";
-import { GrantRevoked, profile, readsHistory, refreshAccessToken } from "./gmail";
+import { GrantRevoked, historyPosition, profile, readsHistory, refreshAccessToken } from "./gmail";
+import { settle } from "./gmail-progress";
 import { GmailGrants } from "./grants";
 import { BadRequest, mailboxCheck, readJson } from "./shared";
 import { accountId } from "./store";
@@ -10,8 +11,16 @@ export function grantsFor(env: Env): GmailGrants {
 
 /**
  * Stores the app's Gmail refresh token for an account, with whether it alerts for Primary mail only. The app sends
- * both each time it brings push up to date, so a token already held only takes the choice and answers at once. A new one proves itself: it must refresh, its scopes must let it read history,
- * and its profile names the account it is stored under.
+ * both each time it brings push up to date, so a token already held only takes the choice and answers at once. A new
+ * one proves itself: it must refresh, its scopes must let it read history, and its profile names the account it is
+ * stored under.
+ *
+ * A token that replaces none starts the account at the profile's history ID: without a token the relay read none of
+ * the account's mail, so nothing before now is its to alert for, however long ago the account was last checked. A
+ * token that replaces another leaves the account where it is checked through (`gmail-progress.ts`): the relay was
+ * reading the mailbox, and an email whose notification is still on its way, or being asked for again, must still
+ * alert. Each device has its own sign-in, so two devices on one account replace each other's token every time
+ * either brings push up to date.
  */
 export async function storeGrant(request: Request, env: Env): Promise<Response> {
   const { refreshToken, primaryOnly = false } = await readJson(request);
@@ -33,7 +42,9 @@ export async function storeGrant(request: Request, env: Env): Promise<Response> 
     if (error instanceof GrantRevoked) return new Response(null, { status: 401 });
     throw error;
   }
+  const replaces = (await grants.settings(account)).signIn !== null;
   await grants.store(account, refreshToken, primaryOnly, historyId, Date.now());
+  if (!replaces) await settle(env.DB, account, historyPosition(historyId));
   mailboxCheck.forget(account);
   return new Response(null, { status: 204 });
 }

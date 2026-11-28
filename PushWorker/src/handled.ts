@@ -1,6 +1,8 @@
 import { APNS_ORIGINS, type ApnsSigner, type Device, type PushOutcome, signerFor } from "./apns";
 import type { Env } from "./env";
 import type { Target } from "./new-mail";
+import { APNS_TIMEOUT_MS, timeLimit } from "./time-limits";
+import { timer } from "./timer";
 import { forgetDeviceToken } from "./tokens";
 
 /**
@@ -30,6 +32,7 @@ async function send(env: Env, device: Device, target: Target, signer: ApnsSigner
         "content-type": "application/json",
       },
       body: JSON.stringify(handledPayload(target)),
+      signal: timeLimit(APNS_TIMEOUT_MS),
     });
     if (response.ok) return "delivered";
     const reason = await response
@@ -70,7 +73,7 @@ export class HandledPushes {
 
   constructor(
     private readonly now: () => number = () => Date.now(),
-    private readonly wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    private readonly wait: (ms: number) => Promise<void> = (ms) => timer.wait(ms),
   ) {}
 
   /** Sends now, or once the gap since the last is up; resolves once the push that carries this change went. */
