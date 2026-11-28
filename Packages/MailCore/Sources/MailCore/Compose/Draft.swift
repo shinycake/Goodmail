@@ -103,10 +103,11 @@ public struct Draft: Identifiable, Hashable, Codable, Sendable {
     }
 
     /// A reply to `message`, from the account at `accountEmail`, or from the one of its `aliases` the message was
-    /// sent to. Reply all adds everyone else on it, except the account and its aliases.
+    /// sent to. Reply all adds everyone else on it, except the account and its aliases. `id` names a draft that
+    /// already exists, as a chat's reply stays one draft through every version kept of it.
     public static func reply(
         to message: Message, all: Bool, accountEmail: String, aliases: [Contact] = [],
-        wording: QuoteWording = .english, timeZone: TimeZone = .current
+        wording: QuoteWording = .english, timeZone: TimeZone = .current, id: ID = ID()
     ) -> Draft {
         let mine = [Contact(name: nil, address: accountEmail)] + aliases
         let isMine = { (contact: Contact) in contains(mine, contact) }
@@ -119,6 +120,7 @@ public struct Draft: Identifiable, Hashable, Codable, Sendable {
             if !isMine(message.from) { to = to.filter { !isMine($0) } }
         }
         return Draft(
+            id: id,
             accountID: message.id.accountID,
             to: to,
             cc: cc,

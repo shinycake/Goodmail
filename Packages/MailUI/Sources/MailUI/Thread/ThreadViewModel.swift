@@ -50,6 +50,8 @@ public final class ThreadViewModel {
     /// The transcript being worked out, so one worked out for older messages or an older queue never replaces a newer
     /// one.
     @ObservationIgnored private var transcriptWork = TranscriptWork.idle
+    /// The reply being typed in the chat's field, as Drafts knows it.
+    @ObservationIgnored private var chatDraft = ChatReplyDraft()
     @ObservationIgnored private let loadAction: () async throws -> Void
     @ObservationIgnored let attachmentData: (Attachment, Message.ID) async throws -> Data
     /// A message's raw RFC 5322 source, for sharing it as an `.eml` file or `.mbox` archive.
@@ -361,25 +363,49 @@ public final class ThreadViewModel {
     /// in a group chat.
     public func sendChatReply(_ text: String, attachments: [DraftAttachment], at time: SendTime = .now) {
         guard let reply = chatReply(text, attachments: attachments) else { return }
+        chatDraft.end()
         actions?.send(reply, at: time)
     }
 
     /// Opens the chat reply in the full composer, for formatting, recipients and drafts: the reply-all draft with
     /// its quote, carrying what was typed and attached so far.
+    /// It is the draft the chat's reply was, so what the composer saves or sends takes the place of a version kept
+    /// while it was still in the field.
     public func expandChatReply(_ text: String, attachments: [DraftAttachment]) {
-        guard
-            var draft = Answer.replyAll.draft(
-                answering: messages, accountEmail: accountEmail, aliases: accountAliases, wording: .localized)
-        else { return }
+        guard let message = latestSent else { return }
+        var draft = Draft.reply(
+            to: message, all: true, accountEmail: accountEmail, aliases: accountAliases, wording: .localized,
+            id: chatDraft.id)
         if !text.isEmpty { draft.body = Self.chatBody(text) }
         draft.attachments += attachments
+        chatDraft.end()
         navigate(.compose(draft))
     }
 
-    /// Keeps a chat reply that was typed and never sent in Drafts as the reader goes, so nothing typed is lost.
-    public func keepChatReply(_ text: String, attachments: [DraftAttachment]) {
-        guard let reply = chatReply(text, attachments: attachments) else { return }
-        actions?.saveDraft(reply, .leaving)
+    /// Keeps what is typed in the chat's field and not sent in Drafts, the way the composer keeps its message as the
+    /// app leaves the screen (`ComposeViewModel.keepNow`), so nothing typed is lost if the app isn't opened again.
+    /// The field keeps it too. `unsent` is `nil` for an empty field: a version kept earlier is then taken back,
+    /// since the reader erased it. A reply that is as it was last kept is not saved again.
+    public func keepChatReply(_ unsent: (text: String, attachments: [DraftAttachment])?) {
+        var reply: Draft?
+        if let unsent {
+            // Words in the field with no message left to answer, as after a sync that took the conversation's last
+            // one: no draft can be made of them, and they aren't erased either, so whatever was kept of them stays.
+            guard let made = chatReply(unsent.text, attachments: unsent.attachments) else { return }
+            reply = made
+        }
+        switch chatDraft.keep(reply) {
+        case .save(let draft): actions?.saveDraft(draft, .leaving)
+        case .remove(let draft): actions?.deleteDraft(draft)
+        case nil: break
+        }
+    }
+
+    /// The reader goes, and the reply with it: what was typed stays in Drafts, and a reply typed here later is
+    /// another draft.
+    public func leaveChatReply(_ unsent: (text: String, attachments: [DraftAttachment])?) {
+        keepChatReply(unsent)
+        chatDraft.end()
     }
 
     /// Opens a link in a message: a `mailto:` link as a new message from this account, in Goodmail, and any other
@@ -423,7 +449,8 @@ public final class ThreadViewModel {
     /// their own way in any client. `nil` while there is no sent message to answer.
     func chatReply(_ text: String, attachments: [DraftAttachment]) -> Draft? {
         guard let message = latestSent else { return nil }
-        var reply = Draft.reply(to: message, all: true, accountEmail: accountEmail, aliases: accountAliases)
+        var reply = Draft.reply(
+            to: message, all: true, accountEmail: accountEmail, aliases: accountAliases, id: chatDraft.id)
         reply.body = Self.chatBody(text)
         reply.attachments = attachments
         return reply
