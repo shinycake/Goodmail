@@ -5,9 +5,19 @@ import WebKit
 /// One message's body (ADR-003): no email JavaScript, no remote loads until the reader allows them, `cid:` images
 /// served from the message's own parts, and our script for direction, quote folding and sizing.
 final class MessageWebView: UIView {
+    /// What a message's page is made of, and nothing else of the message: its labels change with every star, archive
+    /// and mark as read, and a page that reloaded for those would fold its quotes again, drop the reader's selection
+    /// and the find highlights, and fetch its `cid:` images once more.
     struct Content: Equatable {
-        var message: Message
+        var body: MessageBody
+        var inline: InlineParts
         var allowsRemoteContent: Bool
+
+        init(message: Message, allowsRemoteContent: Bool) {
+            body = message.body
+            inline = InlineParts(of: message)
+            self.allowsRemoteContent = allowsRemoteContent
+        }
     }
 
     /// Reports the body's height, and whether it holds remote content that is being blocked.
@@ -82,9 +92,9 @@ final class MessageWebView: UIView {
     func show(_ content: Content) {
         guard content != body.content else { return }
         // Loading remote images keeps the body that shows; only another message starts from its words.
-        let sameMessage = content.message.id == body.content?.message.id
-        if !sameMessage { preview.setContentText(ReplyText(body: content.message.body).text) }
-        cidHandler.message = content.message
+        let sameMessage = content.inline.message == body.content?.inline.message
+        if !sameMessage { preview.setContentText(ReplyText(body: content.body).text) }
+        cidHandler.inline = content.inline
         // The page going away takes the link under the pointer with it, and it says nothing as it goes.
         leaveLink()
         body.show(content, sameMessage: sameMessage, work: prepare(content))
@@ -93,8 +103,7 @@ final class MessageWebView: UIView {
     /// Builds the content's document and loads it.
     private func prepare(_ content: Content) -> Task<Void, Never> {
         Task { [weak self] in
-            async let document = Self.document(
-                for: content.message.body, allowsRemoteContent: content.allowsRemoteContent)
+            async let document = Self.document(for: content.body, allowsRemoteContent: content.allowsRemoteContent)
             let blocker = content.allowsRemoteContent ? nil : await RemoteContentBlocker.shared.ruleList()
             let (html, palette) = await document
             guard !Task.isCancelled, let self else { return }
