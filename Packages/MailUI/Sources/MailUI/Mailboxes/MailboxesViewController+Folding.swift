@@ -1,14 +1,16 @@
 import MailCore
 public import UIKit
 
-/// A row of the mailboxes list: a mailbox, or in a sidebar the header row a section folds under.
+/// A row of the mailboxes list: a mailbox, known by where it leads, or in a sidebar the header row a section folds
+/// under. What a row says is `SidebarContent`'s.
 nonisolated enum SidebarRow: Hashable, Sendable {
     case header(MailboxesViewModel.Section)
-    case mailbox(MailboxesViewModel.Item)
+    case mailbox(MailboxesViewModel.Destination)
 
-    var item: MailboxesViewModel.Item? {
-        guard case .mailbox(let item) = self else { return nil }
-        return item
+    /// Where a mailbox's row leads; `nil` for a header.
+    var destination: MailboxesViewModel.Destination? {
+        guard case .mailbox(let destination) = self else { return nil }
+        return destination
     }
 }
 
@@ -68,9 +70,11 @@ extension MailboxesViewController {
     {
         UICollectionView.CellRegistration { [weak self] cell, _, section in
             let content = Self.headerContent(for: section)
-            let unread = self?.sectionUnread[section] ?? 0
-            cell.configurationUpdateHandler = { cell, state in
+            // Counted as the header is drawn, so a new count is drawn by asking the cell
+            // (`MailboxesViewController.redraw`).
+            cell.configurationUpdateHandler = { [weak self] cell, state in
                 guard let cell = cell as? UICollectionViewListCell else { return }
+                let unread = self?.content.unread[section] ?? 0
                 cell.contentConfiguration = content
                 let count: [UICellAccessory] =
                     !state.isExpanded && unread > 0 ? [.label(text: unread.formatted())] : []
@@ -79,18 +83,6 @@ extension MailboxesViewController {
             cell.accessibilityTraits.insert(.header)
             cell.accessibilityIdentifier = "section.\(section.foldingKey)"
         }
-    }
-
-    /// Keeps a header's unread count current, redrawing only the headers whose count changed.
-    func updateFoldedCounts(_ groups: [MailboxesViewModel.Group]) {
-        let counts = Dictionary(uniqueKeysWithValues: groups.map { ($0.section, $0.unread) })
-        let changed = counts.filter { sectionUnread[$0.key] != $0.value }.map(\.key).filter(viewModel.foldsUnderHeader)
-        sectionUnread = counts
-        var snapshot = dataSource.snapshot()
-        let headers = changed.map(SidebarRow.header).filter { snapshot.indexOfItem($0) != nil }
-        guard !headers.isEmpty else { return }
-        snapshot.reconfigureItems(headers)
-        dataSource.apply(snapshot, animatingDifferences: false)
     }
 
     /// Left folds and right unfolds the section whose header has the keyboard, the way they work a Finder sidebar,

@@ -47,7 +47,7 @@ extension MailboxesViewModel.Section {
     }
 }
 
-extension MailboxesViewModel.Group {
+nonisolated extension MailboxesViewModel.Group {
     /// The unread threads in every row of the group, which its header shows while the group is folded. Snoozed and
     /// Scheduled count what waits, not what is unread. Starred is left out, as it mostly repeats the Inbox's and
     /// labels' threads.
@@ -56,7 +56,7 @@ extension MailboxesViewModel.Group {
     }
 }
 
-extension MailboxesViewModel.Item {
+nonisolated extension MailboxesViewModel.Item {
     fileprivate var addsToHeaderCount: Bool {
         switch destination {
         case .mailbox(let mailbox): mailbox.labelID != SystemLabel.starred

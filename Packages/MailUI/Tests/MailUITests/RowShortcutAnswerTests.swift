@@ -60,7 +60,7 @@ struct RowShortcutAnswerTests {
         #expect(before.contains("2026"))
         #expect(!before.contains("Extra"))
         let receipts = try #require(sidebar.groups.flatMap(\.items).first { $0.title == "Receipts" })
-        sidebar.fold(.mailbox(receipts), folded: true)
+        sidebar.fold(.mailbox(receipts.destination), folded: true)
         #expect(!sidebar.numberedRows.rows.map(\.title).contains("2026"))
     }
 

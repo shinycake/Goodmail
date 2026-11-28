@@ -3,8 +3,8 @@ import UIKit
 
 /// What a smart mailbox's row offers when held or right-clicked: Edit, Rename and Delete, then New Smart Mailbox.
 extension MailboxesViewController {
-    func smartMailboxMenu(for item: MailboxesViewModel.Item?) -> UIContextMenuConfiguration? {
-        guard let item, let box = viewModel.smartMailbox(at: item.destination), let flow = smartMailboxFlow else {
+    func smartMailboxMenu(at destination: MailboxesViewModel.Destination?) -> UIContextMenuConfiguration? {
+        guard let destination, let box = viewModel.smartMailbox(at: destination), let flow = smartMailboxFlow else {
             return nil
         }
         let viewModel = viewModel
@@ -23,7 +23,7 @@ extension MailboxesViewController {
                             title: SmartMailboxRows.delete, image: UIImage(systemName: "trash"),
                             attributes: .destructive
                         ) { _ in
-                            flow.delete(box) { self?.leave(item.destination) }
+                            flow.delete(box) { self?.leave(destination) }
                         },
                     ]),
                 UIAction(title: MailCommand.newSmartMailbox.title, image: UIImage(systemName: "plus")) { _ in
