@@ -60,6 +60,19 @@ struct NewMailAlertTests {
         #expect(NewMailAlert.content(for: NewMail(thread: thread()), in: account).body == "Tomorrow at one")
     }
 
+    /// An alert that takes the place of the plain one its thread already shows must not announce the mail twice.
+    @Test func anAlertThatReplacesItsThreadsPlainOneIsQuiet() {
+        let plain = NewMailAlert.content(for: thread(), in: account)
+        let quiet = NewMailAlert.replacement(plain)
+        #expect(quiet.sound == nil)
+        #expect(quiet.interruptionLevel == .passive)
+        #expect(quiet.title == plain.title)
+        #expect(quiet.body == plain.body)
+        #expect(quiet.threadIdentifier == plain.threadIdentifier)
+        #expect(NewMailAlert.thread(in: quiet.userInfo) == thread().id)
+        #expect(plain.sound != nil, "the first one still announces it")
+    }
+
     @Test func mailWithoutASubjectSaysSo() {
         #expect(NewMailAlert.content(for: thread(subject: ""), in: account).subtitle == "No Subject")
     }
@@ -103,19 +116,40 @@ struct NewMailFetchTests {
             labelIDs: [SystemLabel.inbox])
     }
 
+    /// The threads a fetch claimed, newest first: none when nothing alerts.
+    private func claimed(_ outcome: NewMailFetch.Outcome) -> [ThreadSummary] {
+        switch outcome {
+        case .alerts(let claim): [claim.newest] + claim.others
+        case .nothingNew: []
+        }
+    }
+
     @Test func newMailAlertsOnceAndIsStored() async throws {
         let provider = ChangedThreads([thread("t1")])
         let first = try await fetch(provider).run(.address("me@example.com"))
-        #expect(first == .alerts([NewMail(thread: thread("t1"))], in: account))
-        #expect(try await fetch(provider).run(.address("me@example.com")) == .nothingNew)
+        #expect(claimed(first) == [thread("t1")])
+        #expect(claimed(try await fetch(provider).run(.address("me@example.com"))).isEmpty)
     }
 
+    @Test func theClaimNamesTheNewestThreadAndTheOthersAfterIt() async throws {
+        var older = thread("t1")
+        older.date = now.addingTimeInterval(-60)
+        let outcome = try await fetch(ChangedThreads([older, thread("t2")])).run(.address(account.email))
+        guard case .alerts(let claim) = outcome else {
+            Issue.record("Expected both threads to alert")
+            return
+        }
+        #expect(claim.newest == thread("t2"))
+        #expect(claim.others == [older])
+        #expect(claim.account == account)
+    }
+
+    /// The fetch ends with the claim: the code is read from the body afterwards, by whoever delivers the alert.
     @Test func aCodeTheSubjectNamesButTheSnippetCutsOffIsReadFromTheBody() async throws {
         let signIn = thread("t1", subject: "Your Acme sign-in code", snippet: "Hi Idan, someone asked to sign in. Use")
         let provider = ChangedThreads([signIn], body: "Hi Idan, someone asked to sign in. Use this code: 482913")
-        let outcome = try await fetch(provider).run(.address(account.email))
-        let code = try #require(OneTimeCode(in: "Use this code: 482913"))
-        #expect(outcome == .alerts([NewMail(thread: signIn, code: code)], in: account))
+        let claim = try #require(NewMailFetch.Claim(threads: [signIn], account: account, provider: provider))
+        #expect(await claim.code(in: signIn) == OneTimeCode(in: "Use this code: 482913"))
     }
 
     @Test(arguments: [
@@ -126,25 +160,26 @@ struct NewMailFetchTests {
     ])
     func otherMailAlertsWithItsSnippet(subject: String, snippet: String) async throws {
         let mail = thread("t1", subject: subject, snippet: snippet)
-        let outcome = try await fetch(ChangedThreads([mail], body: "Your code is 777111")).run(.address(account.email))
-        #expect(outcome == .alerts([NewMail(thread: mail)], in: account))
+        let provider = ChangedThreads([mail], body: "Your code is 777111")
+        let claim = try #require(NewMailFetch.Claim(threads: [mail], account: account, provider: provider))
+        #expect(await claim.code(in: mail) == nil)
     }
 
     @Test func mailTheAppStoredBeforeItsPushCameStillAlerts() async throws {
         try database.apply(StoreChanges(accountID: account.id, upserts: [thread("t1")]))
 
         let outcome = try await fetch(ChangedThreads([])).run(.address(account.email))
-        #expect(outcome == .alerts([NewMail(thread: thread("t1"))], in: account))
+        #expect(claimed(outcome) == [thread("t1")])
     }
 
     @Test func aReadChangeAlertsForNothing() async throws {
-        #expect(
-            try await fetch(ChangedThreads([thread("t1", unread: false)])).run(.address(account.email)) == .nothingNew)
+        let outcome = try await fetch(ChangedThreads([thread("t1", unread: false)])).run(.address(account.email))
+        #expect(claimed(outcome).isEmpty)
     }
 
     @Test func turningAlertsOffSilencesThem() async throws {
         try database.setNotificationLevel(.off, for: account.id, now: now)
-        #expect(try await fetch(ChangedThreads([thread("t1")])).run(.address(account.email)) == .nothingNew)
+        #expect(claimed(try await fetch(ChangedThreads([thread("t1")])).run(.address(account.email))).isEmpty)
     }
 
     @Test func anOutlookPushNamesTheAccountByID() async throws {
@@ -152,7 +187,7 @@ struct NewMailFetchTests {
         #expect(NewMailFetch.target(in: ["account": "me@example.com"]) == .address("me@example.com"))
         #expect(NewMailFetch.target(in: ["aps": [:]]) == nil)
         let first = try await fetch(ChangedThreads([thread("t1")])).run(.account(account.id))
-        #expect(first != .nothingNew)
+        #expect(claimed(first) == [thread("t1")])
     }
 
     @Test func anAddressNotOnTheDeviceIsAnError() async throws {
@@ -163,7 +198,7 @@ struct NewMailFetchTests {
 }
 
 /// A provider whose every change set holds `threads`, each with one message whose body is `body`.
-private struct ChangedThreads: MailProvider, DirectSending {
+struct ChangedThreads: MailProvider, DirectSending {
     let threads: [ThreadSummary]
     let body: String
 

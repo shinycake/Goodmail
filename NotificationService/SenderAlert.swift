@@ -5,13 +5,10 @@ import UserNotifications
 
 /// A new-mail alert with the sender's picture: their photo, their company's logo, or else their initials.
 enum SenderAlert {
-    static func content(for mail: NewMail, in account: Account, pictures: SenderPictureSources?) async
-        -> UNNotificationContent
-    {
-        let sender = mail.thread.sender
-        var picture = await pictures?.picture(for: sender.address)
-        if picture == nil { picture = monogram(for: sender.displayName) }
-        return await CommunicationAlert.content(for: mail, in: account, picture: picture)
+    /// The alert for `mail` with `picture`, or with the sender's initials when there is none.
+    static func content(for mail: NewMail, in account: Account, picture: Data?) async -> UNNotificationContent {
+        await CommunicationAlert.content(
+            for: mail, in: account, picture: picture ?? monogram(for: mail.thread.sender.displayName))
     }
 
     /// The sender's initials on a neutral circle, readable on light and dark alerts. `nil` for a name with no

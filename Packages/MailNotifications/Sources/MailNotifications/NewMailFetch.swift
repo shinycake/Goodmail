@@ -6,12 +6,43 @@ import OSLog
 /// What the notification extension does with a new-mail push: catches the account up on what changed and picks
 /// what alerts. The mail it fetches is stored, so the app shows it on open without fetching it again (ADR-002).
 public struct NewMailFetch: Sendable {
-    public enum Outcome: Sendable, Equatable {
-        /// Mail to alert for, newest first.
-        case alerts([NewMail], in: Account)
+    public enum Outcome: Sendable {
+        /// Mail to alert for.
+        case alerts(Claim)
         /// Nothing alerts: the push was for a read or an archive, its mail already alerted or was seen in the app,
         /// or alerts are turned off.
         case nothingNew
+    }
+
+    /// The threads a catch-up claimed (`MailDatabase.claimAlerts`). The store now has them as alerted, so no later
+    /// push or sync alerts for them: whoever holds the claim owes each thread its alert (`NewMailDelivery`).
+    public struct Claim: Sendable {
+        /// The newest thread, which the push's own alert shows.
+        public let newest: ThreadSummary
+        /// The others, newest first, each with an alert of its own.
+        public let others: [ThreadSummary]
+        public let account: Account
+        private let provider: any MailProvider
+
+        /// `nil` when `threads`, newest first, is empty: nothing was claimed.
+        init?(threads: [ThreadSummary], account: Account, provider: any MailProvider) {
+            guard let newest = threads.first else { return nil }
+            self.newest = newest
+            others = Array(threads.dropFirst())
+            self.account = account
+            self.provider = provider
+        }
+
+        /// The one-time code in a thread's latest message when its subject or snippet names one without giving it,
+        /// as "Your sign-in code" over a snippet that ends before the code does. A body that can't be read, or isn't
+        /// read in time, costs only the code: the alert shows the snippet, as for any mail.
+        @concurrent public func code(in thread: ThreadSummary) async -> OneTimeCode? {
+            let shown = "\(thread.subject)\n\(thread.snippet)"
+            guard OneTimeCode.isNamed(in: shown), OneTimeCode(in: shown) == nil,
+                let latest = try? await provider.messages(inThread: thread.id.threadID).last
+            else { return nil }
+            return OneTimeCode(in: latest.body.text)
+        }
     }
 
     public enum Failure: Error, Equatable {
@@ -72,6 +103,9 @@ public struct NewMailFetch: Sendable {
         await HandledAlerts.dismiss(in: database)
     }
 
+    /// Catches the account up, runs the reader's rules and claims the threads that alert. It ends with the claim:
+    /// everything slower that an alert can show, as a code from the body, is looked up by whoever delivers it, after
+    /// the alerts the claim owes are safe.
     @concurrent public func run(_ target: Target) async throws -> Outcome {
         guard let account = target.account(among: try database.accounts()) else { throw Failure.unknownAccount }
         let client = try provider(account)
@@ -80,14 +114,7 @@ public struct NewMailFetch: Sendable {
         // As the rules left them: one they archived, read or moved no longer alerts.
         let arrived = try database.threads(caughtUp.map(\.id))
         let threads = try database.claimAlerts(among: arrived, in: account, now: now())
-        guard !threads.isEmpty else { return .nothingNew }
-        let codes = await withTaskGroup(of: (Int, OneTimeCode?).self) { group in
-            for (index, thread) in threads.enumerated() {
-                group.addTask { (index, await Self.unshownCode(in: thread, from: client)) }
-            }
-            return await group.reduce(into: [Int: OneTimeCode]()) { $0[$1.0] = $1.1 }
-        }
-        return .alerts(threads.enumerated().map { NewMail(thread: $1, code: codes[$0]) }, in: account)
+        return Claim(threads: threads, account: account, provider: client).map(Outcome.alerts) ?? .nothingNew
     }
 
     /// Runs the reader's rules on the mail that just arrived, and sends what they changed to the provider before the
@@ -105,16 +132,5 @@ public struct NewMailFetch: Sendable {
         } catch {
             RuleRun.log.error("Rules after a push failed: \(error, privacy: .private)")
         }
-    }
-
-    /// The one-time code in a thread's latest message when its subject or snippet names one without giving it, as
-    /// "Your sign-in code" over a snippet that ends before the code does. A body that can't be read costs only the
-    /// code: the alert shows the snippet, as for any mail.
-    private static func unshownCode(in thread: ThreadSummary, from provider: any MailProvider) async -> OneTimeCode? {
-        let shown = "\(thread.subject)\n\(thread.snippet)"
-        guard OneTimeCode.isNamed(in: shown), OneTimeCode(in: shown) == nil,
-            let latest = try? await provider.messages(inThread: thread.id.threadID).last
-        else { return nil }
-        return OneTimeCode(in: latest.body.text)
     }
 }
