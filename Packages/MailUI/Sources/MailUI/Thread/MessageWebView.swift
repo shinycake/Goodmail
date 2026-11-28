@@ -27,9 +27,12 @@ final class MessageWebView: UIView {
     var onHoverLink: ((URL?) -> Void)?
 
     private let webView: WKWebView
-    /// The message's new words, shown at once while the web view starts, which can take seconds; the first height
-    /// it reports replaces them.
+    /// The message's new words, shown while the web view starts, which can take seconds; the first height it reports
+    /// replaces them.
     private let preview = UILabel()
+    /// Reads the words of the message shown (`readWords`). Another message's replaces it, and the view going cancels
+    /// it.
+    private var reading: Task<Void, Never>?
     private let messageHandler: MessageHandler
     private let cidHandler: CIDSchemeHandler
     private var heightConstraint: NSLayoutConstraint!
@@ -39,13 +42,21 @@ final class MessageWebView: UIView {
     /// The content shown and its load. A newer `show` cancels one still preparing, so a slow first rule compile can't
     /// load stale content, and script messages count only from the newest load's commit on.
     private var body = BodyLoad<Content, WKNavigation>.blank {
-        didSet { preview.isHidden = previewText == nil }
+        didSet { showPreview() }
     }
     /// The link under the pointer as this body last reported it, which a page that goes away never takes back.
     private var hoveredLink: URL?
 
-    /// `attachmentData` fetches a part a `cid:` URL names.
-    init(attachmentData: @escaping (Attachment, Message.ID) async throws -> Data) {
+    /// Finds a message's new words (`readWords`).
+    private let words: @Sendable (MessageBody) async -> String
+
+    /// `attachmentData` fetches a part a `cid:` URL names. `words` finds a message's new words, to show until its
+    /// page does; it is awaited off the main actor's time, and the reader's own way runs off the main actor.
+    init(
+        attachmentData: @escaping (Attachment, Message.ID) async throws -> Data,
+        words: @escaping @Sendable (MessageBody) async -> String = { await MessageWebView.newWords(in: $0) }
+    ) {
+        self.words = words
         let prepared = MessageWebViewPool.shared.take()
         webView = prepared.webView
         messageHandler = prepared.messageHandler
@@ -87,17 +98,45 @@ final class MessageWebView: UIView {
 
     isolated deinit {
         body.cancel()
+        reading?.cancel()
     }
 
     func show(_ content: Content) {
         guard content != body.content else { return }
         // Loading remote images keeps the body that shows; only another message starts from its words.
         let sameMessage = content.inline.message == body.content?.inline.message
-        if !sameMessage { preview.setContentText(ReplyText(body: content.body).text) }
+        if !sameMessage { readWords(of: content.body) }
         cidHandler.inline = content.inline
         // The page going away takes the link under the pointer with it, and it says nothing as it goes.
         leaveLink()
         body.show(content, sameMessage: sameMessage, work: prepare(content))
+    }
+
+    /// Reads another message's new words and shows them once read. Finding them takes several passes of regular
+    /// expressions over the whole body, a newsletter's hundreds of kilobytes included, so it stays off the main
+    /// actor like the document: the card's first frame has its header and no words, rather than every card of a
+    /// conversation holding up the frame it opens in. The words wait for nothing else, not the rule list, the
+    /// document or the page, so they still show long before the web view, which is what they are for.
+    private func readWords(of body: MessageBody) {
+        reading?.cancel()
+        preview.text = nil
+        reading = Task { [weak self, words] in
+            let read = await words(body)
+            // Another message's words took these ones' place meanwhile: asked here, back on the main actor, where
+            // that message cancelled this task.
+            guard !Task.isCancelled, let self else { return }
+            preview.setContentText(read)
+            showPreview()
+        }
+    }
+
+    /// A message's new words, read off the main actor.
+    @concurrent nonisolated static func newWords(in body: MessageBody) async -> String {
+        ReplyText(body: body).text
+    }
+
+    private func showPreview() {
+        preview.isHidden = previewText == nil
     }
 
     /// Builds the content's document and loads it.
