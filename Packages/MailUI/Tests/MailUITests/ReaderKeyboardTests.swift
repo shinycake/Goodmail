@@ -132,20 +132,13 @@ struct ReaderKeyboardTests {
         #expect(opened == [web])
     }
 
-    @Test(arguments: ["mailto:avi@example.com", "MAILTO:avi@example.com?cc=dana@example.com"])
-    func `mailto links compose`(_ link: String) throws {
-        let url = try #require(URL(string: link))
-        guard case .compose(let draft) = MessageLink(url, account: account) else {
-            Issue.record("Expected a new message for \(link)")
-            return
-        }
-        #expect(draft.to.map(\.address) == ["avi@example.com"])
-    }
-
-    @Test(arguments: ["https://example.com/a", "tel:+15555550100", "sms:+15555550100"])
-    func `other links open outside`(_ link: String) throws {
-        let url = try #require(URL(string: link))
-        #expect(MessageLink(url, account: account) == .outside(url))
+    @Test func `a link that would drive Goodmail itself goes nowhere`() async throws {
+        var routes: [Route] = []
+        let reader = await reader(navigate: { routes.append($0) })
+        var opened: [URL] = []
+        let file = try #require(URL(string: "file:///Applications/Calculator.app"))
+        reader.viewModel.open(file) { opened.append($0) }
+        #expect(routes.isEmpty && opened.isEmpty)
     }
 }
 

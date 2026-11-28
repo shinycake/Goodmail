@@ -383,11 +383,12 @@ public final class ThreadViewModel {
     }
 
     /// Opens a link in a message: a `mailto:` link as a new message from this account, in Goodmail, and any other
-    /// link through `outside`.
+    /// link through `outside`, but for one a message may not open (`MessageLink`).
     public func open(_ link: URL, outside: (URL) -> Void) {
-        switch MessageLink(link, account: thread.id.accountID) {
+        switch MessageLink(link, account: thread.id.accountID, appSchemes: AppSchemes.registered) {
         case .compose(let draft): navigate(.compose(draft))
         case .outside(let url): outside(url)
+        case .refused: break
         }
     }
 
