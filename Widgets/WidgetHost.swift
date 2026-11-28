@@ -104,7 +104,5 @@
     /// An intent that needs the network reached the widget, which can't fetch or send.
     enum WidgetHostError: Error {
         case needsTheApp
-        /// The shared database couldn't be opened, as in an unsigned build without the App Group.
-        case noDatabase
     }
 #endif
