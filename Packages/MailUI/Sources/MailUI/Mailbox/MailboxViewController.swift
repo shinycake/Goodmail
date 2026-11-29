@@ -274,7 +274,7 @@ public final class MailboxViewController: UIViewController {
     /// Switches to `category`'s threads, from the top.
     func show(_ category: InboxCategory) {
         switchCategory(to: category)
-        collectionView.setContentOffset(CGPoint(x: 0, y: -collectionView.adjustedContentInset.top), animated: false)
+        scrollToTop()
     }
 
     private func configureSwipes() {
@@ -385,16 +385,17 @@ public final class MailboxViewController: UIViewController {
 
     /// Shows the view model's rows, what it picks or reads on them, and in Select mode what the bars say of the
     /// pick. After the list stood still, the held-back changes and any row that came back meanwhile, as on a quick
-    /// Undo, show at once.
-    func showRows() {
-        applySections(viewModel.sections)
+    /// Undo, show at once. Rows that changed place slide to where they now are, or with `animated` false are there
+    /// at once.
+    func showRows(animated: Bool = true) {
+        applySections(viewModel.sections, animated: animated)
         showPick()
         updateEmptyState()
         // The bars hold still with the list: threads going into a box leave the toolbar as it was until they are in.
         if isEditing, case .free = listMotion { updateSelectionChrome() }
     }
 
-    private func applySections(_ sections: [MailboxViewModel.Section]) {
+    private func applySections(_ sections: [MailboxViewModel.Section], animated: Bool) {
         guard case .free = listMotion else { return }
         // The same rows again, as each time the pick changes: listing and comparing 50,000 of them once more took
         // most of a second, on every tap in Select mode.
@@ -408,7 +409,7 @@ public final class MailboxViewController: UIViewController {
         if dissolveDeleted(leaving: change.rows) { return }
         let opening = shown.isEmpty
         shown = change.rows
-        dataSource.apply(change.snapshot, animatingDifferences: view.window != nil)
+        dataSource.apply(change.snapshot, animatingDifferences: animated && view.window != nil)
         rowsShown(leaving: change.left)
         // Headers are retitled in place. Reloading their sections would reload every row in them too, and a row
         // reloaded while a gap above it closes and select mode ends could be left blurred mid-crossfade.

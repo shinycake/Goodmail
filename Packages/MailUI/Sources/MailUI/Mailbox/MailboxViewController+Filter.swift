@@ -10,10 +10,11 @@ extension MailboxViewController {
         navigationItem.subtitle = viewModel.filter.summary
     }
 
-    /// Applies `filter`, from the top of the list, as a category does.
+    /// Applies `filter`. A filter is another view of the same list, so the reader keeps their place (`keepingPlace`).
+    /// With Attachments is the exception as it goes on: its rows come once the store has said which conversations
+    /// hold files, so until then the list is empty and starts from its top.
     func setFilter(_ filter: ListFilter) {
-        viewModel.setFilter(filter)
-        collectionView.setContentOffset(CGPoint(x: 0, y: -collectionView.adjustedContentInset.top), animated: false)
+        keepingPlace { viewModel.setFilter(filter) }
     }
 
     /// The empty state of a filter that hides every conversation the mailbox has, or `nil` when it hides none.
