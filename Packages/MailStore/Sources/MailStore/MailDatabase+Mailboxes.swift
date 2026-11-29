@@ -3,6 +3,12 @@ import GRDB
 public import MailCore
 
 extension MailDatabase {
+    /// How many unread threads each label of each account holds, read from the labels' unread rows alone
+    /// (`threadLabel_unread`), in the index's order so nothing is sorted to group them.
+    static let unreadByLabel = """
+        SELECT accountID, labelID, COUNT(*) AS unread FROM threadLabel WHERE isUnread GROUP BY labelID, accountID
+        """
+
     static func fetchDirectory(_ db: Database) throws -> MailboxDirectory {
         let labels =
             try LabelRecord
@@ -13,14 +19,7 @@ extension MailDatabase {
 
         let inFocus = Set(try String.fetchAll(db, sql: "SELECT id FROM account WHERE inFocus"))
         var counts: [Mailbox: Int] = [:]
-        let rows = try Row.fetchAll(
-            db,
-            sql: """
-                SELECT thread.accountID, threadLabel.labelID, COUNT(*) AS unread FROM thread
-                JOIN threadLabel ON threadLabel.accountID = thread.accountID AND threadLabel.threadID = thread.id
-                WHERE thread.isUnread
-                GROUP BY thread.accountID, threadLabel.labelID
-                """)
+        let rows = try Row.fetchAll(db, sql: unreadByLabel)
         for row in rows {
             let own = Mailbox(labelID: row["labelID"], accountID: AccountID(rawValue: row["accountID"]))
             let unread: Int = row["unread"]
@@ -54,6 +53,8 @@ extension MailDatabase {
 extension MailFollowing {
     /// The user labels and unread counts for the mailbox list. Emits now and after every change.
     public func mailboxDirectory() -> AsyncThrowingStream<MailboxDirectory, any Error> {
-        followed.observe { db in try MailDatabase.fetchDirectory(db) }
+        followed.observe(reading: Set.mailbox.union([.label, .outgoing, .snooze])) { db in
+            try MailDatabase.fetchDirectory(db)
+        }
     }
 }

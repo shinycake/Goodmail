@@ -123,8 +123,9 @@ public protocol OutboxStore: Sendable {
     /// Applies the intents to the account's local threads and queues them, in one transaction. Returns each thread's
     /// labels from before, for undo; threads that aren't stored are left out and not queued.
     func enqueue(_ intents: [OutboxIntent], account: AccountID) throws -> [String: Set<String>]
-    /// Intents not yet sent, oldest first.
-    func pendingIntents(for account: AccountID) throws -> [OutboxIntent]
+    /// The oldest intent not yet sent. The outbox asks again after each one it sends, so a store finds it without
+    /// reading the rest of them.
+    func nextPendingIntent(for account: AccountID) throws -> OutboxIntent?
     /// Keeps a sent intent applied over fetches that began before `date`, which may not show it yet; the first
     /// fetch to begin after it clears it.
     func markSent(_ id: OutboxIntent.ID, at date: Date) throws

@@ -48,7 +48,7 @@ extension MailDatabase {
 extension MailFollowing {
     /// `badgeCount()`, now and after every change.
     public func badgeCounts() -> AsyncThrowingStream<Int, any Error> {
-        followed.observe { db in try MailDatabase.badgeCount(in: db) }
+        followed.observe(reading: Set.mailbox.union([.badgeSettings])) { db in try MailDatabase.badgeCount(in: db) }
     }
 }
 

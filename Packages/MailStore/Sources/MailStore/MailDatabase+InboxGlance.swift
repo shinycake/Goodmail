@@ -27,17 +27,18 @@ extension MailDatabase {
     static func inboxGlance(limit: Int, in db: Database) throws -> InboxGlance {
         let inbox = threadSelection(in: .inbox)
         let newest = try fetchThreads(db, query: inbox, limit: limit)
-        let pinned = inbox.filtered(
-            "EXISTS (SELECT 1 FROM pin WHERE pin.accountID = thread.accountID AND pin.threadID = thread.id)")
-        let pinnedThreads = try fetchThreads(db, query: pinned, limit: limit)
+        // Found from the pins, a few rows, and looked up by key, as the list's held threads are (`held(in:)`):
+        // read in order, the whole Inbox would be walked to test each thread for a pin.
+        let pinned = inbox.filtered("(thread.accountID, thread.id) IN (SELECT accountID, threadID FROM pin)")
+        let pinnedThreads = try fetchThreads(
+            db, sql: pinned.sortedListing + " LIMIT \(limit)", arguments: pinned.arguments)
         let newestIDs = Set(newest.map(\.id))
         let threads = (newest + pinnedThreads.filter { !newestIDs.contains($0.id) }).sorted { $0.date > $1.date }
-        let unreadThreads = inbox.filtered("thread.isUnread")
         let unread = try Row.fetchAll(
             db,
-            sql: "SELECT thread.accountID AS account, COUNT(*) AS count " + unreadThreads.sql
-                + " GROUP BY thread.accountID",
-            arguments: unreadThreads.arguments)
+            sql: "SELECT \(inbox.order.table).accountID AS account, COUNT(*) AS count " + inbox.unread.sql
+                + " GROUP BY \(inbox.order.table).accountID",
+            arguments: inbox.arguments)
         return InboxGlance(
             accounts: try AccountRecord.order(Column("position"), Column("createdAt")).fetchAll(db).compactMap(
                 \.account),
@@ -52,6 +53,8 @@ extension MailFollowing {
     /// The unified Inbox's newest `limit` threads and its pinned ones, with the accounts and their unread counts.
     /// Emits now and after every change. Like the Inbox, it shows only the accounts the Focus lets through.
     public func inboxGlance(limit: Int) -> AsyncThrowingStream<InboxGlance, any Error> {
-        followed.observe { db in try MailDatabase.inboxGlance(limit: limit, in: db) }
+        followed.observe(reading: Set.mailbox.union([.pin])) { db in
+            try MailDatabase.inboxGlance(limit: limit, in: db)
+        }
     }
 }

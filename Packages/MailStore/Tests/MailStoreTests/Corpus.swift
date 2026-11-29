@@ -16,7 +16,8 @@ enum Corpus {
 
     static let shared = Result { try build() }
 
-    private static func build() throws -> MailDatabase {
+    /// A database of its own, for a test that writes to it.
+    static func build() throws -> MailDatabase {
         let url = FileManager.default.temporaryDirectory
             .appending(path: "Corpus-\(UUID().uuidString)")
             .appending(path: "mail.sqlite")

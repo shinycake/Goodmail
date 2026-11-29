@@ -48,6 +48,17 @@ struct MessageStoreTests {
         #expect(try await stored() == [earlier, later])
     }
 
+    /// The provider lists a conversation in order, and a reply takes the last as the one it answers. Two messages
+    /// of one second, as a bulk sender's or a quick pair of an import's are, keep that order whatever their sizes.
+    @Test func messagesOfOneDateStayInTheOrderTheyWereStored() async throws {
+        let first = message("m1", minutes: 0, html: String(repeating: "<p>a long first message</p>", count: 40))
+        let second = message("m2", minutes: 0, html: "<p>ok</p>")
+        let third = message("m0", minutes: 0, html: String(repeating: "<p>and a third, between</p>", count: 4))
+        try database.save([first, second, third], inThread: threadID)
+        #expect(try await stored().map(\.id.messageID) == ["m1", "m2", "m0"])
+        #expect(try database.cachedMessages(inThread: threadID).map(\.id.messageID) == ["m1", "m2", "m0"])
+    }
+
     @Test func aDraftsBccIsStoredAndReopens() async throws {
         var draft = message("d1", minutes: 0, html: "<p>hi</p>")
         draft.labelIDs = ["DRAFT"]

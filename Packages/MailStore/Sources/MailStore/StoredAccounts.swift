@@ -73,6 +73,6 @@ extension MailFollowing {
     /// Follows the accounts and their signatures: now, then after each change to either, in the order they were
     /// written.
     public func accountsAndSignatures() -> AsyncThrowingStream<StoredAccounts, any Error> {
-        followed.observe { try StoredAccounts($0) }
+        followed.observe(reading: [.account, .accountsRevision]) { try StoredAccounts($0) }
     }
 }
