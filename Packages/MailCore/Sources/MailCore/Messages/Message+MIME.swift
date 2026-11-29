@@ -23,11 +23,18 @@ extension Message {
             body: content.body,
             attachments: content.attachments,
             internetMessageID: Self.messageIDs(in: header("Message-ID")).first,
-            references: Self.messageIDs(in: header("References")),
+            references: Self.references(references: header("References"), inReplyTo: header("In-Reply-To")),
             unsubscribe: mime.header("List-Unsubscribe").flatMap {
                 Unsubscribe(listUnsubscribe: $0, post: mime.header("List-Unsubscribe-Post"))
             }
         )
+    }
+
+    /// The messages this one follows, oldest first. A reply from a client that writes no `References` still names
+    /// the message it answers in `In-Reply-To` (RFC 5322 §3.6.4), which is then all of its thread there is to know.
+    static func references(references: String, inReplyTo: String) -> [String] {
+        let listed = messageIDs(in: references)
+        return listed.isEmpty ? messageIDs(in: inReplyTo) : listed
     }
 
     /// Every `<...>` in a header, without its brackets, so folding, missing spaces and stray comments don't matter.

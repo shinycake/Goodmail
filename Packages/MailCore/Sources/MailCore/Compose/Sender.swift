@@ -19,6 +19,8 @@ public actor Sender {
     /// database is suspended. Never sent again; taken out at the start of each drain. Held in memory alone: the write
     /// that would record it is the one that failed.
     private var sentButQueued: Set<Draft.ID> = []
+    /// The forwarded files and quoted pictures already fetched for the draft written last.
+    private var fetchedFiles = FetchedFiles()
 
     /// Upload bodies are kept under `uploads`, in a folder of the account's own. Reads and writes of the queue that
     /// fail are recorded in `log`.
@@ -170,30 +172,14 @@ public actor Sender {
     }
 
     private func attempt(_ message: OutgoingMessage, on provider: any MailProvider) async -> Step {
-        let draft: Draft
-        do {
-            draft = try await fetchingForwardedFiles(of: message.draft, from: provider)
-        } catch ProviderError.notFound {
-            return requeue(message, as: message.with(.failed(.forwardedAttachmentMissing)))
-        } catch {
-            return .stop
-        }
-        // Read as each message goes, so a renamed account's next message carries the new name.
-        let account: Contact
-        do {
-            account = try store.sender(for: accountID)
-        } catch {
-            log.error("Who the account's mail is from couldn't be read, so its mail waits", error)
-            return .stop
-        }
-        let raw = MIMEWriter.message(
-            for: draft, from: draft.sender(account: account), date: now(), messageID: message.headerID)
         do {
             switch message.purpose {
             case .send, .scheduledSend:
+                let (draft, raw) = try await written(message, for: provider)
                 switch provider.sending {
                 case .direct(let direct):
                     try await direct.send(raw, inThread: draft.threadID)
+                    fetchedFiles.release(draft.id)
                     // Out of the queue first, so it shows as sent while its copy is filed and its draft removed. A
                     // queue that can't be written still holds it as due: it is remembered as gone, and the drain
                     // stops, since the next message's steps couldn't be written either.
@@ -211,9 +197,11 @@ public actor Sender {
                     return dequeued ? .took(message.draft) : .tookLast(message.draft)
                 case .upload(let uploads):
                     try await handOff(message, raw: raw, via: uploads)
+                    fetchedFiles.release(draft.id)
                     return .next
                 }
             case .saveDraft:
+                let (draft, raw) = try await written(message, for: provider)
                 let copy = try await provider.saveDraft(
                     raw, inThread: draft.threadID, replacing: try savedCopy(of: draft))
                 try store.setSavedCopy(copy, of: draft.id)
@@ -221,11 +209,15 @@ public actor Sender {
                 guard try store.finish(message) else { return .next }
                 return .took(message.draft)
             case .deleteDraft:
-                if let saved = try savedCopy(of: draft) { try await provider.deleteDraft(saved) }
-                try store.setSavedCopy(nil, of: draft.id)
+                // Nothing of the draft is written, so none of its files is fetched to throw it away.
+                if let saved = try savedCopy(of: message.draft) { try await provider.deleteDraft(saved) }
+                try store.setSavedCopy(nil, of: message.draft.id)
+                fetchedFiles.release(message.draft.id)
             }
             _ = try store.update(message.id, from: .queued, to: nil)
             return .took(message.draft)
+        } catch Unwritten.fileMissing {
+            return requeue(message, as: message.with(.failed(.forwardedAttachmentMissing)))
         } catch ProviderError.rejected {
             return requeue(message, as: message.with(.failed(.rejected)))
         } catch ProviderError.notFound {
@@ -236,6 +228,34 @@ public actor Sender {
         } catch {
             return .stop
         }
+    }
+
+    /// Why a queued message couldn't be written.
+    private enum Unwritten: Error {
+        /// A file it sends on is gone from the provider. The message fails, for its writer to take the file out.
+        case fileMissing
+        /// Who the account's mail is from couldn't be read. The message waits.
+        case senderUnknown
+    }
+
+    /// A queued message as it goes out: its draft with the bytes of its files, and the message written from it,
+    /// no bigger than the provider takes if leaving quoted pictures out can make it so.
+    private func written(_ message: OutgoingMessage, for provider: any MailProvider) async throws -> (
+        draft: Draft, raw: Data
+    ) {
+        let draft = try await fetchingForwardedFiles(of: message.draft, from: provider)
+        // Read as each message goes, so a renamed account's next message carries the new name.
+        let account: Contact
+        do {
+            account = try store.sender(for: accountID)
+        } catch {
+            log.error("Who the account's mail is from couldn't be read, so its mail waits", error)
+            throw Unwritten.senderUnknown
+        }
+        let raw = MIMEWriter.message(
+            for: draft, from: draft.sender(account: account), date: now(), messageID: message.headerID,
+            atMost: provider.largestMessage)
+        return (draft, raw)
     }
 
     /// Writes what a queued message that didn't go becomes, and goes on to the next. A write that fails stops the
@@ -344,18 +364,80 @@ public actor Sender {
         }
     }
 
+    /// The draft with the bytes of its forwarded files and of the pictures its quote shows. A file the provider no
+    /// longer has throws `Unwritten.fileMissing`. A picture it no longer has is left out: the quote shows a gap
+    /// where it was, which is no reason to hold the message back.
     private func fetchingForwardedFiles(of draft: Draft, from provider: any MailProvider) async throws -> Draft {
         var draft = draft
+        let pictures = MIMEWriter.shownPictures(of: draft)
+        try await fetch(draft.attachments + pictures, of: draft, from: provider)
+        let bytes = { [fetchedFiles] (file: DraftAttachment) in
+            file.data ?? fetchedFiles.bytes(of: file.id, in: draft.id)
+        }
         for index in draft.attachments.indices {
-            switch draft.attachments[index].content {
-            case .data: continue
-            case .forwarded(let attachment, let message):
-                draft.attachments[index].content = .data(try await provider.data(for: attachment, in: message))
-            case .message(let message, _):
-                draft.attachments[index].content = .data(try await provider.source(of: message))
+            guard let data = bytes(draft.attachments[index]) else { throw Unwritten.fileMissing }
+            draft.attachments[index].content = .data(data)
+        }
+        draft.inlineImages = pictures.compactMap { picture in
+            bytes(picture).map { data in
+                var picture = picture
+                picture.content = .data(data)
+                return picture
             }
         }
         return draft
+    }
+
+    /// Fetches the bytes of those of `files` not fetched yet, and keeps them while `draft` is the one being written.
+    /// One the provider no longer has, or refuses to give, is left unfetched; any other failure throws, for the
+    /// message to wait.
+    private func fetch(_ files: [DraftAttachment], of draft: Draft, from provider: any MailProvider) async throws {
+        var unfetched = files.filter { $0.data == nil && fetchedFiles.bytes(of: $0.id, in: draft.id) == nil }
+        // A draft opened from the provider's Drafts has its files on the copy it was opened from. Every save deletes
+        // the copy before and writes a new one, so once that copy was replaced its files are read from the newest,
+        // where `MIMEWriter` marked each with its ID.
+        let copy = try store.savedCopy(of: draft.id)
+        let onCopy = unfetched.filter { file in
+            guard case .forwarded(_, let message) = file.content, let copy else { return false }
+            return message == draft.savedDraft && message != copy
+        }
+        if let copy, !onCopy.isEmpty {
+            do {
+                let written = MIMEPart(parsing: try await provider.source(of: copy)).bytes(ofWritten: files)
+                for (id, data) in written { fetchedFiles.keep(data, of: id, in: draft.id) }
+            } catch ProviderError.notFound, ProviderError.rejected {
+                // The copy is gone, and its files with it.
+            }
+            unfetched.removeAll { file in onCopy.contains { $0.id == file.id } }
+        }
+        // A few at a time: a newsletter's quote can show dozens of pictures.
+        try await withThrowingTaskGroup(of: (DraftAttachment.ID, Data?).self) { group in
+            var waiting = unfetched.makeIterator()
+            let fetchNext = { (group: inout ThrowingTaskGroup<(DraftAttachment.ID, Data?), any Error>) in
+                guard let file = waiting.next() else { return }
+                group.addTask {
+                    do {
+                        return (file.id, try await Self.bytes(of: file, from: provider))
+                    } catch ProviderError.notFound, ProviderError.rejected {
+                        return (file.id, nil)
+                    }
+                }
+            }
+            for _ in 0..<4 { fetchNext(&group) }
+            for try await (id, data) in group {
+                if let data { fetchedFiles.keep(data, of: id, in: draft.id) }
+                fetchNext(&group)
+            }
+        }
+    }
+
+    /// The bytes of a file as the provider holds it.
+    private static func bytes(of file: DraftAttachment, from provider: any MailProvider) async throws -> Data {
+        switch file.content {
+        case .data(let data): data
+        case .message(let message, _): try await provider.source(of: message)
+        case .forwarded(let attachment, let message): try await provider.data(for: attachment, in: message)
+        }
     }
 }
 

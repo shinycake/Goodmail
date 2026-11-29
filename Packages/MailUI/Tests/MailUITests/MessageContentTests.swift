@@ -84,6 +84,7 @@ struct MessageContentTests {
         #expect(parts.parts == [logo], "only a part with a Content-ID can be named")
         #expect(parts.part(for: URL(string: "cid:logo@example.com")) == logo)
         #expect(parts.part(for: URL(string: "cid:logo%40example.com")) == logo, "percent-encoded in the body")
+        #expect(parts.part(for: URL(string: "cid:LOGO@Example.com")) == logo, "whatever its letters' case")
     }
 
     @Test(arguments: ["cid:other@example.com", "cid:", "https://example.com/logo@example.com"])

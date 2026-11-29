@@ -102,6 +102,20 @@ struct ComposeViewModelTests {
         #expect(model.draft.body == body)
     }
 
+    /// A reply saved in another app before a word was written is only its quote. It is still that draft, as its
+    /// writer left it, not a new message to sign.
+    @Test func aDraftFromDraftsWithNothingWrittenYetIsNotSignedAgain() {
+        let draft = Draft(
+            accountID: account, subject: "Re: Plan", body: MessageBody(html: "", plain: ""),
+            quote: MessageBody(html: "<blockquote>old</blockquote>", plain: "> old"),
+            savedDraft: Message.ID(accountID: account, messageID: "d1"))
+        let model = ComposeViewModel(
+            draft: draft, accountEmail: "me@example.com", signature: { _ in "Dana" }, send: { _, _ in })
+        #expect(model.draft.body == draft.body)
+        #expect(!model.isRestored)
+        #expect(!model.hasChanges(body: draft.body))
+    }
+
     @Test func aDraftFromDraftsClosesQuietlyAndSavesOrDeletesItsCopy() {
         var saved: Draft?
         var deleted: Draft?

@@ -23,6 +23,35 @@ struct TextDecodingTests {
         #expect(TextDecoding.string(from: windows1255, declaredCharset: "ISO-8859-8-I") == "שלום")
     }
 
+    @Test func mailLabeledLatin1OrNotAtAllReadsAsWindows1252() {
+        // Curly quotes at 0x93 and 0x94, where Latin-1 has control characters.
+        let quoted = Data([0x93, 0x68, 0x69, 0x94])
+        #expect(TextDecoding.string(from: quoted, declaredCharset: "ISO-8859-1") == "\u{201C}hi\u{201D}")
+        #expect(TextDecoding.string(from: quoted, declaredCharset: "'us-ascii'") == "\u{201C}hi\u{201D}")
+        #expect(TextDecoding.string(from: quoted, declaredCharset: nil) == "\u{201C}hi\u{201D}")
+    }
+
+    @Test(arguments: [
+        ("cp1255", "windows-1255"), ("WIN-1251", "windows-1251"), ("\"UTF8\"", "utf-8"), ("ISO-8859-8-I", "iso-8859-8"),
+        ("GB2312", "gb18030"), ("x-unknown", "x-unknown"),
+    ])
+    func labelsAreReadAsBrowsersReadThem(label: String, charset: String) {
+        #expect(TextDecoding.normalized(label) == charset)
+    }
+
+    /// Japanese mail in ISO-2022-JP is all ASCII bytes, which would pass for UTF-8.
+    @Test func sevenBitCharsetsAreReadBeforeUTF8() {
+        let hello = Data([0x1B, 0x24, 0x42, 0x24, 0x33, 0x24, 0x73, 0x1B, 0x28, 0x42])
+        #expect(TextDecoding.string(from: hello, declaredCharset: "ISO-2022-JP") == "こん")
+        // What Gmail hands back for it is already UTF-8, with the label left on.
+        #expect(TextDecoding.string(from: Data("こん".utf8), declaredCharset: "ISO-2022-JP") == "こん")
+    }
+
+    @Test func utf16IsNotReadAsUTF8WithZeroBytes() {
+        let bytes = Data([0x68, 0x00, 0x69, 0x00])
+        #expect(TextDecoding.string(from: bytes, declaredCharset: "utf-16le") == "hi")
+    }
+
     @Test func unknownCharsetFallsBackToLatin1() {
         #expect(TextDecoding.string(from: Data([0x63, 0x61, 0x66, 0xE9]), declaredCharset: "x-unknown") == "café")
     }
@@ -87,7 +116,31 @@ struct TextDecodingTests {
         #expect(HTMLEntities.plainText(fromHTML: html) == "Goodmail 1.0 (18) is ready")
     }
 
+    @Test func onlyWhatIsAStyleSheetACommentOrAHeadIsLeftOut() {
+        #expect(HTMLEntities.plainText(fromHTML: "a<!-->b<!--->c<!-- x -->d") == "abcd", "an empty comment is whole")
+        #expect(HTMLEntities.plainText(fromHTML: "<style-guide>kept</style-guide><style\n>p{}</style>") == "kept")
+        // A reply whose own page never closes its head, above a quoted page that closes its own.
+        let reply = "<html><head><meta charset=utf-8><body>My answer<blockquote><head><title>t</title></head>quoted"
+        #expect(HTMLEntities.plainText(fromHTML: reply) == "My answerquoted")
+    }
+
     @Test func snippetEntitiesDecode() {
         #expect(HTMLEntities.decode("a &lt;b&gt; &#x41; &#65; &unknown; & done") == "a <b> A A &unknown; & done")
+    }
+
+    @Test func everyNameHTMLGivesACharacterDecodes() {
+        #expect(
+            HTMLEntities.decode("&copy; 2026&nbsp;&mdash; it&rsquo;s &euro;5 &hellip;&zwnj;")
+                == "© 2026\u{A0}— it’s €5 …\u{200C}")
+        #expect(HTMLEntities.decode("&Eacute;&eacute;") == "Éé", "names are case-sensitive")
+    }
+
+    @Test func numbersInWindows1252sRangeAreItsCharacters() {
+        #expect(HTMLEntities.decode("it&#146;s &#x93;so&#x94; &#8364;") == "it’s “so” €")
+    }
+
+    @Test func aPreheadersFillerWrittenAsEntitiesIsNotWords() {
+        let html = "<div>Our only sale&nbsp;&zwnj;&#847;&nbsp;&zwnj;&shy;&nbsp;</div><p>Shop now</p>"
+        #expect(SnippetText.oneLine(HTMLEntities.plainText(fromHTML: html)) == "Our only sale Shop now")
     }
 }

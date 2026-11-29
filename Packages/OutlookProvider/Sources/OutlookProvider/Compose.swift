@@ -11,6 +11,8 @@ extension OutlookClient: DirectSending {
     /// The largest message Graph takes as MIME: a request is capped at 4 MB, and base64 grows the message by a third.
     static let mimeLimit = 3_000_000
 
+    public var largestMessage: Int { Self.mimeLimit }
+
     /// Graph's `sendMail` is sent over the client's own connection for now. A background upload, as Gmail does,
     /// can follow once `answer(status:body:)` and `hasSent(messageID:)` are written for Graph.
     public var sending: Sending { .direct(self) }

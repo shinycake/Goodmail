@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import MailCore
 import Testing
 
@@ -105,6 +106,19 @@ struct AutosaveTests {
         #expect(try database.dueMessages(for: account, by: .distantFuture).map(\.draft.subject) == ["New"])
         let newer = try #require(try database.dueMessages(for: account, by: .distantFuture).first)
         #expect(try database.finish(newer))
+        #expect(try database.dueMessages(for: account, by: .distantFuture).isEmpty)
+    }
+
+    /// A save still queued when the app is updated was written before `Draft` had the fields added since. It is the
+    /// same draft all the same, and must leave the queue once it is saved, not be saved again without end.
+    @Test func aSaveQueuedByAnOlderVersionLeavesTheQueueOnceItGoes() async throws {
+        try database.enqueueSave(OutgoingMessage(draft: bench.draft("Old"), purpose: .saveDraft, sendAt: .now))
+        try database.writeUnannounced { db in
+            try db.execute(sql: #"UPDATE outgoing SET draft = replace(draft, '"inlineImages":[],', '')"#)
+            #expect(db.changesCount == 1)
+        }
+        let taken = try #require(try database.dueMessages(for: account, by: .distantFuture).first)
+        #expect(try database.finish(taken))
         #expect(try database.dueMessages(for: account, by: .distantFuture).isEmpty)
     }
 

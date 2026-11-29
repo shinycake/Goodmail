@@ -33,7 +33,8 @@ nonisolated struct InlineParts: Equatable {
         guard let url, url.scheme?.lowercased() == "cid",
             let contentID = String(url.absoluteString.dropFirst("cid:".count)).removingPercentEncoding
         else { return nil }
-        return parts.first { $0.contentID == contentID }
+        // A Content-ID names its part whatever its letters' case, as `InlineImages` reads it.
+        return parts.first { $0.contentID?.caseInsensitiveCompare(contentID) == .orderedSame }
     }
 }
 

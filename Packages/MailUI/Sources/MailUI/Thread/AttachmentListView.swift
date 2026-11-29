@@ -28,7 +28,7 @@ final class AttachmentListView: UIStackView {
 
     /// The attachments a reader opens: files, and inline parts the body doesn't place itself.
     static func listed(in message: Message) -> [Attachment] {
-        message.attachments.filter { !$0.isInline || $0.contentID == nil }
+        message.attachments.filter { !$0.isInline }
     }
 
     func show(_ attachments: [Attachment], in message: Message.ID) {

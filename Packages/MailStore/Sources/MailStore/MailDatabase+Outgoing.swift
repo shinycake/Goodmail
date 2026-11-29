@@ -48,12 +48,17 @@ extension MailDatabase: OutgoingStore {
 
     public func finish(_ message: OutgoingMessage) throws -> Bool {
         let queued = OutgoingMessage.Delivery.queued.condition
-        let draft = try Self.encoded(message.draft)
         return try write { db in
-            try db.execute(
-                sql: "DELETE FROM outgoing WHERE id = ? AND draft = ? AND \(queued.sql)",
-                arguments: [message.id.uuidString, draft] + queued.arguments)
-            return db.changesCount > 0
+            // Told apart as drafts, not as the text that holds them: a row an older build wrote spells the same
+            // draft without the fields added since, and would never match, to be saved again without end.
+            let held = try String.fetchOne(
+                db, sql: "SELECT draft FROM outgoing WHERE id = ? AND \(queued.sql)",
+                arguments: [message.id.uuidString] + queued.arguments)
+            guard let held, try JSONDecoder().decode(Draft.self, from: Data(held.utf8)) == message.draft else {
+                return false
+            }
+            try db.execute(sql: "DELETE FROM outgoing WHERE id = ?", arguments: [message.id.uuidString])
+            return true
         }
     }
 
@@ -165,7 +170,7 @@ extension MailDatabase: OutgoingStore {
         }
     }
 
-    /// The draft column. The same draft encodes the same, which `finish` relies on to tell a newer save apart.
+    /// The draft column.
     private static func encoded(_ draft: Draft) throws -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
