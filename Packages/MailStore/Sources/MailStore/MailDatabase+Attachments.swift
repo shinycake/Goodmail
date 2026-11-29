@@ -6,7 +6,7 @@ extension MailFollowing {
     /// inline. A conversation whose messages were never downloaded can't be known to, so it isn't here. Emits now and
     /// after every change, which reads every stored message, so it is followed only while a list filters by it.
     public func threadsHoldingAttachments() -> AsyncThrowingStream<Set<ThreadSummary.ID>, any Error> {
-        followed.observe { db in
+        followed.observe(reading: [.message]) { db in
             let rows = try Row.fetchAll(
                 db,
                 sql: """

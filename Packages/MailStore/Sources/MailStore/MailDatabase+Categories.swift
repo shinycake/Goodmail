@@ -7,7 +7,7 @@ extension MailFollowing {
     public func categoryUnreadCounts(in mailbox: Mailbox, unsorted: Set<AccountID> = [])
         -> AsyncThrowingStream<[InboxCategory: Int], any Error>
     {
-        followed.observe { db in
+        followed.observe(reading: .mailbox) { db in
             var counts: [InboxCategory: Int] = [:]
             for category in InboxCategory.allCases {
                 let count = try MailDatabase.threadSelection(in: mailbox, category: category, unsorted: unsorted)
@@ -30,7 +30,7 @@ extension MailDatabase {
         let unsortedList = unsortedIDs.map { _ in "?" }.joined(separator: ", ")
         if category == .primary {
             // Labelled Primary, or with no other category, or in an account that doesn't sort its Inbox.
-            query.sql += """
+            query.condition += """
                  AND (EXISTS (
                     SELECT 1 FROM threadLabel AS category
                     WHERE category.accountID = thread.accountID AND category.threadID = thread.id
@@ -43,12 +43,12 @@ extension MailDatabase {
             query.arguments += [category.labelID]
             query.arguments += StatementArguments(others)
             if !unsortedIDs.isEmpty {
-                query.sql += " OR thread.accountID IN (\(unsortedList))"
+                query.condition += " OR thread.accountID IN (\(unsortedList))"
                 query.arguments += StatementArguments(unsortedIDs)
             }
-            query.sql += ")"
+            query.condition += ")"
         } else {
-            query.sql += """
+            query.condition += """
                  AND EXISTS (
                     SELECT 1 FROM threadLabel AS category
                     WHERE category.accountID = thread.accountID AND category.threadID = thread.id
@@ -56,7 +56,7 @@ extension MailDatabase {
                 """
             query.arguments += [category.labelID]
             if !unsortedIDs.isEmpty {
-                query.sql += " AND thread.accountID NOT IN (\(unsortedList))"
+                query.condition += " AND thread.accountID NOT IN (\(unsortedList))"
                 query.arguments += StatementArguments(unsortedIDs)
             }
         }

@@ -37,7 +37,7 @@ extension MailFollowing {
     /// unread, in the Inbox, in Trash or in Spam changes, in this process or another. Another sync touching the
     /// same threads emits nothing, so a sweep of delivered alerts runs only when one could have been dealt with.
     public func handlingChanges() -> AsyncThrowingStream<HandlingMark, any Error> {
-        followed.observe { db in try HandlingMark(in: db) }
+        followed.observe(reading: [.thread, .threadLabel]) { db in try HandlingMark(in: db) }
     }
 }
 

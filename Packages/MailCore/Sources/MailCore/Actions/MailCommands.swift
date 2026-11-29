@@ -260,7 +260,9 @@ public actor Outbox {
     private func drain() async throws {
         let provider = try self.provider()
         // Re-read after each send: intents queued meanwhile go out in the same drain. Only `stopDraining` cancels it.
-        while let intent = try store.pendingIntents(for: accountID).first {
+        // Only the next one is read: reading every pending intent for each one sent made a long queue, as after
+        // marking a whole mailbox read, cost the square of its length.
+        while let intent = try store.nextPendingIntent(for: accountID) {
             try Task.checkCancellation()
             do {
                 try await provider.perform(intent.action, onThread: intent.threadID)
