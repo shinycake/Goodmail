@@ -96,7 +96,8 @@ public final class ComposeViewModel {
         send: @escaping (Draft, SendTime) -> Void
     ) {
         self.autosavePause = autosavePause
-        let isNew = (draft.body.plain ?? "").isEmpty
+        // A draft saved with nothing written yet, as one that only quotes, is still as its writer left it.
+        let isNew = (draft.body.plain ?? "").isEmpty && draft.savedDraft == nil
         // A draft opened from the provider's Drafts is safe there until it changes.
         isRestored = !isNew && draft.savedDraft == nil
         var draft = draft
@@ -228,8 +229,8 @@ public final class ComposeViewModel {
             lifecycle = .writing(.waiting(task, body: body, hasKept: hasKept))
             return
         }
-        // A draft is written whole, files and all, so one carrying large files is kept less often.
-        let large = attachments.reduce(0) { $0 + $1.size } > Self.largeAttachments
+        // A draft is written whole, files and quoted pictures and all, so one carrying large ones is kept less often.
+        let large = (attachments + draft.inlineImages).reduce(0) { $0 + $1.size } > Self.largeAttachments
         let pause = large ? autosavePause * 5 : autosavePause
         let task = Task { [weak self] in
             try? await Task.sleep(for: pause)

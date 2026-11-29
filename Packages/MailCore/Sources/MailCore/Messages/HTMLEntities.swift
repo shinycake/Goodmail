@@ -1,11 +1,9 @@
 import Foundation
 
-/// Gmail snippets are HTML-escaped text (`&#39;`, `&amp;`, `&quot;`…). This decodes the entities they use.
+/// Decodes HTML's character references: the ones Gmail's snippets escape text with (`&#39;`, `&amp;`, `&quot;`…),
+/// and the ones HTML 4 names (`&nbsp;`, `&rsquo;`, `&zwnj;`…), which are the ones mail uses, when a message's words are
+/// read without a web view.
 public enum HTMLEntities {
-    private static let named: [Substring: Character] = [
-        "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{00A0}",
-    ]
-
     public static func decode(_ text: String) -> String {
         guard text.contains("&") else { return text }
         var result = ""
@@ -28,12 +26,14 @@ public enum HTMLEntities {
 
     private static func character(for entity: Substring) -> Character? {
         if entity.hasPrefix("#x") || entity.hasPrefix("#X") {
-            return UInt32(entity.dropFirst(2), radix: 16).flatMap(Unicode.Scalar.init).map(Character.init)
+            return UInt32(entity.dropFirst(2), radix: 16).flatMap(character(numbered:))
         }
-        if entity.hasPrefix("#") {
-            return UInt32(entity.dropFirst()).flatMap(Unicode.Scalar.init).map(Character.init)
-        }
+        if entity.hasPrefix("#") { return UInt32(entity.dropFirst()).flatMap(character(numbered:)) }
         return named[entity]
+    }
+
+    private static func character(numbered number: UInt32) -> Character? {
+        windows1252[number] ?? Unicode.Scalar(number).map(Character.init)
     }
 }
 
@@ -52,13 +52,7 @@ extension HTMLEntities {
     /// them, for a bubble to show where no web view can.
     public static func styledText(fromHTML html: String) -> StyledText {
         guard html.contains("<") else { return lines(of: StyledText(decode(html))) }
-        // Each element is spelled out: a back-reference to its name would miss `<Style>…</STYLE>`, as it matches case.
-        let visible = html.replacing(
-            /(?is)<!--.*?(?:-->|\z)|<style\b[^>]*>.*?(?:<\/style\s*>|\z)|<script\b[^>]*>.*?(?:<\/script\s*>|\z)/,
-            with: ""
-        )
-        .replacing(/(?is)<title\b[^>]*>.*?(?:<\/title\s*>|\z)|<head\b[^>]*>.*?<\/head\s*>/, with: "")
-        .replacing(/<[a-zA-Z\/!][^>]*\z/, with: "")
+        let visible = shownMarkup(of: html)
         // Each block starts a line; a `<br>` that only holds a block open, as in `<div><br></div>`, adds none.
         // A table's cells stay apart on their row. Tags stay after their break, since a heading's sets its look.
         let broken = listed(visible).replacing(/(?i)<br\s*\/?>\s*(?=<\/(div|p)>)/, with: "")
@@ -66,6 +60,34 @@ extension HTMLEntities {
             .replacing(/(?i)<(div|p|tr|h\d)\b[^>]*>/) { "\n" + $0.output.0 }
             .replacing(/(?i)<(td|th)\b[^>]*>/, with: " ")
         return lines(of: InlineMarkup.read(broken))
+    }
+
+    /// HTML without what holds none of a message's words: comments, style sheets, scripts, the title and the head,
+    /// and a tag cut in half at the end.
+    public static func shownMarkup(of html: String) -> String {
+        // Each element is spelled out: a back-reference to its name would miss `<Style>…</STYLE>`, as it matches case.
+        // A name ends where the tag does or its attributes start, so `<style-guide>` is no style sheet. `<!-->`
+        // is a whole comment, empty.
+        let seen = html.replacing(
+            /(?is)<!--(?:-?>|.*?(?:-->|\z))|<style(?=[\s>\/])[^>]*>.*?(?:<\/style\s*>|\z)|<script(?=[\s>\/])[^>]*>.*?(?:<\/script\s*>|\z)/,
+            with: "")
+        return withoutHeads(seen.replacing(/(?is)<title(?=[\s>\/])[^>]*>.*?(?:<\/title\s*>|\z)/, with: ""))
+            .replacing(/<[a-zA-Z\/!][^<>]*\z/, with: "")
+    }
+
+    /// `html` without each `<head>` that closes. One left open is kept, since a whole page may leave out `</head>`,
+    /// and it ends where the body starts: the `</head>` of a page quoted further down is not its own. Each stretch
+    /// is read once, so a message made of thousands of unclosed heads costs no more than its length.
+    private static func withoutHeads(_ html: String) -> String {
+        var result = ""
+        var rest = html[...]
+        while let open = rest.firstMatch(of: /(?i)<head(?=[\s>\/])[^<>]*>/),
+            let end = rest[open.range.upperBound...].firstMatch(of: /(?i)<\/head\s*>|<body(?=[\s>\/])/)
+        {
+            result += rest[..<(end.output.hasPrefix("</") ? open.range.lowerBound : end.range.upperBound)]
+            rest = rest[end.range.upperBound...]
+        }
+        return result + rest
     }
 
     private enum List {

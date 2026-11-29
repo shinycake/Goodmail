@@ -1,12 +1,13 @@
 import Foundation
 import MailCore
 
-/// Email-safe HTML for formatted text, and reading it back for a reopened draft. Only tags every mail client keeps
-/// (`div`, `ul`, `ol`, `li`, `blockquote`, `b`, `i`, `u`, `s`, `a`, `span`) and inline styles. Sizes are in `em` of
-/// the reader's own. A chosen color is sent as its fixed value and the reader's own color as none, so each client
-/// uses its own. Each paragraph is its own block with `dir`, and a list or quote states the direction of its first line, so bullets and the quote bar sit on the side it starts from even where
-/// `dir="auto"` is ignored. A quote's bar is a border on that side, the way Outlook marks its own quotes, since Outlook
-/// for Windows draws no other kind.
+/// Email-safe HTML for formatted text; `RichText.init(html:)` reads it back for a reopened draft. Only tags every
+/// mail client keeps (`div`, `ul`, `ol`, `li`, `blockquote`, `b`, `i`, `u`, `s`, `a`, `span`) and inline styles. Sizes
+/// are in `em` of the reader's own. A chosen color is sent as its fixed value and the reader's own color as none, so
+/// each client uses its own. Each paragraph is its own block with `dir`, and a list or quote states the direction of
+/// its first line, so bullets and the quote bar sit on the side it starts from even where `dir="auto"` is ignored. A
+/// quote's bar is a border on that side, the way Outlook marks its own quotes, since Outlook for Windows draws no
+/// other kind.
 nonisolated extension RichText {
     var html: String {
         var html = ""
@@ -68,72 +69,6 @@ nonisolated extension RichText {
         if let link = run.link { html = "<a href=\"\(HTMLText.escape(link.absoluteString))\">\(html)</a>" }
         return html
     }
-
-    /// Reads back HTML this extension wrote. A tag it doesn't know is skipped and its text kept.
-    init(html: String) {
-        var paragraphs: [Paragraph] = []
-        /// The quotes and lists open around the text, innermost last: each new paragraph is quoted as deeply as there
-        /// are quotes, and is an item of the innermost list.
-        var containers: [Container] = []
-        var styles: [Style: Int] = [:]
-        var links: [URL?] = []
-        /// The size and color each open `span` or `font` sets, innermost last; `nil` where it sets none.
-        var sizes: [Size?] = []
-        var colors: [TextColor?] = []
-        func startParagraph(direction: Direction = .auto) {
-            let quoteLevel = QuoteLevel(rawValue: containers.count(where: { $0 == .quote }))
-            let block =
-                containers.last(where: { $0 != .quote }).map { $0 == .numbered ? Block.numbered : .bulleted } ?? .body
-            paragraphs.append(Paragraph(block: block, quoteLevel: quoteLevel, direction: direction))
-        }
-        for match in html.matches(of: /<(\/?)(\w+)([^>]*)>|([^<]+)/) {
-            if let text = match.output.4 {
-                if paragraphs.isEmpty { startParagraph() }
-                paragraphs[paragraphs.count - 1].append(
-                    Run(
-                        text: Self.unescape(String(text)),
-                        styles: Set(Style.allCases.filter { styles[$0, default: 0] > 0 }), link: links.last ?? nil,
-                        size: sizes.compactMap(\.self).last ?? .normal,
-                        color: colors.compactMap(\.self).last ?? .automatic))
-                continue
-            }
-            guard let name = match.output.2?.lowercased() else { continue }
-            let isClosing = match.output.1 == "/"
-            let attributes = match.output.3 ?? ""
-            switch name {
-            case "div", "li", "p":
-                guard !isClosing else { break }
-                let dir = attributes.firstMatch(of: /dir="(\w+)"/).flatMap { Direction(rawValue: String($0.1)) }
-                startParagraph(direction: dir ?? .auto)
-            case "ul": containers.toggle(.bulleted, isClosing: isClosing)
-            case "ol": containers.toggle(.numbered, isClosing: isClosing)
-            case "blockquote": containers.toggle(.quote, isClosing: isClosing)
-            case "span", "font":
-                if isClosing {
-                    _ = sizes.popLast()
-                    _ = colors.popLast()
-                } else {
-                    sizes.append(Size(htmlAttributes: String(attributes)))
-                    colors.append(TextColor(htmlAttributes: String(attributes)))
-                }
-            case "a" where isClosing: _ = links.popLast()
-            case "a":
-                let href = attributes.firstMatch(of: /href="([^"]*)"/).map { Self.unescape(String($0.1)) }
-                links.append(href.flatMap(URL.init(string:)))
-            default:
-                guard let style = Style(tag: name) else { break }
-                styles[style, default: 0] += isClosing ? -1 : 1
-            }
-        }
-        self.init(paragraphs)
-    }
-
-    private static func unescape(_ text: String) -> String {
-        text.replacingOccurrences(of: "&lt;", with: "<")
-            .replacingOccurrences(of: "&gt;", with: ">")
-            .replacingOccurrences(of: "&quot;", with: "\"")
-            .replacingOccurrences(of: "&amp;", with: "&")
-    }
 }
 
 nonisolated extension RichText.Style {
@@ -184,18 +119,6 @@ nonisolated extension RichText.TextColor {
             let color = MailCore.RGBColor(hex: String(hex))
         else { return nil }
         self = TextInk(exactly: color).map(Self.ink) ?? .automatic
-    }
-}
-
-/// An HTML element that holds paragraphs.
-nonisolated private enum Container {
-    case quote, bulleted, numbered
-}
-
-nonisolated extension [Container] {
-    /// Opens a `container`, or closes the innermost one.
-    fileprivate mutating func toggle(_ container: Container, isClosing: Bool) {
-        if isClosing { _ = popLast() } else { append(container) }
     }
 }
 
