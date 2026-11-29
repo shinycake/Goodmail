@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# The Mac's half of scripts/check after its sweep: the check simulator, package tests, the watchOS and Mac Catalyst
+# builds, then the app's UI tests through scripts/ui-suite. scripts/check runs it with its own mode.
+#
+#   scripts/check-mac [--ui]
+#
+# When xcslot is installed, this runs itself again inside a warm xcslot build slot, so a worktree's first check
+# reuses what the slot built last (docs/setup/mac-builds.md). GOODMAIL_XCSLOT=0 builds in BUILD_DIR instead.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case "${1:-}" in
+    "" | --ui) mode=${1:-} ;;
+    *)
+        echo "usage: scripts/check-mac [--ui]" >&2
+        exit 2
+        ;;
+esac
+source scripts/build-paths # BUILD_DIR, DERIVED_ROOT and CHECK_NAME: the worktree's, also inside a slot
+mkdir -p "$BUILD_DIR"
+
+if [[ -z "${XCSLOT_SLOT_DIR:-}" && "${GOODMAIL_XCSLOT:-1}" != 0 ]] && command -v xcslot >/dev/null; then
+    # The marker says the steps started in the slot. From then on their result stands, even when xcslot fails
+    # afterwards, as in copying files back: running them again could turn a failed test green.
+    started="$BUILD_DIR/check-mac-$$.started"
+    rm -f "$started"
+    status=0
+    GOODMAIL_CHECK_MAC_STARTED="$started" xcslot run -- scripts/check-mac "$@" || status=$?
+    if [[ -e "$started" ]]; then
+        rm -f "$started"
+        exit "$status"
+    fi
+    # xcslot failed before the steps started, and printed why. Its own failures are exits 100 to 115
+    # (src/lib/errors.ts in xcslot). A usage error (101: a wrong call, or a worktree xcslot can't mirror as it
+    # is) needs fixing, and every slot staying busy (110) means two checks already hold the Mac, so both fail rather
+    # than build outside the cap. Anything else, such as a failed
+    # mirror, builds in BUILD_DIR.
+    if ((status < 100 || status > 115 || status == 101 || status == 110)); then
+        exit "$status"
+    fi
+    echo "⚠ xcslot failed (exit $status), so the check builds in $BUILD_DIR."
+fi
+if [[ -n "${GOODMAIL_CHECK_MAC_STARTED:-}" ]]; then
+    touch "$GOODMAIL_CHECK_MAC_STARTED"
+    unset GOODMAIL_CHECK_MAC_STARTED # it differs every run, and Xcode plans a build again when its environment changes
+fi
+
+# The packages the Apple Watch runs itself (ADR-023), built for watchOS on the Mac.
+WATCH_BUILT_PACKAGES=(MailCore MailStore GmailProvider OutlookProvider MailWrist MailWristHost)
+
+step() { printf '\n▸ %s\n' "$1"; }
+
+source scripts/xcode-helpers  # strict_xcodebuild and check_simulator
+check_simulator=$(check_simulator "$CHECK_NAME") || exit 1
+delete_on_exit_in_worktree "$check_simulator"
+DESTINATION="platform=iOS Simulator,id=$check_simulator"
+
+# Each module is its own package (ADR-005); test every one that has tests.
+for package in Packages/*/; do
+    package=$(basename "$package")
+    [[ -d "Packages/$package/Tests" ]] || continue
+    step "$package tests ($DESTINATION)"
+    (cd "Packages/$package" && strict_xcodebuild test -quiet -scheme "$package" -destination "$DESTINATION" \
+        -derivedDataPath "$DERIVED_ROOT/DerivedData-Packages")
+done
+
+# The Apple Watch syncs Gmail and Outlook itself (ADR-023), so these packages must also build for watchOS. Only the
+# Mac has the watchOS SDK.
+for package in "${WATCH_BUILT_PACKAGES[@]}"; do
+    step "$package for watchOS"
+    (cd "Packages/$package" && strict_xcodebuild build -quiet -scheme "$package" -destination "generic/platform=watchOS" \
+        -derivedDataPath "$DERIVED_ROOT/DerivedData-Watch")
+done
+
+# The Mac app (ADR-032). Linux only type-checks it for Mac Catalyst; linking it here catches an API the Mac's UIKit
+# lacks, which otherwise shows only when the app won't launch. Unsigned, like the test build, and for Apple silicon
+# only, which links the same APIs in half the time.
+step "App for Mac Catalyst"
+strict_xcodebuild build -quiet -project Goodmail.xcodeproj -scheme Goodmail \
+    -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath "$DERIVED_ROOT/DerivedData-Mac" \
+    ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+
+# The app's UI tests, built once: the launch and smoke tests, or with --ui the full suite on two simulators.
+if [[ "$mode" == --ui ]]; then
+    scripts/ui-suite
+else
+    scripts/ui-suite --gate
+fi

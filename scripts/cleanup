@@ -81,11 +81,17 @@ changed_within() { [[ -n "$(find "$1" -mmin "-$2" -print -quit 2>/dev/null)" ]];
 # the link names its folders by that path.
 LINKED_ROOT=${BUILD_ROOT%.noindex}
 through_the_link() { [[ "$LINKED_ROOT" != "$BUILD_ROOT" && "$1" == "$BUILD_ROOT"/* ]] && echo "$LINKED_ROOT${1#"$BUILD_ROOT"}"; }
-named_by_a_process() {
-    local linked
-    pgrep -f -- "$1" >/dev/null 2>&1 && return 0
-    linked=$(through_the_link "$1") && pgrep -f -- "$linked" >/dev/null 2>&1
+# The first running process whose command line names a folder, as "<pid> <command>". pgrep leaves out this script
+# and the shells that started it.
+process_naming() {
+    local linked pid
+    pid=$(pgrep -f -- "$1" 2>/dev/null | head -1)
+    if [[ -z "$pid" ]] && linked=$(through_the_link "$1"); then
+        pid=$(pgrep -f -- "$linked" 2>/dev/null | head -1)
+    fi
+    [[ -n "$pid" ]] && echo "$pid $(ps -o command= -p "$pid" 2>/dev/null | cut -c1-160)"
 }
+named_by_a_process() { process_naming "$1" >/dev/null; }
 # Worktrees can live on the external drive too, so a folder that is or holds a checkout is never build output.
 holds_a_checkout() {
     local worktree
@@ -95,11 +101,33 @@ holds_a_checkout() {
     [[ -n "$(find "$1" -maxdepth 2 -name .git -print -quit 2>/dev/null)" ]]
 }
 
-# Deletes a folder unless it holds a checkout or something is using it. $2: minutes it must have gone untouched; $3: why it goes.
+# Why a folder must stay, or nothing: it holds a checkout, a running process names it, or it changed in the last $2
+# minutes (0: however recently, for a folder whose task is over).
+kept_because() {
+    local folder=$1 idle_minutes=$2 process
+    if holds_a_checkout "$folder"; then
+        echo "it holds a git checkout"
+    elif process=$(process_naming "$folder"); then
+        echo "process $process uses it"
+    elif ((idle_minutes > 0)) && changed_within "$folder" "$idle_minutes"; then
+        echo "it changed in the last $idle_minutes minutes"
+    else
+        return 1
+    fi
+}
+
+# Deletes a folder unless it holds a checkout or something is using it. $2: minutes it must have gone untouched; $3: why
+# it goes. The sweep leaves a busy folder for next time without a word. With $4, --say-why, a kept folder is named with
+# its reason and the script exits 1, so --done never leaves a worktree's own folder behind unnoticed.
+kept_own=0
 remove_folder() {
-    local folder=$1 idle_minutes=$2 reason=$3 kb
+    local folder=$1 idle_minutes=$2 reason=$3 say_why=${4:-} kb why
     [[ -d "$folder" ]] || return 0
-    if holds_a_checkout "$folder" || named_by_a_process "$folder" || changed_within "$folder" "$idle_minutes"; then
+    if why=$(kept_because "$folder" "$idle_minutes"); then
+        if [[ "$say_why" == --say-why ]]; then
+            echo "⚠ kept $folder: $why. Deal with that, then run scripts/cleanup --done again."
+            kept_own=1
+        fi
         return 0
     fi
     kb=$(du -sk "$folder" 2>/dev/null | cut -f1)
@@ -130,12 +158,14 @@ remove_simulator() {
     simulators=$((simulators + 1))
 }
 
-# The UI test runners this checkout's builds hold. A test run registers each one with LaunchServices again, and
-# Launchpad lists it with a broken icon, so every test script's exit takes them out (scripts/xcode-helpers).
+# The UI test runners this checkout's builds hold, in its build folder or in the xcslot slot it built in. A test run
+# registers each one with LaunchServices again, and Launchpad lists it with a broken icon, so every test script's exit
+# takes them out (scripts/xcode-helpers).
 if ((runners_only)); then
     while IFS= read -r bundle; do
         forget_bundle "$bundle" "a UI test runner"
-    done < <(find "$BUILD_DIR"/*/Build/Products -maxdepth 2 -name '*-Runner.app' -prune -print 2>/dev/null)
+    done < <(find "$BUILD_DIR"/*/Build/Products "$DERIVED_ROOT"/*/Build/Products -maxdepth 2 -name '*-Runner.app' \
+        -prune -print 2>/dev/null | sort -u)
     exit 0
 fi
 
@@ -163,7 +193,12 @@ if ((task_done)); then
         simulators=$((simulators + 1))
     done < <(goodmail_simulators)
     if [[ "$BUILD_DIR" != "$BUILD_ROOT" ]]; then
-        remove_folder "$BUILD_DIR" 0 "this worktree's"
+        remove_folder "$BUILD_DIR" 0 "this worktree's" --say-why
+        # The old root is a link to BUILD_ROOT, so this is the same folder, unless the old root is a folder of its own
+        # again, as on a drive set up before the move.
+        if old=$(through_the_link "$BUILD_DIR") && [[ ! -L "$LINKED_ROOT" ]]; then
+            remove_folder "$old" 0 "this worktree's" --say-why
+        fi
     fi
 fi
 
@@ -176,9 +211,9 @@ fi
 if ! mkdir "$lock" 2>/dev/null; then
     echo "Another scripts/cleanup is running its sweep, so this one skips it."
     report
-    exit 0
+    exit "$kept_own"
 fi
-trap 'rmdir "$lock"' EXIT
+trap 'rmdir "$lock" 2>/dev/null || true' EXIT
 
 devices="$HOME/Library/Developer/CoreSimulator/Devices"
 while IFS='|' read -r state udid name; do
@@ -290,3 +325,4 @@ fi
 
 ((dry_run)) || touch "$stamp"
 report
+exit "$kept_own"
