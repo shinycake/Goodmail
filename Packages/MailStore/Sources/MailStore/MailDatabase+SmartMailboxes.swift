@@ -58,7 +58,7 @@ extension MailFollowing {
     public func smartMailboxDirectory(mailboxNames: [String: String] = [:])
         -> AsyncThrowingStream<SmartMailboxDirectory, any Error>
     {
-        followed.observe { db in
+        followed.observe(reading: Set.smartMatch.union([.smartMailbox, .vip])) { db in
             let boxes = try MailDatabase.smartMailboxes(db)
             let vips = try MailDatabase.vips(db)
             let unread = try SmartMatch(db, mailboxNames: mailboxNames, context: MailCondition.Context()).threads(
@@ -74,7 +74,7 @@ extension MailFollowing {
     public func threads(inSmartMailbox id: SmartMailbox.ID, mailboxNames: [String: String] = [:])
         -> AsyncThrowingStream<[ThreadSummary], any Error>
     {
-        followed.observe { db in
+        followed.observe(reading: Set.smartMatch.union([.smartMailbox, .vip])) { db in
             guard let box = try MailDatabase.smartMailboxes(db).first(where: { $0.id == id }) else { return [] }
             let condition = box.condition(vips: try MailDatabase.vips(db))
             return try SmartMatch(db, mailboxNames: mailboxNames, context: MailCondition.Context())

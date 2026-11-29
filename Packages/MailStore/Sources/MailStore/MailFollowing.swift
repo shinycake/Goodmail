@@ -17,21 +17,36 @@ extension MailDatabase: MailFollowing {}
 
 /// Follows queries on the database, for the streams of `MailFollowing`; nothing else reads through it.
 public struct FollowedStore: Sendable {
-    private let reader: any DatabaseReader
+    private let pool: DatabasePool
 
-    init(reader: any DatabaseReader) {
-        self.reader = reader
+    init(pool: DatabasePool) {
+        self.pool = pool
     }
 
-    /// Follows a query, delivering on the main queue until the stream is dropped. The query runs on GRDB's own queues,
-    /// never the main thread. Emits now, then each time the result changes, from this process or another.
-    func observe<Value: Equatable & Sendable>(_ fetch: @escaping @Sendable (Database) throws -> Value)
-        -> AsyncThrowingStream<Value, any Error>
-    {
-        let observation = ValueObservation.tracking(fetch).removeDuplicates()
-        return AsyncThrowingStream { continuation in
+    /// Follows a query, delivering on the main queue until the stream is dropped. Emits now, then each time the
+    /// result changes, from this process or another.
+    ///
+    /// `tables` is every table `fetch` can ever read (`StoredTable`). They never change, so GRDB reads the query
+    /// again on a reader connection, after the write that touched one of them returned, and reads once for a burst of
+    /// writes (ADR-048). A query left to find its own tables is read on the writer's queue inside every such write,
+    /// which then waits for each stream in turn. The query never runs on the main thread.
+    func observe<Value: Equatable & Sendable>(
+        reading tables: Set<StoredTable>, _ fetch: @escaping @Sendable (Database) throws -> Value
+    ) -> AsyncThrowingStream<Value, any Error> {
+        let observation = ValueObservation.tracking(regions: tables.map(\.region), fetch: fetch).removeDuplicates()
+        // In a test that audits its streams (`StreamAudit`); the app has none.
+        guard let audit = StreamAudit.current else { return stream(of: observation) }
+        audit.watch(fetch, declared: tables, in: pool)
+        return stream(of: audit.hearing(observation))
+    }
+
+    /// The observation's values as a stream, read off the main thread and delivered on the main queue.
+    private func stream<Reducer: ValueReducer>(
+        of observation: ValueObservation<Reducer>
+    ) -> AsyncThrowingStream<Reducer.Value, any Error> where Reducer.Value: Sendable {
+        AsyncThrowingStream { continuation in
             let cancellable = observation.start(
-                in: reader,
+                in: pool,
                 scheduling: .async(onQueue: .main),
                 onError: { continuation.finish(throwing: $0) },
                 onChange: { continuation.yield($0) }
