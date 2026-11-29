@@ -25,7 +25,7 @@ final class LabelStore: MailCommands.Store, @unchecked Sendable {
         return before
     }
 
-    func pendingIntents(for account: AccountID) throws -> [OutboxIntent] { queued }
+    func nextPendingIntent(for account: AccountID) throws -> OutboxIntent? { queued.first }
     func markSent(_ id: OutboxIntent.ID, at date: Date) throws {}
     func removeIntent(_ id: OutboxIntent.ID) throws {}
     func enqueue(_ message: OutgoingMessage) throws {}

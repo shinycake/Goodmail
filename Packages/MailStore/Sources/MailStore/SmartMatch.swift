@@ -24,11 +24,11 @@ struct SmartMatch {
     {
         guard !conditions.isEmpty else { return [:] }
         var query = MailDatabase.threadSelection(in: .allMail)
-        if unreadOnly { query = query.filtered("thread.isUnread") }
         let bounds = Self.loosestBounds(of: conditions.values, now: context.now)
         if let from = bounds.from { query = query.filtered("thread.date >= ?", [from]) }
         if let to = bounds.to { query = query.filtered("thread.date <= ?", [to]) }
-        let threads = try MailDatabase.fetchThreads(db, query: query)
+        let threads = try MailDatabase.fetchThreads(
+            db, sql: unreadOnly ? query.unreadListing : query.listing(limit: nil), arguments: query.arguments)
         var matched: [SmartMailbox.ID: Set<ThreadSummary.ID>] = conditions.mapValues { _ in [] }
         var unsettled: Set<ThreadSummary.ID> = []
         for thread in threads {
@@ -54,15 +54,14 @@ struct SmartMatch {
         of ids: Set<ThreadSummary.ID>, threads: [ThreadSummary.ID: ThreadSummary], _ body: (MailFacts) -> Void
     ) throws {
         guard !ids.isEmpty else { return }
-        let keys = ids.map { $0.accountID.rawValue + "\u{1F}" + $0.threadID }
         let rows = try Row.fetchCursor(
             db,
             sql: """
                 SELECT json_set(content, '$.body', json('{}')) AS content, COALESCE(bodyText, '') AS bodyText,
                     accountID, threadID
-                FROM message WHERE accountID || char(31) || threadID IN (SELECT value FROM json_each(?))
+                FROM message WHERE (accountID, threadID) IN (\(BoundList.threadKeys))
                 """,
-            arguments: [String(decoding: try JSONEncoder().encode(keys), as: UTF8.self)])
+            arguments: [try BoundList.argument(ids)])
         let decoder = JSONDecoder()
         while let row = try rows.next() {
             let id = ThreadSummary.ID(accountID: AccountID(rawValue: row["accountID"]), threadID: row["threadID"])
@@ -88,4 +87,10 @@ struct SmartMatch {
             tos.contains(nil) ? nil : tos.compactMap(\.self).max()
         )
     }
+}
+
+extension Set<StoredTable> {
+    /// What `SmartMatch` reads: All Mail, each thread's facts, and the cached messages of the threads their rows
+    /// don't settle.
+    static let smartMatch = mailbox.union(factsLookup).union([.message])
 }

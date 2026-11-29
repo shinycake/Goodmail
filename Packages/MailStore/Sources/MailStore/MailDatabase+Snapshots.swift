@@ -12,12 +12,15 @@ extension MailDatabase {
     /// The stored threads among `ids`, newest first, whatever mailbox they are in.
     public func threads(_ ids: [ThreadSummary.ID]) throws -> [ThreadSummary] {
         guard !ids.isEmpty else { return [] }
-        // Thread IDs are only unique per account, so match the pair.
-        let keys = ids.map { $0.accountID.rawValue + "\u{1F}" + $0.threadID }
+        return try read { db in try Self.threads(ids, in: db) }
+    }
+
+    /// Looked up by key and then sorted: read in order, every thread there is would be walked to find these.
+    static func threads(_ ids: [ThreadSummary.ID], in db: Database) throws -> [ThreadSummary] {
         let query = ThreadSelection(
-            sql: "FROM thread WHERE thread.accountID || char(31) || thread.id IN (SELECT value FROM json_each(?))",
-            arguments: [String(decoding: try JSONEncoder().encode(keys), as: UTF8.self)], order: .thread)
-        return try read { db in try Self.fetchThreads(db, query: query) }
+            condition: "(thread.accountID, thread.id) IN (\(BoundList.threadKeys))",
+            arguments: [try BoundList.argument(ids)], order: .thread)
+        return try fetchThreads(db, sql: query.sortedListing, arguments: query.arguments)
     }
 
     /// The newest `limit` threads that search finds for `text` here, as the search screen's local matches.
@@ -32,7 +35,7 @@ extension MailDatabase {
         return try read { db in
             try String.fetchAll(
                 db,
-                sql: "SELECT content FROM message WHERE accountID = ? AND threadID = ? ORDER BY date",
+                sql: Self.messagesOfThread,
                 arguments: [thread.accountID.rawValue, thread.threadID]
             )
             .map { try decoder.decode(Message.self, from: Data($0.utf8)) }
