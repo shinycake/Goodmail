@@ -229,7 +229,7 @@ extension MailDatabase: OutgoingStore {
 extension MailFollowing {
     /// Messages that failed to send, in every account. Emits now and after every change.
     public func failedMessages() -> AsyncThrowingStream<[OutgoingMessage], any Error> {
-        followed.observe { db in
+        followed.observe(reading: [.outgoing]) { db in
             try MailDatabase.readableOutgoing(
                 db, sql: "WHERE \(OutgoingMessage.Delivery.Stage.failed.condition) ORDER BY sendAt", arguments: [])
         }
@@ -238,7 +238,7 @@ extension MailFollowing {
     /// Messages waiting for the time the writer picked, in every account, soonest first. Emits now and after every
     /// change.
     public func scheduledMessages() -> AsyncThrowingStream<[OutgoingMessage], any Error> {
-        followed.observe { db in
+        followed.observe(reading: [.outgoing]) { db in
             try MailDatabase.readableOutgoing(
                 db, sql: "WHERE purpose = ? AND \(OutgoingMessage.Delivery.Stage.queued.condition) ORDER BY sendAt",
                 arguments: [OutgoingMessage.Purpose.scheduledSend.rawValue])
@@ -250,7 +250,7 @@ extension MailFollowing {
     /// Emits now and after every change.
     public func outgoingMessages(inThread thread: ThreadSummary.ID) -> AsyncThrowingStream<[OutgoingMessage], any Error>
     {
-        followed.observe { db in
+        followed.observe(reading: [.outgoing]) { db in
             try MailDatabase.readableOutgoing(
                 db, sql: "WHERE accountID = ? ORDER BY sendAt", arguments: [thread.accountID.rawValue]
             )

@@ -14,7 +14,7 @@ extension MailboxViewController {
     /// The actions for `id`'s row. Each goes through the same path as its swipe button, to that row alone,
     /// whatever else is picked, so the undo toast and the row's motion are the swipe's.
     private func quickActions(for id: ThreadSummary.ID) -> [HoverAction] {
-        guard !isEditing, !swipes.isOpen, let thread = threadsByID[id] else { return [] }
+        guard !isEditing, !swipes.isOpen, let thread = shown[id] else { return [] }
         return viewModel.hoverActions(for: thread).map { button in
             let action = swipeAction(button, for: id)
             return HoverAction(

@@ -6,9 +6,9 @@ public final class MailboxViewController: UIViewController {
     let viewModel: MailboxViewModel
     private(set) var collectionView: UICollectionView!
     private(set) var dataSource: UICollectionViewDiffableDataSource<MailboxSection, ThreadSummary.ID>!
-    private(set) var threadsByID: [ThreadSummary.ID: ThreadSummary] = [:]
+    /// The rows the list last took from the view model. Only `applySections` changes it.
+    private(set) var shown = ShownRows()
     var firstRows = Signpost.Once(.mailboxFirstRows)
-    private var sectionTitles = SectionTitles()
     private var observation: Task<Void, Never>?
     private(set) var swipes: SwipeActionsController!
     /// Quick actions under the pointer, in a desktop window.
@@ -37,7 +37,7 @@ public final class MailboxViewController: UIViewController {
     /// Where the scene is lent, so it can be taken back after the list has left the window.
     var inboxZeroLoan = InboxZeroLoan()
     /// Whether the rows that last left were ones the reader took away, which tells an Inbox they cleared from one
-    /// found empty. Only `applySections` and `switchCategory` change it.
+    /// found empty. Only `rowsShown` and `switchCategory` change it.
     private(set) var recentRemoval = RecentRemoval.none
     /// Threads just deleted forever from this list, with when, so their rows dissolve as they leave. A thread the
     /// store hasn't taken out by then left some other way, or not at all, and goes quietly.
@@ -47,7 +47,7 @@ public final class MailboxViewController: UIViewController {
     /// Select All or Empty Trash, waiting for the store to list every thread. Only `whenEveryThread` changes it.
     var everyThreadWait: Task<Void, Never>?
 
-    private var browsingToolbarItems: [UIBarButtonItem] = []
+    private(set) var browsingToolbarItems: [UIBarButtonItem] = []
     /// The buttons at the ends of the browsing toolbar: the drafts pill, when the window has one, and Compose.
     private var browsingEnds: [UIBarButtonItem] = []
     /// Tells the drafts pill how many messages are minimized; `nil` for a list with no pill, as search's results.
@@ -173,11 +173,12 @@ public final class MailboxViewController: UIViewController {
         super.viewWillAppear(animated)
         // Touch leaves the open thread's row as the reader comes back to the list in a narrow window; beside the
         // reader, as a wide window shows the list again, and in a desktop window, the row stays marked.
-        if !picksWithPointer, splitViewController?.isCollapsed != false {
+        // Select mode keeps its pick on its rows.
+        if !picksWithPointer, !isEditing, splitViewController?.isCollapsed != false {
             for indexPath in collectionView.indexPathsForSelectedItems ?? [] {
                 collectionView.deselectItem(at: indexPath, animated: animated)
             }
-            reportTouchPick()
+            viewModel.unmarkOpenRow()
         }
         placeToolbar(searching: search?.isActive == true, animated: animated)
         navigationController?.navigationBar.prefersLargeTitles = true
@@ -224,10 +225,16 @@ public final class MailboxViewController: UIViewController {
     /// several without a mode. The system places the search button beside it, at the corner. Placed
     /// by hand among these items, the search button's pressed glass outlived its morph into the field and hung under
     /// the field's leading end as a blank capsule until the field took focus.
-    private var browsingTrailingItems: [UIBarButtonItem] {
+    var browsingTrailingItems: [UIBarButtonItem] {
         // A desktop window picks with the pointer, so New Message stands where Select would.
         let lead = windowCompose.map { [$0] } ?? (viewModel.actions == nil ? [] : [select.item])
         return lead + (viewModel.offersFilter ? [filterButton.item] : [])
+    }
+
+    /// The leading items while browsing: the sidebar button when the mailboxes are behind this list, then the
+    /// category menu.
+    var browsingLeadingItems: [UIBarButtonItem] {
+        [sidebarBackItem(), categoryItem].compactMap(\.self)
     }
 
     /// Called by UIKit whenever an observed view-model property changes.
@@ -267,7 +274,7 @@ public final class MailboxViewController: UIViewController {
     /// Switches to `category`'s threads, from the top.
     func show(_ category: InboxCategory) {
         switchCategory(to: category)
-        collectionView.setContentOffset(CGPoint(x: 0, y: -collectionView.adjustedContentInset.top), animated: false)
+        scrollToTop()
     }
 
     private func configureSwipes() {
@@ -284,7 +291,7 @@ public final class MailboxViewController: UIViewController {
     }
 
     private func swipeActions(for id: ThreadSummary.ID, on side: SwipeSide) -> [SwipeAction] {
-        guard let thread = threadsByID[id] else { return [] }
+        guard let thread = shown[id] else { return [] }
         return viewModel.swipeActions(for: thread, on: side).map { swipeAction($0, for: id) }
     }
 
@@ -324,7 +331,7 @@ public final class MailboxViewController: UIViewController {
     private func configureDataSource() {
         let row = UICollectionView.CellRegistration<UICollectionViewListCell, ThreadSummary.ID> {
             [weak self] cell, _, id in
-            guard let self, let thread = threadsByID[id] else { return }
+            guard let self, let thread = shown[id] else { return }
             cell.accessories = [.multiselect(displayed: .whenEditing)]
             // A row that went into a box left its cell's content hidden.
             cell.contentView.alpha = 1
@@ -371,47 +378,42 @@ public final class MailboxViewController: UIViewController {
 
     private func title(_ header: UICollectionViewListCell, as section: MailboxSection) {
         var content = UIListContentConfiguration.header()
-        content.text = sectionTitles[section]
+        content.text = shown.title(of: section)
         header.contentConfiguration = content
         header.backgroundConfiguration = .pinnedHeader(in: header)
     }
 
-    /// Shows the view model's rows, and the pick or the read row on them. After the list stood still, the held-back
-    /// changes and any row that came back meanwhile, as on a quick Undo, show at once.
-    func showRows() {
-        applySections(viewModel.sections)
+    /// Shows the view model's rows, what it picks or reads on them, and in Select mode what the bars say of the
+    /// pick. After the list stood still, the held-back changes and any row that came back meanwhile, as on a quick
+    /// Undo, show at once. Rows that changed place slide to where they now are, or with `animated` false are there
+    /// at once.
+    func showRows(animated: Bool = true) {
+        applySections(viewModel.sections, animated: animated)
         showPick()
-        showReadRow()
         updateEmptyState()
+        // The bars hold still with the list: threads going into a box leave the toolbar as it was until they are in.
+        if isEditing, case .free = listMotion { updateSelectionChrome() }
     }
 
-    func applySections(_ sections: [MailboxViewModel.Section]) {
+    private func applySections(_ sections: [MailboxViewModel.Section], animated: Bool) {
         guard case .free = listMotion else { return }
-        var snapshot = NSDiffableDataSourceSnapshot<MailboxSection, ThreadSummary.ID>()
-        var changed: [ThreadSummary.ID] = []
-        var threads: [ThreadSummary.ID: ThreadSummary] = [:]
-        threads.reserveCapacity(threadsByID.count)
-        for section in sections {
-            snapshot.appendSections([section.id])
-            snapshot.appendItems(section.threads.map(\.id), toSection: section.id)
-            for thread in section.threads {
-                if let previous = threadsByID[thread.id], previous != thread { changed.append(thread.id) }
-                threads[thread.id] = thread
-            }
+        // The same rows again, as each time the pick changes: listing and comparing 50,000 of them once more took
+        // most of a second, on every tap in Select mode.
+        let change: ShownRows.Change
+        switch shown.taking(sections) {
+        case .same(let rows):
+            shown = rows
+            return rowsShown(leaving: [])
+        case .changed(let changed): change = changed
         }
-        snapshot.reconfigureItems(changed)
-        if dissolveDeleted(leaving: threads) { return }
-        let opening = threadsByID.isEmpty
-        recentRemoval.rowsLeft(
-            threadsByID.values.filter { threads[$0.id] == nil }, answered: viewModel.listing.hasAnswered,
-            in: viewModel.mailbox, asked: viewModel.actions?.lastAsked, at: .now)
-        threadsByID = threads
-        let retitled = sectionTitles.update(to: sections)
-        dataSource.apply(snapshot, animatingDifferences: view.window != nil)
-        noteListShown()
+        if dissolveDeleted(leaving: change.rows) { return }
+        let opening = shown.isEmpty
+        shown = change.rows
+        dataSource.apply(change.snapshot, animatingDifferences: animated && view.window != nil)
+        rowsShown(leaving: change.left)
         // Headers are retitled in place. Reloading their sections would reload every row in them too, and a row
         // reloaded while a gap above it closes and select mode ends could be left blurred mid-crossfade.
-        for section in retitled {
+        for section in change.retitled {
             guard let index = dataSource.index(for: section) else { continue }
             let header = collectionView.supplementaryView(
                 forElementKind: UICollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: index))
@@ -421,8 +423,15 @@ public final class MailboxViewController: UIViewController {
         hover?.refresh()
         // A list built while a conversation is open, as when the window widens, opens on its row.
         if opening { revealReadRow() }
-        // Selected threads may have left the list.
-        if isEditing { updateSelectionChrome() }
+    }
+
+    /// The list shows the view model's rows, and no longer those of `left` that it showed before. None may have left
+    /// and the store's answer still be new, as in a category that has no mail.
+    private func rowsShown(leaving left: [ThreadSummary]) {
+        recentRemoval.rowsLeft(
+            left, answered: viewModel.listing.hasAnswered, in: viewModel.mailbox, asked: viewModel.actions?.lastAsked,
+            at: .now)
+        noteListShown()
     }
 }
 
@@ -431,6 +440,7 @@ extension MailboxViewController: UICollectionViewDelegate {
         _ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath
     ) {
         if let id = dataSource.itemIdentifier(for: indexPath) { viewModel.readAhead([id], because: .visible) }
+        showPick(on: cell, at: indexPath)
         let snapshot = dataSource.snapshot()
         guard let section = dataSource.sectionIdentifier(for: indexPath.section) else { return }
         let before = snapshot.sectionIdentifiers.prefix { $0 != section }
@@ -476,21 +486,21 @@ extension MailboxViewController: UICollectionViewDelegate {
     }
 
     public func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-        if isEditing {
-            reportTouchPick()
-            return updateSelectionChrome()
-        }
         guard let id = dataSource.itemIdentifier(for: indexPath) else { return }
-        // Search results sit outside the navigation stack, so they never see the reader close to deselect then.
-        if navigationController == nil { collectionView.deselectItem(at: indexPath, animated: true) }
-        reportTouchPick()
+        if isEditing { return viewModel.tapped(id, picked: true) }
+        if navigationController == nil {
+            // Search results sit outside the navigation stack, so they never see the reader close to deselect then.
+            collectionView.deselectItem(at: indexPath, animated: true)
+            viewModel.unmarkOpenRow()
+        } else {
+            viewModel.tappedOpen(id)
+        }
         viewModel.open(id)
     }
 
     public func collectionView(_ collectionView: UICollectionView, didDeselectItemAt indexPath: IndexPath) {
-        guard isEditing else { return }
-        reportTouchPick()
-        updateSelectionChrome()
+        guard isEditing, let id = dataSource.itemIdentifier(for: indexPath) else { return }
+        viewModel.tapped(id, picked: false)
     }
 
     public func collectionView(
@@ -499,7 +509,7 @@ extension MailboxViewController: UICollectionViewDelegate {
     ) -> UIContextMenuConfiguration? {
         if picksWithPointer { return pointerMenu(at: point, fallback: indexPaths) }
         guard !isEditing, indexPaths.count == 1, let id = indexPaths.first.flatMap(dataSource.itemIdentifier(for:)),
-            let thread = threadsByID[id]
+            let thread = shown[id]
         else { return nil }
         swipes.close()
         return ThreadMenu.configuration(for: thread, viewModel: viewModel, presenter: self) { [weak self] in
@@ -529,175 +539,11 @@ extension MailboxViewController {
             threads: { [weak self] indexPath in
                 guard let self, !isEditing, let id = dataSource.itemIdentifier(for: indexPath) else { return [] }
                 let ids = picksWithPointer ? viewModel.menuTargets(for: id) : [id]
-                return ids.compactMap { self.threadsByID[$0] }
+                return ids.compactMap { self.shown[$0] }
             },
             carry: carry, mailbox: viewModel.mailbox, willBegin: { [weak self] in self?.swipes.close() })
         self.drag = drag
         collectionView.dragDelegate = drag
-    }
-}
-
-// MARK: - Selecting several threads
-
-extension MailboxViewController {
-    public override func setEditing(_ editing: Bool, animated: Bool) {
-        super.setEditing(editing, animated: animated)
-        swipes.close(animated: animated)
-        // Leaving Select mode drops the pick, at once rather than row by row as the collection view would.
-        if !editing, collectionView.isEditing { clearSelection() }
-        collectionView.isEditing = editing
-        reportTouchPick()
-        // Selecting has no search; the system takes its button away with the controller.
-        navigationItem.searchController = editing ? nil : search
-        navigationItem.rightBarButtonItems =
-            editing
-            ? [
-                UIBarButtonItem(
-                    systemItem: .done,
-                    primaryAction: UIAction { [weak self] _ in self?.setEditing(false, animated: true) })
-            ]
-            : browsingTrailingItems
-        if editing {
-            updateSelectionChrome()
-        } else {
-            navigationItem.leftBarButtonItems = browsingLeadingItems
-            title = viewModel.title
-            setToolbarItems(browsingToolbarItems, animated: animated)
-        }
-        toolbarEndsChanged()
-    }
-
-    /// The picked threads, as the view model holds them.
-    var selectedIDs: [ThreadSummary.ID] { viewModel.selectedIDs }
-
-    /// The leading items while browsing: the sidebar button when the mailboxes are behind this list, then the
-    /// category menu.
-    private var browsingLeadingItems: [UIBarButtonItem] {
-        [sidebarBackItem(), categoryItem].compactMap(\.self)
-    }
-
-    /// The title, Select All and the toolbar's actions, for what is selected now.
-    private func updateSelectionChrome() {
-        let ids = selectedIDs
-        let snapshot = dataSource.snapshot()
-        let allSelected = !ids.isEmpty && ids.count == snapshot.numberOfItems
-        title =
-            ids.isEmpty
-            ? viewModel.title
-            : String(
-                localized: "\(ids.count) Selected", table: "Mailbox", bundle: .module,
-                comment: "Title while selecting threads")
-        navigationItem.leftBarButtonItem = UIBarButtonItem(
-            title: allSelected
-                ? String(localized: "Deselect All", table: "Mailbox", bundle: .module, comment: "Clears the selection")
-                : String(
-                    localized: "Select All", table: "Mailbox", bundle: .module,
-                    comment: "Selects every thread in the list"),
-            primaryAction: UIAction { [weak self] _ in self?.selectEveryRow(!allSelected) })
-
-        // With nothing selected, show what the list as a whole allows, disabled, so the toolbar doesn't jump.
-        let threads = (ids.isEmpty ? snapshot.itemIdentifiers : ids).compactMap { threadsByID[$0] }
-        let actions = MailboxViewModel.bulkActions(for: threads, in: viewModel.mailbox)
-        // What takes the threads out of the way is what selecting is most for, so it's the last to fold into More.
-        let away = threads.first.map { ThreadPlace($0, in: viewModel.mailbox).awayActions } ?? []
-        let items = actions.map { action in
-            // With nothing selected, Trash's Delete Forever empties it.
-            let emptiesTrash = action == .deleteForever && ids.isEmpty && viewModel.isTrash
-            // Words, not the symbol, since it does more than the selected-threads button it replaces.
-            let item = UIBarButtonItem(
-                title: emptiesTrash ? DeleteForeverScope.trash(0).actionTitle : action.title,
-                image: emptiesTrash ? nil : UIImage(systemName: action.symbol),
-                primaryAction: UIAction { [weak self] _ in
-                    guard let self else { return }
-                    performOnSelection(action, all: emptiesTrash)
-                })
-            item.isEnabled = !ids.isEmpty || emptiesTrash
-            if away.contains(action) { item.visibilityPriority = .high }
-            return item
-        }
-        // Labels belong to an account, so the picker opens for one account's threads at a time.
-        let labels = UIBarButtonItem.changeLabels { [weak self] in
-            guard let self else { return }
-            viewModel.changeLabels(of: selectedIDs)
-            setEditing(false, animated: true)
-        }
-        labels.isEnabled = Set(threads.map(\.id.accountID)).count == 1 && !ids.isEmpty
-        let move = UIBarButtonItem.move { [weak self] in
-            guard let self else { return }
-            viewModel.move(selectedIDs)
-            setEditing(false, animated: true)
-        }
-        move.isEnabled = !ids.isEmpty
-        let snooze = UIBarButtonItem.snooze(from: self) { [weak self] date in
-            guard let self else { return }
-            viewModel.snooze(selectedIDs, until: date)
-            setEditing(false, animated: true)
-        }
-        snooze.isEnabled = !ids.isEmpty && MailboxViewModel.canSnooze(threads)
-        let pin = viewModel.pinning(threads.map(\.id)).map { pin in
-            let item = UIBarButtonItem.pin(pin) { [weak self] in
-                guard let self else { return }
-                viewModel.pin(selectedIDs, pin)
-                setEditing(false, animated: true)
-            }
-            item.isEnabled = !ids.isEmpty
-            return item
-        }
-        // Trash leaves out labels, snooze and pins, which mean nothing there, so its Delete Forever fits without More.
-        let organize = viewModel.isTrash ? [move] : [labels, move, snooze] + [pin].compactMap(\.self)
-        setToolbarItems(Array(items.prefix(1)) + organize + [.flexibleSpace()] + items.dropFirst(), animated: false)
-    }
-
-    /// Select All, once the store has listed every thread, or Deselect All.
-    private func selectEveryRow(_ select: Bool) {
-        guard select else { return pickEveryRow(false) }
-        whenEveryThread { [weak self] list in
-            guard await list.listEveryThreadToSelect() else { return }
-            self?.pickEveryRow(true)
-        }
-    }
-
-    /// Selects or deselects every row in Select mode.
-    private func pickEveryRow(_ select: Bool) {
-        guard isEditing else { return }
-        // The rows the whole mailbox brought, which the list may not have taken yet.
-        if select {
-            applySections(viewModel.sections)
-            for item in dataSource.snapshot().itemIdentifiers {
-                guard let indexPath = dataSource.indexPath(for: item) else { continue }
-                collectionView.selectItem(at: indexPath, animated: false, scrollPosition: [])
-            }
-        } else {
-            clearSelection()
-        }
-        reportTouchPick()
-        updateSelectionChrome()
-    }
-
-    /// Performs `action` on the selected threads, or with `all` empties Trash, and stops selecting.
-    private func performOnSelection(_ action: ThreadAction, all: Bool = false) {
-        if all { return emptyTrash() }
-        let ids = selectedIDs
-        guard let kind = action.stow, Motion.playsRemovals, let window = view.window else {
-            return perform(action, on: ids) { [weak self] in self?.setEditing(false, animated: true) }
-        }
-        // The action's button may be in the toolbar's overflow menu, so a box pops up above the toolbar to take them.
-        let badge = StowBadgeView(kind: kind)
-        // Well above the toolbar and the confirmation that shows over it, still within reach of the lower rows, and
-        // off iPhone Duo's fold.
-        badge.show(at: CGPoint(x: window.foldLane.midX, y: window.bounds.height * 0.72), in: window)
-        stow(ids, into: badge.box, doing: action) { [weak self] in
-            badge.dismiss()
-            self?.setEditing(false, animated: true)
-        }
-        // Their rows lose the selection tint once lifted off, so no tinted gaps are left behind.
-        clearSelection()
-    }
-
-    /// Deselects every row at once. Deselecting rows one by one costs a layout pass over every section each, which
-    /// takes seconds once thousands of rows are picked.
-    func clearSelection() {
-        collectionView.selectItem(at: nil, animated: false, scrollPosition: [])
     }
 }
 

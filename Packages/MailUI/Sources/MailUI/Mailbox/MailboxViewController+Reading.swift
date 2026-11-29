@@ -3,7 +3,7 @@ import UIKit
 
 /// The list as the window reads through it. The window says which row is read (`mark(reading:)`) and the list only
 /// shows it, picking nothing of its own when rows leave. What is read lives in one place, the view model's
-/// selection; the rows show it whenever it or they change (`showReadRow`).
+/// selection; the rows show it whenever it or they change (`showPick`).
 extension MailboxViewController: ThreadSequence {
     /// The list a conversation is opened from: the search results while search shows them, otherwise this one.
     private var frontList: MailboxViewController {
@@ -23,7 +23,7 @@ extension MailboxViewController: ThreadSequence {
     }
 
     public func summary(of thread: ThreadSummary.ID) -> ThreadSummary? {
-        frontList.threadsByID[thread] ?? threadsByID[thread]
+        frontList.shown[thread] ?? shown[thread]
     }
 
     /// Marks `thread` in the list on show, and none in the one search covers or uncovers, so neither marks a
@@ -44,20 +44,8 @@ extension MailboxViewController: ThreadSequence {
         // Select mode keeps its picks while it is on.
         guard !isEditing else { return }
         viewModel.markReading(thread)
-        showReadRow()
+        showPick()
         revealReadRow()
-    }
-
-    /// Shows on the rows the conversation the view model says is read. A pointer's pick shows itself (`showPick`);
-    /// touch selects that row alone, once it is listed, and no row while none is read.
-    func showReadRow() {
-        guard isViewLoaded, !isEditing, !picksWithPointer else { return }
-        let read = readRow
-        for selected in collectionView.indexPathsForSelectedItems ?? [] where selected != read {
-            collectionView.deselectItem(at: selected, animated: true)
-        }
-        guard let read, collectionView.indexPathsForSelectedItems?.contains(read) != true else { return }
-        collectionView.selectItem(at: read, animated: false, scrollPosition: [])
     }
 
     /// Scrolls the row being read into the middle when it is out of sight, as when the list opens on it.

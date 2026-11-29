@@ -138,6 +138,35 @@ public enum ListSelection: Hashable, Sendable {
         return ids.contains(row) ? ids : [row]
     }
 
+    // MARK: Select mode on touch
+
+    /// Select mode's pick of `rows` and no others: none as it begins, every row after Select All. Select mode has no
+    /// anchor and stays several however few are picked.
+    public static func selecting(_ rows: [ThreadSummary.ID]) -> ListSelection {
+        .several(Set(rows), anchor: nil)
+    }
+
+    /// After a tap in Select mode picked `row`, or with `picked` false took it away. It starts from nothing unless
+    /// several were picked already.
+    public func tapping(_ row: ThreadSummary.ID, picked: Bool) -> ListSelection {
+        var ids: Set<ThreadSummary.ID> = if case .several(let ids, _) = self { ids } else { [] }
+        if picked { ids.insert(row) } else { ids.remove(row) }
+        return .several(ids, anchor: nil)
+    }
+
+    /// After Select mode ended: nothing stays picked. A conversation being read stays read, as when Select mode
+    /// wasn't on.
+    public var doneSelecting: ListSelection {
+        if case .several = self { .none } else { self }
+    }
+
+    // MARK: Browsing on touch
+
+    /// With no row marked as open, as when the reader comes back to the list in a narrow window. Several stay picked.
+    public var notReading: ListSelection {
+        if case .reading = self { .none } else { self }
+    }
+
     // MARK: Rows leaving
 
     /// After `left`, rows that were listed, left the list: they are dropped and nothing else moves, so the reader stays

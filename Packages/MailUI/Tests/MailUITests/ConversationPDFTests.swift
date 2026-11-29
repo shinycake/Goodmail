@@ -72,27 +72,37 @@ struct ConversationPDFTests {
         #expect(text.contains("See you then."))
     }
 
-    /// A navigation as WebKit asks its delegate about one a page starts by itself, as a refresh.
-    private final class PageNavigation: WKNavigationAction {
-        private final class MainFrame: WKFrameInfo {
-            override var isMainFrame: Bool { true }
+    /// Stands between a web view and its print page, so a test hears what the page answers about a navigation WebKit
+    /// itself asks about. A `WKNavigationAction` or `WKFrameInfo` a test makes for itself has nothing of WebKit's
+    /// behind it, and the test process traps as one is released.
+    private final class Asked: NSObject, WKNavigationDelegate {
+        private let page: PrintPage
+        private let answers: AsyncStream<WKNavigationActionPolicy>
+        private let answer: AsyncStream<WKNavigationActionPolicy>.Continuation
+
+        init(_ page: PrintPage) {
+            self.page = page
+            (answers, answer) = AsyncStream.makeStream()
         }
 
-        private let address: URL
-        private let frame = MainFrame()
-
-        init(to address: URL) {
-            self.address = address
-            super.init()
+        func webView(
+            _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction
+        ) async -> WKNavigationActionPolicy {
+            let policy = await page.webView(webView, decidePolicyFor: navigationAction)
+            answer.yield(policy)
+            return policy
         }
 
-        override var request: URLRequest { URLRequest(url: address) }
-        override var navigationType: WKNavigationType { .other }
-        override var targetFrame: WKFrameInfo? { frame }
+        /// What the page answers next.
+        func nextAnswer() async -> WKNavigationActionPolicy? {
+            for await policy in answers { return policy }
+            return nil
+        }
     }
 
     /// The page is its web view's delegate from its document's load until its PDF is made, and once the document has
     /// loaded it lets nothing take its place: not a remote page, and not a blank one, the address its own load had.
+    /// The load asked for here is one no reader started, in the main frame, as a refresh is.
     @Test(
         .timeLimit(.minutes(1)),
         arguments: ["https://example.com/elsewhere", "about:blank"])
@@ -100,11 +110,13 @@ struct ConversationPDFTests {
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 400, height: 1))
         let page = PrintPage(view)
         try await page.load("<p>Thursday works for me.</p>")
-
-        let policy = await page.webView(view, decidePolicyFor: PageNavigation(to: try #require(URL(string: address))))
-
-        #expect(policy == .cancel)
         #expect(view.navigationDelegate === page, "still asked, for as long as the page lives")
+
+        let asked = Asked(page)
+        view.navigationDelegate = asked
+        view.load(URLRequest(url: try #require(URL(string: address))))
+
+        #expect(await asked.nextAnswer() == .cancel)
     }
 
     /// A sender's own dark styles that miss their white panel, as a delivery notice's did: in dark its text turned

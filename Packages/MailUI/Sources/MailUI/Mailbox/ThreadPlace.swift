@@ -31,12 +31,18 @@ nonisolated enum ThreadPlace: Equatable, Sendable {
         }
     }
 
-    /// What takes all of `threads` out of the way in `mailbox`, in the order one thread's actions come.
+    /// What takes all of `threads` out of the way in `mailbox`, in the order one thread's actions come. However many
+    /// threads there are, they stand in few places, so each place is asked once: with a 50,000-thread mailbox picked,
+    /// asking each thread for its own actions took a tenth of a second on every tap in Select mode.
     static func awayActions(sharedBy threads: [ThreadSummary], in mailbox: Mailbox) -> [ThreadAction] {
-        guard let first = threads.first else { return [] }
-        return threads.dropFirst().reduce(ThreadPlace(first, in: mailbox).awayActions) { common, thread in
-            let theirs = ThreadPlace(thread, in: mailbox).awayActions
-            return common.filter(theirs.contains)
+        var places: [ThreadPlace] = []
+        for thread in threads {
+            let place = ThreadPlace(thread, in: mailbox)
+            if !places.contains(place) { places.append(place) }
+        }
+        guard let first = places.first else { return [] }
+        return places.dropFirst().reduce(first.awayActions) { common, place in
+            common.filter(place.awayActions.contains)
         }
     }
 

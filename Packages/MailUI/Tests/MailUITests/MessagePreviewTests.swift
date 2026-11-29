@@ -25,9 +25,13 @@ struct MessagePreviewTests {
         MessageWebView(attachmentData: { _, _ in throw ProviderError.notFound }, words: words)
     }
 
-    /// Returns once `view` shows `words`, which it does a turn of the main actor or two after they are read.
-    private func shows(_ words: String, in view: MessageWebView) async {
-        while view.previewText != words { await Task.yield() }
+    /// Returns once `view` has read `words` into its preview label, a turn of the main actor or two after they are
+    /// read. The label is asked, not `previewText`, which is nil from the moment the message's own page has its
+    /// height: a page that got there before the words would leave a wait on `previewText` to the suite's time limit.
+    /// So the words show when this returns unless that page has reported, which `onLayout` tells.
+    private func reads(_ words: String, in view: MessageWebView) async throws {
+        let preview = try preview(of: view)
+        while preview.text != words { await Task.yield() }
     }
 
     /// A read the test holds back until it opens it, whatever becomes of the task that waits.
@@ -62,7 +66,7 @@ struct MessagePreviewTests {
 
     /// The page in the view until this message's commits is the one before it, whose height isn't this message's
     /// (`BodyLoadTests` follows the load through).
-    @Test func theNewWordsShowUntilTheBodysOwnPageHasItsHeight() async {
+    @Test func theNewWordsShowUntilTheBodysOwnPageHasItsHeight() async throws {
         let view = webView()
         var laidOut = 0
         view.onLayout = { _, _ in laidOut += 1 }
@@ -70,35 +74,40 @@ struct MessagePreviewTests {
             .init(
                 message: message("m", plain: "Sounds good, see you then\n\nOn Monday, Dana wrote:\n> Lunch?"),
                 allowsRemoteContent: false))
-        await shows("Sounds good, see you then", in: view)
-
+        // Nothing has been awaited since `show`, so this message's page can't have committed, and the report can only
+        // be from the page before it. After a wait the message's own page may be in, and its reports count.
         view.handle(["height": 86.0, "hasRemote": false])
-        #expect(view.previewText == "Sounds good, see you then")
         #expect(laidOut == 0)
+
+        try await reads("Sounds good, see you then", in: view)
+        #expect(
+            view.previewText == "Sounds good, see you then" || laidOut > 0,
+            "the words show until the message's own page reports its height")
     }
 
     /// Reading the words takes passes over the whole body, which the frame the card opens in doesn't wait for.
-    @Test func theCardsFirstFrameWaitsForNoWords() async {
+    @Test func theCardsFirstFrameWaitsForNoWords() async throws {
         let view = webView()
         view.show(.init(message: message("m", plain: "Sounds good"), allowsRemoteContent: false))
         #expect(view.previewText == nil, "not read on the main actor as the card is made")
 
-        await shows("Sounds good", in: view)
+        try await reads("Sounds good", in: view)
     }
 
-    @Test func anotherMessageStartsFromItsWords() async {
+    @Test func anotherMessageStartsFromItsWords() async throws {
         let view = webView()
         view.show(.init(message: message("m", plain: "Sounds good"), allowsRemoteContent: false))
-        await shows("Sounds good", in: view)
+        try await reads("Sounds good", in: view)
         view.show(.init(message: message("n", plain: "Another one"), allowsRemoteContent: true))
-        #expect(view.previewText == nil, "the message before it has gone, and its words with it")
+        #expect(try preview(of: view).text == nil, "the message before it has gone, and its words with it")
+        #expect(view.previewText == nil)
 
-        await shows("Another one", in: view)
+        try await reads("Another one", in: view)
     }
 
     /// The words of a message replaced while they were being read belong to no card: read at last, after the next
     /// message's are showing, they are dropped.
-    @Test func aMessageReplacedBeforeItsWordsWereReadNeverShowsThem() async {
+    @Test func aMessageReplacedBeforeItsWordsWereReadNeverShowsThem() async throws {
         let slow = HeldRead()
         let view = webView(words: { body in
             let words = ReplyText(body: body).text
@@ -107,21 +116,25 @@ struct MessagePreviewTests {
         })
         view.show(.init(message: message("m", plain: "Sounds good"), allowsRemoteContent: false))
         view.show(.init(message: message("n", plain: "Another one"), allowsRemoteContent: false))
-        await shows("Another one", in: view)
+        try await reads("Another one", in: view)
 
         slow.open()
-        // The read goes on at the main actor's next turn, and would show its words there.
+        // The read goes on at the main actor's next turn, and would put its words in the label there. The label is
+        // asked, not `previewText`: the page loads meanwhile, and `previewText` is nil once it has its height.
         for _ in 0..<100 { await Task.yield() }
-        #expect(view.previewText == "Another one")
+        #expect(try preview(of: view).text == "Another one")
     }
 
     /// Loading a message's remote images, or a change to its labels, leaves the words that show.
-    @Test func theSameMessageShownAgainKeepsItsWords() async {
+    @Test func theSameMessageShownAgainKeepsItsWords() async throws {
         let view = webView()
         view.show(.init(message: message("m", plain: "Sounds good"), allowsRemoteContent: false))
-        await shows("Sounds good", in: view)
+        try await reads("Sounds good", in: view)
+        // The words, or nil if the message's page has its height by now.
+        let showing = view.previewText
         view.show(.init(message: message("m", plain: "Sounds good"), allowsRemoteContent: true))
-        #expect(view.previewText == "Sounds good")
+        #expect(try preview(of: view).text == "Sounds good", "not taken away to be read again")
+        #expect(view.previewText == showing)
     }
 
     /// The label the words show in: the first thing in the view's stack, above the page.
@@ -135,13 +148,17 @@ struct MessagePreviewTests {
     @Test func aBodyWithNoWordsTakesThePreviewAway() async throws {
         let view = webView()
         let preview = try preview(of: view)
+        var laidOut = 0
+        view.onLayout = { _, _ in laidOut += 1 }
         view.show(.init(message: message("m", plain: "Sounds good"), allowsRemoteContent: false))
-        await shows("Sounds good", in: view)
-        #expect(!preview.isHidden)
+        try await reads("Sounds good", in: view)
+        #expect(!preview.isHidden || laidOut > 0, "showing, unless the message's page has its height by now")
 
         view.show(.init(message: message("n", plain: "> Lunch?"), allowsRemoteContent: false))
-        // Hidden only by the words being read and found empty, so this never ends if they are never delivered.
-        while !preview.isHidden { await Task.yield() }
+        // The label has no text from the moment the last message goes, and is hidden with it. It has text again,
+        // empty as it is, once this message's words are read: so this never ends if they are never delivered.
+        try await reads("", in: view)
+        #expect(preview.isHidden, "an empty line doesn't show")
         #expect(view.previewText == nil)
     }
 }

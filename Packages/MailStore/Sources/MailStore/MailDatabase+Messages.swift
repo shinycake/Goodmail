@@ -26,6 +26,14 @@ extension MailDatabase {
         }
     }
 
+    /// A thread's stored messages, oldest first. Messages of one date stay in the order they were stored, which is
+    /// the provider's: `replace` stores a thread's messages together, in order, so their rowids rise with it. A
+    /// reader takes the last as the newest, the one a reply answers. The index `message_byThread` ends with the
+    /// date and then, as every index does, the rowid, so this order is the index's own and nothing is sorted.
+    static let messagesOfThread = """
+        SELECT content FROM message WHERE accountID = ? AND threadID = ? ORDER BY date, rowid
+        """
+
     private static func replace(
         _ messages: [Message], inThread thread: ThreadSummary.ID, fetchedAt: Date, accessedAt: Date, in db: Database
     ) throws {
@@ -87,11 +95,11 @@ extension MailDatabase {
 extension MailFollowing {
     /// The thread's stored messages, oldest first. Emits now (empty if none are cached) and after every change.
     public func messages(inThread thread: ThreadSummary.ID) -> AsyncThrowingStream<[Message], any Error> {
-        followed.observe { db in
+        followed.observe(reading: [.message]) { db in
             let decoder = JSONDecoder()
             return try String.fetchAll(
                 db,
-                sql: "SELECT content FROM message WHERE accountID = ? AND threadID = ? ORDER BY date",
+                sql: MailDatabase.messagesOfThread,
                 arguments: [thread.accountID.rawValue, thread.threadID]
             )
             .map { try decoder.decode(Message.self, from: Data($0.utf8)) }

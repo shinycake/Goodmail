@@ -139,7 +139,7 @@ struct ListPickTests {
         func read(_ id: ThreadSummary.ID) {
             switch interaction {
             case .desktop: list.click(id, .plain)
-            case .touch: list.picked([id], selecting: false)
+            case .touch: list.tappedOpen(id)
             }
         }
         await show(ids, unread: Set(ids), in: list, through: feed)
@@ -159,13 +159,47 @@ struct ListPickTests {
         let (list, feed, routes) = list(.touch)
         let observing = Task { await list.observe() }
         await show(ids, in: list, through: feed)
-        list.picked([ids[1], ids[2]], selecting: true)
+        list.pick(only: [ids[1], ids[2]])
         await show([ids[0], ids[2], ids[3]], in: list, through: feed)
         #expect(list.selection == .several([ids[2]], anchor: nil))
-        list.picked([ids[1]], selecting: false)
+        list.doneSelecting()
+        list.tappedOpen(ids[1])
         await show([ids[0], ids[3]], in: list, through: feed)
         #expect(list.selection == .reading(ids[1]), "the window moves the reader; the list doesn't move on")
         #expect(routes.all.isEmpty)
+        feed.finish()
+        await observing.value
+    }
+
+    @Test func tapsInSelectModeAddRowsToThePickAndTakeThemAway() async {
+        let (list, feed, routes) = list(.touch)
+        let observing = Task { await list.observe() }
+        await show(ids, in: list, through: feed)
+        list.pick(only: [])
+        list.tapped(ids[2], picked: true)
+        list.tapped(ids[0], picked: true)
+        #expect(list.selectedIDs == [ids[0], ids[2]], "in the list's order, whatever order they were tapped in")
+        list.tapped(ids[2], picked: false)
+        #expect(list.selection == .several([ids[0]], anchor: nil))
+        list.tapped(ids[0], picked: false)
+        #expect(list.selection == .several([], anchor: nil), "Select mode stays on with nothing picked")
+        #expect(routes.all.isEmpty, "touch opens nothing for a pick")
+        feed.finish()
+        await observing.value
+    }
+
+    @Test func everyRowPickedInSelectModeStaysPickedAsOneIsTappedAway() async {
+        let (list, feed, _) = list(.touch)
+        let observing = Task { await list.observe() }
+        await show(ids, in: list, through: feed)
+        list.pick(only: list.rows)
+        #expect(list.selectedIDs == ids)
+        list.tapped(ids[1], picked: false)
+        #expect(list.selectedIDs == [ids[0], ids[2], ids[3]])
+        await show([ids[0], ids[1], ids[3]], in: list, through: feed)
+        #expect(list.selectedIDs == [ids[0], ids[3]], "a picked row that leaves drops out")
+        list.doneSelecting()
+        #expect(list.selection == .none, "Done ends the pick")
         feed.finish()
         await observing.value
     }

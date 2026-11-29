@@ -154,6 +154,8 @@ public final class MailScreens: NSObject {
             (list.screen as? any ThreadSequence)?.mark(reading: readerMade?.entry.thread)
         }
         showCategory(of: state, in: list.screen)
+        // A pick goes with the list that held it: the pane beside another list counts that list's.
+        if arrangement == .columns, list.screen !== before.list { showPicked(front?.pointerPick.count ?? 0) }
         return readable
     }
 

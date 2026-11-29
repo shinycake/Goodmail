@@ -13,35 +13,43 @@ extension MailDatabase: MessageIndexStore {
     }
 
     public func indexEntries(withKeys keys: [String], account: AccountID) throws -> [MessageIndexEntry] {
-        try entries(account: account, where: "key", in: keys)
+        try entries(account: account, where: .key, in: keys)
     }
 
     public func indexEntries(inThreads threadIDs: [String], account: AccountID) throws -> [MessageIndexEntry] {
-        try entries(account: account, where: "threadID", in: threadIDs)
+        try entries(account: account, where: .threadID, in: threadIDs)
     }
 
     public func indexEntries(withInternetMessageIDs ids: [String], account: AccountID) throws -> [MessageIndexEntry] {
-        try entries(account: account, where: "internetMessageID", in: ids)
+        try entries(account: account, where: .internetMessageID, in: ids)
     }
 
     public func forgetIndexEntries(withKeys keys: [String], account: AccountID) throws {
         guard !keys.isEmpty else { return }
         try write { db in
-            _ =
-                try MessageIndexRecord
-                .filter(Column("accountID") == account.rawValue && keys.contains(Column("key")))
-                .deleteAll(db)
+            try db.execute(
+                sql: "DELETE FROM messageIndex WHERE accountID = ? AND key IN (\(BoundList.values))",
+                arguments: [account.rawValue, try BoundList.argument(keys)])
         }
     }
 
-    private func entries(account: AccountID, where column: String, in values: [String]) throws -> [MessageIndexEntry] {
+    /// A column the index is asked by.
+    private enum Lookup: String {
+        case key, threadID, internetMessageID
+    }
+
+    private func entries(account: AccountID, where column: Lookup, in values: [String]) throws -> [MessageIndexEntry] {
         guard !values.isEmpty else { return [] }
         return try read { db in
-            try MessageIndexRecord
-                .filter(Column("accountID") == account.rawValue && values.contains(Column(column)))
-                .order(Column("key"))
-                .fetchAll(db)
-                .map(\.entry)
+            try MessageIndexRecord.fetchAll(
+                db,
+                sql: """
+                    SELECT * FROM messageIndex
+                    WHERE accountID = ? AND \(column.rawValue) IN (\(BoundList.values)) ORDER BY key
+                    """,
+                arguments: [account.rawValue, try BoundList.argument(values)]
+            )
+            .map(\.entry)
         }
     }
 }

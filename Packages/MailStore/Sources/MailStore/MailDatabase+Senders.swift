@@ -59,6 +59,6 @@ extension MailDatabase {
 extension MailFollowing {
     /// The VIPs. Emits now and after every change.
     public func vipList() -> AsyncThrowingStream<VIPList, any Error> {
-        followed.observe(MailDatabase.vips)
+        followed.observe(reading: [.vip], MailDatabase.vips)
     }
 }

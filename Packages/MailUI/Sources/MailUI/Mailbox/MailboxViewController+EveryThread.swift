@@ -16,4 +16,17 @@ extension MailboxViewController {
             await wait(viewModel)
         }
     }
+
+    /// Select All, on touch or with ⌘A: once the store has listed every thread, `pick` picks them, and the list
+    /// takes the rows the whole mailbox brought along with the pick, so every row that shows is picked from the
+    /// first. A wait that Done or a newer one ends picks nothing.
+    func pickOfEveryThread(_ pick: @escaping (MailboxViewModel) -> Void) {
+        whenEveryThread { [weak self] list in
+            await Signpost.selectAll.measure {
+                guard await list.listEveryThreadToSelect() else { return }
+                pick(list)
+                self?.showRows()
+            }
+        }
+    }
 }

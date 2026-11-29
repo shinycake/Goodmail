@@ -31,11 +31,23 @@ extension MailDatabase: OutboxStore {
         )
     }
 
+    /// Every intent not yet sent, oldest first, for whatever looks at the whole queue. Sending takes them one at a
+    /// time (`nextPendingIntent`).
     public func pendingIntents(for account: AccountID) throws -> [OutboxIntent] {
         try read { db in
             try Self.intents(account: account.rawValue, unsentOnly: true, threadIDs: nil, in: db)
         }
     }
+
+    public func nextPendingIntent(for account: AccountID) throws -> OutboxIntent? {
+        try read { db in
+            try Row.fetchOne(db, sql: Self.nextPending, arguments: [account.rawValue]).map(Self.intent)
+        }
+    }
+
+    /// The first row of the index `outbox_pending` (v41) for the account.
+    static let nextPending =
+        "SELECT intent, origin FROM outbox WHERE accountID = ? AND sentAt IS NULL ORDER BY sequence LIMIT 1"
 
     public func markSent(_ id: OutboxIntent.ID, at date: Date) throws {
         try write { db in
@@ -58,9 +70,9 @@ extension MailDatabase: OutboxStore {
             try db.execute(
                 sql: """
                     DELETE FROM outbox WHERE accountID = ? AND sentAt <= ?
-                    AND threadID IN (\(databaseQuestionMarks(count: threadIDs.count)))
+                    AND threadID IN (\(BoundList.values))
                     """,
-                arguments: [account, fetchedAt] + StatementArguments(threadIDs))
+                arguments: [account, fetchedAt, try BoundList.argument(threadIDs)])
         }
         for intent in try intents(account: account, unsentOnly: false, threadIDs: threadIDs, in: db) {
             _ = try apply(intent.action, account: account, thread: intent.threadID, in: db)
@@ -75,15 +87,17 @@ extension MailDatabase: OutboxStore {
         var arguments: StatementArguments = [account]
         if unsentOnly { sql += " AND sentAt IS NULL" }
         if let threadIDs {
-            sql += " AND threadID IN (\(databaseQuestionMarks(count: threadIDs.count)))"
-            arguments += StatementArguments(threadIDs)
+            sql += " AND threadID IN (\(BoundList.values))"
+            arguments += [try BoundList.argument(threadIDs)]
         }
-        let decoder = JSONDecoder()
-        return try Row.fetchAll(db, sql: sql + " ORDER BY sequence", arguments: arguments).map { row in
-            var intent = try decoder.decode(OutboxIntent.self, from: Data((row["intent"] as String).utf8))
-            intent.origin = (row["origin"] as String?).flatMap(UUID.init(uuidString:))
-            return intent
-        }
+        return try Row.fetchAll(db, sql: sql + " ORDER BY sequence", arguments: arguments).map(intent)
+    }
+
+    /// The intent a row of `outbox` holds, from its `intent` and `origin`.
+    private static func intent(_ row: Row) throws -> OutboxIntent {
+        var intent = try JSONDecoder().decode(OutboxIntent.self, from: Data((row["intent"] as String).utf8))
+        intent.origin = (row["origin"] as String?).flatMap(UUID.init(uuidString:))
+        return intent
     }
 
     /// Applies `action` to a stored thread's labels and its cached messages, or deletes the thread and its messages

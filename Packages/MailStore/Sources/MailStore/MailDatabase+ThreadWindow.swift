@@ -10,7 +10,7 @@ extension MailFollowing {
     public func threads(in mailbox: Mailbox, window: ThreadWindow) -> AsyncThrowingStream<ThreadListing, any Error> {
         let selection = MailDatabase.threadSelection(in: mailbox)
         // Signals from other processes re-run the query even when nothing it reads changed.
-        return followed.observe { db in try MailDatabase.listing(of: selection, in: window, db) }
+        return followed.observe(reading: .listing) { db in try MailDatabase.listing(of: selection, in: window, db) }
     }
 
     /// The threads of `mailbox` under `category` in `window`, newest first. Every thread of an account in `unsorted`,
@@ -19,7 +19,7 @@ extension MailFollowing {
         in mailbox: Mailbox, category: InboxCategory, unsorted: Set<AccountID> = [], window: ThreadWindow
     ) -> AsyncThrowingStream<ThreadListing, any Error> {
         let selection = MailDatabase.threadSelection(in: mailbox, category: category, unsorted: unsorted)
-        return followed.observe { db in try MailDatabase.listing(of: selection, in: window, db) }
+        return followed.observe(reading: .listing) { db in try MailDatabase.listing(of: selection, in: window, db) }
     }
 }
 
@@ -54,4 +54,10 @@ extension MailDatabase {
                     UNION SELECT accountID, threadID FROM snooze WHERE wokeAt IS NOT NULL))
             """)
     }
+}
+
+extension Set<StoredTable> {
+    /// What `MailDatabase.listing(of:in:_:)` reads: the mailbox, and the pins and snoozes once it goes on below the
+    /// window.
+    static let listing = mailbox.union([.pin, .snooze])
 }

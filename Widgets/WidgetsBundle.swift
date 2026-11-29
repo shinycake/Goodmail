@@ -2,6 +2,7 @@ import SwiftUI
 import WidgetKit
 
 #if canImport(MailIntents)
+    import MailCore
     import MailIntents
     import MailStore
 #endif

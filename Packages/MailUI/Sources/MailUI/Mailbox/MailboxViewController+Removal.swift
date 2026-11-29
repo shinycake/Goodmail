@@ -53,10 +53,10 @@ extension MailboxViewController {
     /// Breaks the rows of threads deleted forever that are leaving the list into dust and holds the list still while
     /// it blows clear. With Reduce Motion on, they fade out with the list's own deletion instead. Returns whether any
     /// row dissolves, in which case the list takes this change once the hold ends.
-    func dissolveDeleted(leaving threads: [ThreadSummary.ID: ThreadSummary]) -> Bool {
+    func dissolveDeleted(leaving next: ShownRows) -> Bool {
         let now = ContinuousClock.now
         deleted = deleted.filter { now - $0.value < Self.deletedWindow }
-        let leaving = deleted.keys.filter { threads[$0] == nil }
+        let leaving = deleted.keys.filter { next[$0] == nil }
         guard !leaving.isEmpty else { return false }
         for id in leaving { deleted[id] = nil }
         guard view.window != nil, Motion.playsRemovals else { return false }
