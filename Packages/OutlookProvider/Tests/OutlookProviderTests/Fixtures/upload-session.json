@@ -1,0 +1,1 @@
+{"uploadUrl": "https://outlook.office.com/api/v2.0/Users('u1')/Messages('AADraftNew')/AttachmentSessions('s1')?authtoken=session-token", "expirationDateTime": "2026-11-29T12:00:00Z", "nextExpectedRanges": ["0-"]}

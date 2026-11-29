@@ -42,9 +42,35 @@ public struct MIMEPart: Sendable {
         headers.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.value
     }
 
-    /// This part or the one below it with `partID`, as an attachment names its part.
+    /// This part or the one below it with `partID`, as an attachment names its part. A file packed inside a part
+    /// (`PackedFiles`) is read out of that part's bytes, as a part of its own.
     public func part(withID partID: String) -> MIMEPart? {
-        self.partID == partID ? self : parts.lazy.compactMap { $0.part(withID: partID) }.first
+        if let part = sentPart(withID: partID) { return part }
+        guard let address = PackedFiles.address(of: partID), let container = sentPart(withID: address.container)
+        else { return nil }
+        let files = container.packedFiles
+        return files.indices.contains(address.number - 1)
+            ? container.packedPart(files[address.number - 1], number: address.number) : nil
+    }
+
+    private func sentPart(withID partID: String) -> MIMEPart? {
+        self.partID == partID ? self : parts.lazy.compactMap { $0.sentPart(withID: partID) }.first
+    }
+
+    /// The files packed inside this part: a `winmail.dat`'s, known by how its bytes start, or those written into
+    /// its plain text.
+    var packedFiles: [PackedFile] {
+        guard let data else { return [] }
+        if TNEF.isTNEF(data) { return TNEF.files(in: data) }
+        guard mimeType == "text/plain" else { return [] }
+        return UUEncoded.split(TextDecoding.string(from: data, declaredCharset: charset)).files
+    }
+
+    /// The `number`th file packed inside this part, as a part of its own, fetched as this one is.
+    func packedPart(_ file: PackedFile, number: Int) -> MIMEPart {
+        MIMEPart(
+            partID: PackedFiles.id(container: partID, number: number), mimeType: file.mimeType,
+            filename: file.filename, data: file.data, size: file.data.count, fetchToken: fetchToken)
     }
 
     /// The `charset` parameter of the Content-Type header.

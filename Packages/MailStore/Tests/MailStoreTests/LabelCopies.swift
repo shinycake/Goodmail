@@ -4,7 +4,7 @@ import GRDB
 
 extension MailDatabase {
     /// How many label rows are out of step with their thread: each keeps a copy of the thread's date (v39) and of
-    /// its unread flag (v41), which the mailboxes' order and their unread counts read in the thread's place. A row
+    /// its unread flag (v42), which the mailboxes' order and their unread counts read in the thread's place. A row
     /// of no thread counts too.
     func labelRowsOutOfStep() throws -> Int {
         try read { db in

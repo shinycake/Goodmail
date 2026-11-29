@@ -7,7 +7,7 @@ import Testing
 
 /// The unread counts of the sidebar, the badge, the categories and the watch, on the 50,000-thread `Corpus`: a
 /// label's mailbox counts from its own unread rows (`threadLabel_unread`) and All Mail from the unread threads
-/// (`thread_unread`), both v41, so each costs what is unread in that mailbox: not what the mailbox holds, and not
+/// (`thread_unread`), both v42, so each costs what is unread in that mailbox: not what the mailbox holds, and not
 /// what is unread in the others.
 struct UnreadCountTests {
     private typealias Shape = MailboxQueryPlanTests.Shape

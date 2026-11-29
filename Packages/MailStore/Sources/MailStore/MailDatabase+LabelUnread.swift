@@ -5,10 +5,10 @@ import GRDB
 /// each label, and a count reads those and no others, however many threads the mailbox holds and however many are
 /// unread elsewhere.
 extension MailDatabase {
-    /// Part of v41: copies each thread's unread flag onto its label rows and indexes the unread ones by label.
+    /// Part of v42: copies each thread's unread flag onto its label rows and indexes the unread ones by label.
     ///
     /// The column is added to the table where it stands, which writes no row, and then only the unread threads' rows
-    /// are written. The first v41 rebuilt the table, as v39 did, to have the column without a default; that took
+    /// are written. The first v42 rebuilt the table, as v39 did, to have the column without a default; that took
     /// seconds on a long-kept mailbox, and a process that opens the store while another migrates it waits that long
     /// (`migrateToCurrent`). The default is no guard lost: every label row is written in `replaceLabels`, and the
     /// tests hold each one to its thread (`UnreadCopyTests`).

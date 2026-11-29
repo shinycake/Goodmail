@@ -123,11 +123,61 @@ public struct GmailClient: MailProvider, UploadSending {
     public func messages(inThread threadID: String) async throws -> [Message] {
         let thread: GmailThread = try await get(
             "users/me/threads/\(threadID)", query: [URLQueryItem(name: "format", value: "full")])
-        return thread.messages(accountID: session.accountID)
+        return try await unpackingTNEF(thread.messages(accountID: session.accountID))
+    }
+
+    /// `messages` with each `winmail.dat` they list replaced by the files inside it. Gmail lists one without its
+    /// bytes, so each is fetched, all at once. One that can't be fetched stays listed, to open as it is.
+    private func unpackingTNEF(_ messages: [Message]) async throws -> [Message] {
+        let containers = messages.flatMap { message in message.tnefContainers.map { (message.id, $0) } }
+        guard !containers.isEmpty else { return messages }
+        let fetched = try await withThrowingTaskGroup(of: (Message.ID, String, Data?).self) { group in
+            for (message, container) in containers {
+                group.addTask {
+                    guard let token = container.fetchToken else { return (message, container.id, nil) }
+                    do {
+                        return (message, container.id, try await attachmentData(token, in: message))
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        return (message, container.id, nil)
+                    }
+                }
+            }
+            var fetched: [Message.ID: [String: Data]] = [:]
+            for try await (message, container, data) in group { fetched[message, default: [:]][container] = data }
+            return fetched
+        }
+        try Task.checkCancellation()
+        return messages.map { $0.unpackingTNEF(fetched[$0.id] ?? [:]) }
     }
 
     public func data(for attachment: Attachment, in message: Message.ID) async throws -> Data {
-        guard let token = attachment.fetchToken else { throw ProviderError.notFound }
+        guard PackedFiles.address(of: attachment.id) != nil else {
+            guard let token = attachment.fetchToken else { throw ProviderError.notFound }
+            return try await attachmentData(token, in: message)
+        }
+        // A file packed inside another part is read out of it: a `winmail.dat` fetched as any file is, or else the
+        // part as the message holds it, as its text holds a uuencoded file.
+        if let token = attachment.fetchToken,
+            let data = PackedFiles.data(of: attachment.id, inTNEF: try await attachmentData(token, in: message))
+        {
+            return data
+        }
+        let full: GmailThread.Message
+        do {
+            full = try await get(
+                "users/me/messages/\(message.messageID)", query: [URLQueryItem(name: "format", value: "full")])
+        } catch let error as GmailError where error.status == 404 {
+            throw ProviderError.notFound
+        }
+        guard let data = full.payload?.mimePart.part(withID: attachment.id)?.data else {
+            throw ProviderError.notFound
+        }
+        return data
+    }
+
+    private func attachmentData(_ token: String, in message: Message.ID) async throws -> Data {
         let body: GmailAttachmentBody
         do {
             body = try await get("users/me/messages/\(message.messageID)/attachments/\(token)")

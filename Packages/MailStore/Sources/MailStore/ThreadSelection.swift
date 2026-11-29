@@ -55,7 +55,7 @@ struct ThreadSelection {
 
     /// Its unread threads. Whether a thread is unread is read, like its date, from the table that drives the query:
     /// a label's mailbox reads the copy on its own rows, whose index `threadLabel_unread` holds the label's unread
-    /// threads and nothing else, and All Mail reads `thread_unread` (v41). So a count costs what is unread in that
+    /// threads and nothing else, and All Mail reads `thread_unread` (v42). So a count costs what is unread in that
     /// mailbox: not what the mailbox holds, and not what is unread in the others.
     var unread: ThreadSelection { filtered("\(order.table).isUnread") }
 

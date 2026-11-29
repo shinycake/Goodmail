@@ -18,7 +18,7 @@ struct MIMEWriterTests {
     {
         String(
             decoding: MIMEWriter.message(
-                for: draft, from: from, date: Date(timeIntervalSince1970: 0), messageID: "id1@goodmail.app",
+                for: draft, from: from, date: Date(timeIntervalSince1970: 0), in: .gmt, messageID: "id1@goodmail.app",
                 boundary: "B"),
             as: UTF8.self)
     }
@@ -33,6 +33,26 @@ struct MIMEWriterTests {
 
     private func headerLines(_ text: String) -> [String] {
         text.components(separatedBy: "\r\n\r\n")[0].components(separatedBy: "\r\n")
+    }
+
+    /// Every mail app writes the time where it was sent, with its offset; a reader shows it in its own zone.
+    @Test(arguments: [
+        ("America/Chicago", "Date: Sat, 28 Nov 2026 21:36:08 -0600"),
+        ("Asia/Jerusalem", "Date: Sun, 29 Nov 2026 05:36:08 +0200"),
+        ("Asia/Kolkata", "Date: Sun, 29 Nov 2026 09:06:08 +0530"),
+    ])
+    func theDateIsWrittenInTheWritersTimeZone(zone: String, header: String) throws {
+        let raw = MIMEWriter.message(
+            for: draft, from: Contact(name: nil, address: "me@example.com"),
+            date: Date(timeIntervalSince1970: 1_795_923_368), in: try #require(TimeZone(identifier: zone)),
+            messageID: "id1@goodmail.app")
+        let text = String(decoding: raw, as: UTF8.self)
+        #expect(text.contains(header + "\r\n"))
+        // The same moment, read back in any zone.
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.dateFormat = "'Date: 'EEE, dd MMM yyyy HH:mm:ss Z"
+        #expect(parser.date(from: header) == Date(timeIntervalSince1970: 1_795_923_368))
     }
 
     @Test func headersAreAsciiAndThreaded() {
@@ -341,7 +361,7 @@ struct MIMEWriterTests {
         let write = { (limit: Int) in
             MIMEWriter.message(
                 for: draft, from: Contact(name: nil, address: "me@example.com"), date: Date(timeIntervalSince1970: 0),
-                messageID: "id1@goodmail.app", atMost: limit, boundary: "B")
+                in: .gmt, messageID: "id1@goodmail.app", atMost: limit, boundary: "B")
         }
         let fitted = write(20_000)
         #expect(fitted.count <= 20_000)

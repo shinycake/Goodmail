@@ -17,6 +17,8 @@ extension IMAPClient: DirectSending {
             try await smtp.send(envelope)
         } catch SMTPError.refused(let reply) where reply.isPermanentFailure {
             throw ProviderError.rejected
+        } catch SMTPError.noUTF8Addresses {
+            throw ProviderError.rejected
         }
     }
 

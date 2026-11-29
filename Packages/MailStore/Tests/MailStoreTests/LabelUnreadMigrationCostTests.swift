@@ -4,7 +4,7 @@ import Testing
 
 @testable import MailStore
 
-/// What v41 costs a database from before it, by how many label rows it holds (ADR-048): the time the first process to
+/// What v42 costs a database from before it, by how many label rows it holds (ADR-048): the time the first process to
 /// open the store after the update spends migrating, which any other process opening it meanwhile waits out, and
 /// how much the write-ahead log grows. It prints its numbers and holds them to nothing.
 ///
@@ -26,7 +26,7 @@ struct LabelUnreadMigrationCostTests {
         ((try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int) ?? 0) / 1_048_576
     }
 
-    /// A database at v40 with `threads` threads, a quarter unread, each under five labels.
+    /// A database at v41 with `threads` threads, a quarter unread, each under five labels.
     private static func fill(_ pool: DatabasePool, threads: Int) throws {
         try pool.write { db in
             try db.execute(
@@ -62,7 +62,7 @@ struct LabelUnreadMigrationCostTests {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let filled = try Self.pool(at: url)
         try MailDatabase.startIncrementalIfNew(filled)
-        try MailDatabase.migrator.migrate(filled, upTo: "v40-accounts-revision")
+        try MailDatabase.migrator.migrate(filled, upTo: "v41-placed-pictures")
         try Self.fill(filled, threads: labelRows / Self.labels.count)
         _ = try filled.writeWithoutTransaction { db in try db.checkpoint(.truncate) }
         try filled.close()
@@ -74,7 +74,7 @@ struct LabelUnreadMigrationCostTests {
         let seconds = Double(took.components.seconds) + Double(took.components.attoseconds) / 1e18
         print(
             """
-            v41 over \(labelRows) label rows: \((seconds * 1000).rounded() / 1000) s, the log grew to \
+            v42 over \(labelRows) label rows: \((seconds * 1000).rounded() / 1000) s, the log grew to \
             \(Self.megabytes(at: url.path + "-wal")) MB beside a file of \(before) MB
             """)
         try reopened.close()

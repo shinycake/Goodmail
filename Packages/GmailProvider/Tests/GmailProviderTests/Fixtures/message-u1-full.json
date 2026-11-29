@@ -1,0 +1,34 @@
+{
+  "id": "u1",
+  "threadId": "18f0e1",
+  "labelIds": [
+    "INBOX"
+  ],
+  "snippet": "",
+  "internalDate": "1792490500000",
+  "payload": {
+    "partId": "",
+    "mimeType": "multipart/mixed",
+    "headers": [
+      {
+        "name": "From",
+        "value": "Avi <avi@example.com>"
+      },
+      {
+        "name": "Subject",
+        "value": "Files"
+      }
+    ],
+    "parts": [
+      {
+        "partId": "0",
+        "mimeType": "text/plain",
+        "filename": "",
+        "body": {
+          "size": 49,
+          "data": "TG9nIGF0dGFjaGVkLgoKYmVnaW4gNjQ0IGxvZy50eHQKJTsmXUcoMEhgCmAKZW5kCg"
+        }
+      }
+    ]
+  }
+}

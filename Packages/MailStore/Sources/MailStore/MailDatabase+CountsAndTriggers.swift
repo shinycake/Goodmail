@@ -1,6 +1,6 @@
 import GRDB
 
-/// v41: the indexes the counts and the outbox read from, and triggers that do less on every write.
+/// v42: the indexes the counts and the outbox read from, and triggers that do less on every write.
 extension MailDatabase {
     static func indexCountsAndNarrowTriggers(_ db: Database) throws {
         // The unread threads alone, by key, for what counts them without going through a label: All Mail, the smart

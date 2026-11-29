@@ -45,7 +45,7 @@ extension MailDatabase: OutboxStore {
         }
     }
 
-    /// The first row of the index `outbox_pending` (v41) for the account.
+    /// The first row of the index `outbox_pending` (v42) for the account.
     static let nextPending =
         "SELECT intent, origin FROM outbox WHERE accountID = ? AND sentAt IS NULL ORDER BY sequence LIMIT 1"
 

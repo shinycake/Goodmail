@@ -94,9 +94,8 @@ public struct Message: Identifiable, Equatable, Codable, Sendable {
             snippet: SnippetText.words(of: try container.decode(String.self, forKey: .snippet)),
             labelIDs: try container.decode(Set<String>.self, forKey: .labelIDs),
             body: body,
-            // Cached when every part with a `Content-ID` counted as inline, shown by the body or not.
-            attachments: InlineImages.listingUnshown(
-                try container.decode([Attachment].self, forKey: .attachments), of: body),
+            // Cached by a version that placed pictures by other rules, perhaps.
+            attachments: InlineImages.placed(try container.decode([Attachment].self, forKey: .attachments), in: body),
             internetMessageID: try container.decodeIfPresent(String.self, forKey: .internetMessageID),
             references: try container.decode([String].self, forKey: .references),
             unsubscribe: try container.decodeIfPresent(Unsubscribe.self, forKey: .unsubscribe)

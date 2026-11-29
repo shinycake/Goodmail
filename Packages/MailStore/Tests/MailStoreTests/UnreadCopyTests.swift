@@ -195,7 +195,7 @@ struct UnreadCopyTests {
     @Test func aDatabaseFromBeforeTheCopyGetsOneAndKeepsEachMailboxsOrder() throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let pool = try DatabasePool(path: url.path)
-        try MailDatabase.migrator.migrate(pool, upTo: "v40-accounts-revision")
+        try MailDatabase.migrator.migrate(pool, upTo: "v41-placed-pictures")
         let labelRows = "SELECT rowid, threadID, labelID FROM threadLabel ORDER BY rowid"
         let before = try pool.write { db in
             try db.execute(
@@ -240,12 +240,12 @@ struct UnreadCopyTests {
         WHERE tbl_name = 'threadLabel' OR sql LIKE '%threadLabel%' ORDER BY type, name
         """
 
-    /// v41 adds the column to the table where it stands, so a database that came through it and one made now hold
+    /// v42 adds the column to the table where it stands, so a database that came through it and one made now hold
     /// the same table, indexes and triggers, and a mailbox of any size is ready as soon as its unread rows are marked.
     @Test func aDatabaseFromBeforeTheCopyEndsWithTheSchemaOfANewOne() throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let pool = try DatabasePool(path: url.path)
-        try MailDatabase.migrator.migrate(pool, upTo: "v40-accounts-revision")
+        try MailDatabase.migrator.migrate(pool, upTo: "v41-placed-pictures")
         try pool.close()
 
         let migrated = try MailDatabase(url: url)
@@ -258,12 +258,12 @@ struct UnreadCopyTests {
         #expect(schema.contains { $0.hasPrefix("trigger threadLabel_followsThreadDate:") })
     }
 
-    /// The foreign key lets no label row outlive its thread, but v41 doesn't lean on that: a row it finds without
+    /// The foreign key lets no label row outlive its thread, but v42 doesn't lean on that: a row it finds without
     /// one stays as it was, read, so no mailbox counts it.
     @Test func aLabelRowWithoutAThreadComesThroughReadAndIsCountedNowhere() throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let pool = try DatabasePool(path: url.path)
-        try MailDatabase.migrator.migrate(pool, upTo: "v40-accounts-revision")
+        try MailDatabase.migrator.migrate(pool, upTo: "v41-placed-pictures")
         try pool.writeWithoutTransaction { db in
             try db.execute(sql: "PRAGMA foreign_keys = OFF")
             try db.execute(

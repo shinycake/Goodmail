@@ -25,13 +25,13 @@ struct ConcurrentMigrationTests {
         return try DatabasePool(path: url.path, configuration: configuration)
     }
 
-    /// The first process is in the middle of v41 when the second opens the store: the second reads that v41 isn't
-    /// applied, waits for the write lock, and then finds everything v41 makes already there.
+    /// The first process is in the middle of v42 when the second opens the store: the second reads that v42 isn't
+    /// applied, waits for the write lock, and then finds everything v42 makes already there.
     @Test(.timeLimit(.minutes(1))) func aStoreOpenedWhileAnotherProcessMigratesItStillOpens() throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let first = try handle()
         try MailDatabase.startIncrementalIfNew(first)
-        try MailDatabase.migrator.migrate(first, upTo: "v40-accounts-revision")
+        try MailDatabase.migrator.migrate(first, upTo: "v41-placed-pictures")
 
         let secondIsWaiting = DispatchSemaphore(value: 0)
         let second = try handle(whenKeptWaiting: { secondIsWaiting.signal() })
@@ -39,7 +39,7 @@ struct ConcurrentMigrationTests {
         let outcome = Mutex<Result<Void, any Error>?>(nil)
 
         try first.writeWithoutTransaction { db in
-            // v41 as the migrator runs it, held open until the second handle is known to be waiting behind it.
+            // v42 as the migrator runs it, held open until the second handle is known to be waiting behind it.
             try db.execute(sql: "BEGIN IMMEDIATE")
             DispatchQueue.global().async {
                 let result = Result { try MailDatabase.migrateToCurrent(second) }
@@ -48,7 +48,7 @@ struct ConcurrentMigrationTests {
             }
             secondIsWaiting.wait()
             try MailDatabase.indexCountsAndNarrowTriggers(db)
-            try db.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES ('v41-counts-and-triggers')")
+            try db.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES ('v42-counts-and-triggers')")
             try db.execute(sql: "COMMIT")
         }
         secondOpened.wait()
@@ -61,8 +61,8 @@ struct ConcurrentMigrationTests {
     @Test func aMigrationThatFailsByItselfStillFailsTheOpen() throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let pool = try handle()
-        try MailDatabase.migrator.migrate(pool, upTo: "v40-accounts-revision")
-        // In v41's way, with v41 not applied, so every attempt meets it.
+        try MailDatabase.migrator.migrate(pool, upTo: "v41-placed-pictures")
+        // In v42's way, with v42 not applied, so every attempt meets it.
         try pool.write { db in try db.execute(sql: "CREATE INDEX thread_unread ON thread(accountID)") }
 
         #expect(throws: DatabaseError.self) { try MailDatabase.migrateToCurrent(pool) }

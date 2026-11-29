@@ -5,7 +5,7 @@ import Testing
 
 @testable import MailStore
 
-/// The outbox as a queue: the next intent to send is read alone (`outbox_pending`, v41), and the sent intents of
+/// The outbox as a queue: the next intent to send is read alone (`outbox_pending`, v42), and the sent intents of
 /// threads that are gone don't stay for ever.
 struct OutboxQueueTests {
     private let database: MailDatabase

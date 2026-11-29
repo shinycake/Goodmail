@@ -5,7 +5,7 @@ import Testing
 
 @testable import MailStore
 
-/// The triggers that keep the full-text tables in step with the tables they index, as v41 leaves them: an update
+/// The triggers that keep the full-text tables in step with the tables they index, as v42 leaves them: an update
 /// that changes none of the indexed words leaves the index alone.
 struct SearchTriggerTests {
     /// A full-text table, the table it indexes, and the columns it indexes of it.
@@ -30,11 +30,11 @@ struct SearchTriggerTests {
     private let account = AccountID(rawValue: "a1")
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    /// A database as it was before v41, with GRDB's own triggers.
+    /// A database as it was before v42, with GRDB's own triggers.
     private func before() throws -> DatabasePool {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let pool = try DatabasePool(path: url.path)
-        try MailDatabase.migrator.migrate(pool, upTo: "v40-accounts-revision")
+        try MailDatabase.migrator.migrate(pool, upTo: "v41-placed-pictures")
         return pool
     }
 
@@ -129,7 +129,7 @@ struct SearchTriggerTests {
         try database.upsert([thread(subject: "Lunch")])
         try database.save([message("The agenda.")], inThread: id)
 
-        // Marking a thread changes its row and the copy of the mark on its one label row (v41), and no index row.
+        // Marking a thread changes its row and the copy of the mark on its one label row (v42), and no index row.
         let read = thread(subject: "Lunch", unread: false)
         #expect(try changes(database) { db in try ThreadRecord(read).upsert(db) } == 2, "the same words, stored again")
         #expect(try changes(database) { db in try db.execute(sql: "UPDATE thread SET isUnread = 1") } == 2)

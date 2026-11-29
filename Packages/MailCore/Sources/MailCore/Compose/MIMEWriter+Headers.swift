@@ -1,6 +1,7 @@
 import Foundation
 
-/// The header fields of an outgoing message: ASCII but for an address that isn't, each folded to short lines.
+/// The header fields of an outgoing message: ASCII but for an address whose local part isn't, each folded to short
+/// lines.
 extension MIMEWriter {
     /// `name: value`, folded (RFC 5322 §2.2.3). The value is `units`, such as mailboxes, joined by `separator`, each
     /// unit its words joined by a space. A word that would take a line past 76 characters starts the next one, so a
@@ -46,8 +47,9 @@ extension MIMEWriter {
     static func mailbox(_ contact: Contact) -> [String] {
         // An address can't hold what separates one mailbox from the next, so none can bring another along.
         let separators = CharacterSet(charactersIn: "<>,;").union(.whitespaces)
-        let address = String(
-            String.UnicodeScalarView(oneLine(contact.address).unicodeScalars.filter { !separators.contains($0) }))
+        let address = InternationalAddress.ascii(
+            String(
+                String.UnicodeScalarView(oneLine(contact.address).unicodeScalars.filter { !separators.contains($0) })))
         guard let name = contact.name.map(oneLine), !name.isEmpty else { return [address] }
         guard readsAsWritten(name), name.count <= 60 else { return encodedWords(name) + ["<\(address)>"] }
         let isSpecial = name.rangeOfCharacter(from: CharacterSet(charactersIn: "()<>[]:;@\\,.\"")) != nil
@@ -131,10 +133,12 @@ extension MIMEWriter {
         return id.hasPrefix("<") ? id : "<\(id)>"
     }
 
-    static func rfc5322Date(_ date: Date) -> String {
+    /// `date` as RFC 5322 writes it, in `timeZone`: `Sat, 28 Nov 2026 21:36:08 -0600`.
+    static func rfc5322Date(_ date: Date, in timeZone: TimeZone) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = timeZone
         formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss Z"
         return formatter.string(from: date)
     }

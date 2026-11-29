@@ -45,6 +45,9 @@ struct SMTPClient: Sendable {
             } catch SMTPError.refused(let reply) where reply.isPermanentFailure {
                 await conversation.transport.close()
                 throw SMTPError.refused(reply)
+            } catch SMTPError.noUTF8Addresses {
+                await conversation.transport.close()
+                throw SMTPError.noUTF8Addresses
             } catch {
                 await conversation.transport.close()
                 if messageWent { throw error }
@@ -62,8 +65,15 @@ struct SMTPClient: Sendable {
     private func submit(
         _ envelope: SMTPEnvelope, on conversation: inout SMTPConversation, messageWent: inout Bool
     ) async throws {
+        // An address whose own name isn't ASCII goes only to a server that takes UTF-8, said so as the mail starts
+        // (RFC 6531 §3.4). Its domain is ASCII already, as the message names it.
+        let isInternational = ([envelope.from] + envelope.recipients).contains {
+            !$0.unicodeScalars.allSatisfy(\.isASCII)
+        }
+        if isInternational, !conversation.features.contains("SMTPUTF8") { throw SMTPError.noUTF8Addresses }
         let commands =
-            ["MAIL FROM:<\(envelope.from)>"] + envelope.recipients.map { "RCPT TO:<\($0)>" } + ["DATA"]
+            ["MAIL FROM:<\(envelope.from)>\(isInternational ? " SMTPUTF8" : "")"]
+            + envelope.recipients.map { "RCPT TO:<\($0)>" } + ["DATA"]
         let replies = [[250]] + envelope.recipients.map { _ in [250, 251] } + [[354]]
         if conversation.pipelines {
             try await conversation.transport.send(Data(commands.map { $0 + "\r\n" }.joined().utf8))

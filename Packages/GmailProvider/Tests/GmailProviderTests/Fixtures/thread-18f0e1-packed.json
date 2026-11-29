@@ -1,0 +1,89 @@
+{
+  "id": "18f0e1",
+  "historyId": "9100",
+  "messages": [
+    {
+      "id": "w1",
+      "threadId": "18f0e1",
+      "labelIds": [
+        "INBOX"
+      ],
+      "snippet": "",
+      "internalDate": "1792490400000",
+      "payload": {
+        "partId": "",
+        "mimeType": "multipart/mixed",
+        "headers": [
+          {
+            "name": "From",
+            "value": "Avi <avi@example.com>"
+          },
+          {
+            "name": "Subject",
+            "value": "Files"
+          }
+        ],
+        "parts": [
+          {
+            "partId": "0",
+            "mimeType": "text/plain",
+            "filename": "",
+            "body": {
+              "size": 2,
+              "data": "SGk"
+            }
+          },
+          {
+            "partId": "1",
+            "mimeType": "application/ms-tnef",
+            "filename": "winmail.dat",
+            "headers": [
+              {
+                "name": "Content-Disposition",
+                "value": "attachment; filename=\"winmail.dat\""
+              }
+            ],
+            "body": {
+              "size": 155,
+              "attachmentId": "ANGtnef"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "u1",
+      "threadId": "18f0e1",
+      "labelIds": [
+        "INBOX"
+      ],
+      "snippet": "",
+      "internalDate": "1792490500000",
+      "payload": {
+        "partId": "",
+        "mimeType": "multipart/mixed",
+        "headers": [
+          {
+            "name": "From",
+            "value": "Avi <avi@example.com>"
+          },
+          {
+            "name": "Subject",
+            "value": "Files"
+          }
+        ],
+        "parts": [
+          {
+            "partId": "0",
+            "mimeType": "text/plain",
+            "filename": "",
+            "body": {
+              "size": 49,
+              "data": "TG9nIGF0dGFjaGVkLgoKYmVnaW4gNjQ0IGxvZy50eHQKJTsmXUcoMEhgCmAKZW5kCg"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

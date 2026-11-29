@@ -438,10 +438,11 @@ public final class MailDatabase: Sendable {
         migrator.registerMigration("v38-watch-changes", migrate: createWatchChanges)
         migrator.registerMigration("v39-mailbox-order", migrate: orderMailboxes)
         migrator.registerMigration("v40-accounts-revision", migrate: reviseAccounts)
+        migrator.registerMigration("v41-placed-pictures", migrate: placeStoredPictures)
         // It changes no key and rebuilds no table, so foreign keys stay on through it. Left to GRDB's default, they
         // are turned off for the migration and every row of every table that has one is checked at its end.
         migrator.registerMigration(
-            "v41-counts-and-triggers", foreignKeyChecks: .immediate, migrate: indexCountsAndNarrowTriggers)
+            "v42-counts-and-triggers", foreignKeyChecks: .immediate, migrate: indexCountsAndNarrowTriggers)
         return migrator
     }
 }
