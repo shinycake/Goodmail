@@ -1,6 +1,7 @@
 import Foundation
 import MailCore
 import Testing
+import UIKit
 
 @testable import MailUI
 
@@ -215,10 +216,10 @@ struct MailboxWindowTests {
         defer { observing.cancel() }
         await waitUntil { list.rows.count == 200 }
         #expect(await list.listEveryThreadToSelect())
-        list.picked(list.rows, selecting: true)
+        list.pick(only: list.rows)
         #expect(list.window.asked == .whole)
 
-        list.picked([], selecting: true)
+        list.pick(only: [])
         #expect(list.window.asked == .newest(200), "still selecting, but nothing needs every thread")
     }
 
@@ -236,6 +237,31 @@ struct MailboxWindowTests {
         waiting.cancel()
         #expect(await waiting.value == false)
         #expect(list.window.asked == .newest(200))
+    }
+
+    /// Done may land while the store lists every thread, or before the wait for it has begun.
+    @Test(arguments: [false, true])
+    func doneAfterSelectAllPicksNothingAndLetsTheWholeMailboxGo(beforeTheWaitBegins: Bool) async throws {
+        let store = Store((0..<300).map { thread($0) })
+        let list = list(store)
+        let observing = Task { await list.observe() }
+        defer { observing.cancel() }
+        await waitUntil { list.rows.count == 200 }
+        let controller = MailboxViewController(viewModel: list)
+        controller.loadViewIfNeeded()
+        controller.setEditing(true, animated: false)
+        store.waitsForWhole = true
+
+        let selectAll = try #require(controller.navigationItem.leftBarButtonItem?.primaryAction)
+        selectAll.performWithSender(nil, target: nil)
+        if !beforeTheWaitBegins { await waitUntil { list.window.holds(.selectAll) } }
+        controller.setEditing(false, animated: false)
+        if beforeTheWaitBegins { await waitUntil { store.asked.last == .whole } }
+        store.answerWhole()
+        await controller.everyThreadWait?.value
+
+        #expect(list.selectedIDs.isEmpty)
+        #expect(list.window.asked == .newest(200), "nothing holds the whole mailbox")
     }
 
     @Test func emptyTrashTappedTwiceEmptiesItOnce() async {

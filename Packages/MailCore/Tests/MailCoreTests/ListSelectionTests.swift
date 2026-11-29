@@ -2,7 +2,7 @@ import MailCore
 import Testing
 
 /// Picking rows with a pointer and keys, as in Apple Mail: a click reads one row, ⌘ adds or removes, ⇧ extends from
-/// the anchor, and a row that leaves drops out of the pick.
+/// the anchor, and a row that leaves drops out of the pick. In Select mode on touch, a tap adds a row or takes it away.
 struct ListSelectionTests {
     private static func row(_ name: String) -> ThreadSummary.ID {
         ThreadSummary.ID(accountID: AccountID(rawValue: "a"), threadID: name)
@@ -211,6 +211,49 @@ struct ListSelectionTests {
         #expect(
             ListSelection.several([a, b], anchor: .at(a)).dropping([c]) == .several([a, b], anchor: .at(a)),
             "picked rows not listed yet stay, as Undo's on their way back")
+    }
+
+    // MARK: Select mode on touch
+
+    @Test func aTapInSelectModeAddsTheRowOrTakesItAway() {
+        let none = ListSelection.several([], anchor: nil)
+        #expect(none.tapping(b, picked: true) == .several([b], anchor: nil), "one row stays several: Select mode is on")
+        #expect(none.tapping(b, picked: true).tapping(d, picked: true) == .several([b, d], anchor: nil))
+        #expect(ListSelection.several([b, d], anchor: nil).tapping(b, picked: false) == .several([d], anchor: nil))
+        #expect(ListSelection.several([d], anchor: nil).tapping(d, picked: false) == .several([], anchor: nil))
+    }
+
+    @Test func aTapInSelectModeSaysWhereTheRowEndsUpHoweverOftenItIsTold() {
+        let picked = ListSelection.several([b], anchor: nil)
+        #expect(picked.tapping(b, picked: true) == picked)
+        #expect(picked.tapping(c, picked: false) == picked)
+    }
+
+    @Test func aTapInSelectModeStartsFromNothingWhenNothingWasSelected() {
+        #expect(ListSelection.none.tapping(b, picked: true) == .several([b], anchor: nil))
+        #expect(
+            ListSelection.reading(a).tapping(b, picked: true) == .several([b], anchor: nil),
+            "the conversation read beside the list isn't picked along")
+        #expect(ListSelection.reading(a).tapping(a, picked: false) == .several([], anchor: nil))
+    }
+
+    @Test func selectModePicksTheRowsItIsGivenAndNoOthers() {
+        #expect(ListSelection.selecting([]) == .several([], anchor: nil), "as it begins, with Select mode on")
+        #expect(ListSelection.selecting([b, a]) == .several([a, b], anchor: nil))
+    }
+
+    @Test func selectModeEndsWithNothingPicked() {
+        #expect(ListSelection.several([a, b], anchor: nil).doneSelecting == ListSelection.none)
+        #expect(ListSelection.several([], anchor: nil).doneSelecting == ListSelection.none)
+        #expect(ListSelection.reading(a).doneSelecting == .reading(a), "Select mode wasn't on")
+        #expect(ListSelection.none.doneSelecting == ListSelection.none)
+    }
+
+    @Test func noRowIsMarkedAsOpenOnceTheReaderIsBackAtTheList() {
+        #expect(ListSelection.reading(a).notReading == ListSelection.none)
+        #expect(ListSelection.none.notReading == ListSelection.none)
+        let several = ListSelection.several([a, b], anchor: nil)
+        #expect(several.notReading == several, "Select mode keeps its pick")
     }
 
     @Test func pickingTakesSeveralOrReadsOne() {

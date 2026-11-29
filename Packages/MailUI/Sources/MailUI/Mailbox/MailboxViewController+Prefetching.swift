@@ -7,7 +7,7 @@ extension MailboxViewController: UICollectionViewDataSourcePrefetching {
     public func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
         let ids = indexPaths.compactMap(dataSource.itemIdentifier(for:))
         if display.showsAvatars, let pictures = collectionView.traitCollection.senderPictures {
-            pictures.warm(ids.compactMap { threadsByID[$0]?.sender.address })
+            pictures.warm(ids.compactMap { shown[$0]?.sender.address })
         }
         viewModel.readAhead(ids, because: .visible)
     }

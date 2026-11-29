@@ -41,6 +41,9 @@ nonisolated public enum TimeSection: Hashable, Sendable {
     }
 
     /// Consecutive runs of `items` that fall in the same section. `items` must be sorted newest first.
+    ///
+    /// Sections only get older down the list, so each run's end is searched for rather than walked to: asking the
+    /// calendar about every one of 50,000 threads took most of the time grouping them did.
     public static func group<Item>(
         _ items: [Item],
         by date: (Item) -> Date,
@@ -48,15 +51,33 @@ nonisolated public enum TimeSection: Hashable, Sendable {
         calendar: Calendar
     ) -> [(section: TimeSection, items: [Item])] {
         var groups: [(section: TimeSection, items: [Item])] = []
-        for item in items {
-            let section = section(for: date(item), now: now, calendar: calendar)
-            if groups.last?.section == section {
-                groups[groups.count - 1].items.append(item)
-            } else {
-                groups.append((section, [item]))
+        var start = items.startIndex
+        while start < items.endIndex {
+            let section = section(for: date(items[start]), now: now, calendar: calendar)
+            let end = endOfRun(from: start, in: items) {
+                self.section(for: date($0), now: now, calendar: calendar) == section
             }
+            groups.append((section, Array(items[start..<end])))
+            start = end
         }
         return groups
+    }
+
+    /// Where the run that starts at `start` ends: the first index after it whose item `continues` it no longer, in
+    /// items that all continue it up to there. It strides twice as far each time until it oversteps, then halves back.
+    private static func endOfRun<Item>(from start: Int, in items: [Item], continues: (Item) -> Bool) -> Int {
+        var last = start
+        var stride = 1
+        while last + stride < items.endIndex, continues(items[last + stride]) {
+            last += stride
+            stride *= 2
+        }
+        var end = min(last + stride, items.endIndex)
+        while end - last > 1 {
+            let middle = last + (end - last) / 2
+            if continues(items[middle]) { last = middle } else { end = middle }
+        }
+        return end
     }
 
     public func title(now: Date, calendar: Calendar) -> String {

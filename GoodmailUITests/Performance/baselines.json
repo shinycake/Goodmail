@@ -30,6 +30,14 @@
         "unit": "s"
       }
     },
+    "ScrollPerformanceTests/testSelectAllWith50kThreads()": {
+      "com.apple.dt.XCTMetric_OSSignpost-SelectAll.duration": {
+        "median": 0.509872,
+        "name": "Duration (SelectAll)",
+        "polarity": "prefers smaller",
+        "unit": "s"
+      }
+    },
     "SignpostPerformanceTests/testMailboxFirstRows()": {
       "com.apple.dt.XCTMetric_OSSignpost-MailboxFirstRows.duration": {
         "median": 0.47496,

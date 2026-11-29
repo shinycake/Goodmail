@@ -1,8 +1,8 @@
 import MailCore
 
 /// The ways the list's pick changes. A desktop window picks with clicks and keys, which the reader follows; touch
-/// reports what the collection view picked, in Select mode or by opening a row, and opens threads itself. Either way
-/// the window says which row is read after an action (`MailboxViewController.mark(reading:)`).
+/// says when Select mode begins and ends and which row each tap picked in it, or which row a tap opened, and opens
+/// threads itself. Either way the window says which row is read after an action (`MailboxViewController.mark(reading:)`).
 extension MailboxViewModel {
     /// The threads' ids as the list shows them, across its sections, top to bottom.
     var rows: [ThreadSummary.ID] { sections.flatMap(\.threads).map(\.id) }
@@ -51,11 +51,32 @@ extension MailboxViewModel {
 
     // MARK: Touch
 
-    /// What the collection view picked on touch: in Select mode while `selecting`, otherwise the row it marks as open.
-    func picked(_ ids: [ThreadSummary.ID], selecting: Bool) {
-        let new: ListSelection =
-            selecting ? .several(Set(ids), anchor: nil) : ids.first.map(ListSelection.reading) ?? .none
-        pick(new, revealing: false)
+    /// Select mode picks `rows` and no others: none as it begins, and every row or none after Select All and
+    /// Deselect All.
+    func pick(only rows: [ThreadSummary.ID]) {
+        pick(.selecting(rows), revealing: false)
+    }
+
+    /// A tap in Select mode picked `row`, or with `picked` false took it away.
+    func tapped(_ row: ThreadSummary.ID, picked: Bool) {
+        pick(selection.tapping(row, picked: picked), revealing: false)
+    }
+
+    /// Select mode ended, which leaves nothing picked.
+    func doneSelecting() {
+        pick(selection.doneSelecting, revealing: false)
+    }
+
+    /// A tap while touch browses opened `row`, which shows as open from the tap on.
+    func tappedOpen(_ row: ThreadSummary.ID) {
+        pick(.reading(row), revealing: false)
+    }
+
+    /// No row shows as open any more on touch: the reader came back to the list in a narrow window, or opened a
+    /// search result, whose list marks none. The rows stay as they are, even under a filter; the window says when
+    /// the reader has closed (`markReading`).
+    func unmarkOpenRow() {
+        pick(selection.notReading, revealing: false)
     }
 
     /// Marks `id` as the conversation the window reads, or with `nil` that it reads none, without opening anything.

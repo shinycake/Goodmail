@@ -10,8 +10,8 @@ extension MailboxViewController: CommandScreen {
         if let shortcut = command.rowShortcut { return answer(to: shortcut) }
         if let filtering = answerForFilter(command) { return filtering }
         if let category = command.category {
-            guard let shown = viewModel.category else { return .notHere }
-            return .ready(perform: { [weak self] in self?.show(category) }, isOn: category == shown)
+            guard let current = viewModel.category else { return .notHere }
+            return .ready(perform: { [weak self] in self?.show(category) }, isOn: category == current)
         }
         switch command {
         case .newMessage:
@@ -54,7 +54,7 @@ extension MailboxViewController {
     fileprivate func answerForSeveral(_ command: MailCommand) -> CommandAnswer? {
         guard case .several = viewModel.selection else { return nil }
         let ids = selectedIDs
-        let threads = ids.compactMap { threadsByID[$0] }
+        let threads = ids.compactMap { shown[$0] }
         guard !threads.isEmpty, viewModel.actions != nil, ThreadMenu.Item.severalCommands.contains(command) else {
             return nil
         }

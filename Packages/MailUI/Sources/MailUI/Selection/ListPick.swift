@@ -9,14 +9,16 @@ nonisolated struct ListPick: Equatable, Sendable {
     private(set) var trail: [ThreadSummary.ID] = []
 
     /// The one transition: picks `new` among `rows`. The same pick again changes nothing, so a conversation read
-    /// keeps its trail after its row leaves.
-    mutating func pick(_ new: ListSelection, from rows: [ThreadSummary.ID]) {
+    /// keeps its trail after its row leaves. The rows are asked for only when a conversation is read: listing those of
+    /// a 50,000-thread mailbox for each row picked in Select mode showed in every tap.
+    mutating func pick(_ new: ListSelection, from rows: @autoclosure () -> [ThreadSummary.ID]) {
         guard new != selection else { return }
         selection = new
-        if case .reading(let id) = new, rows.contains(id) {
-            trail = rows
-        } else {
+        guard case .reading(let id) = new else {
             trail = []
+            return
         }
+        let rows = rows()
+        trail = rows.contains(id) ? rows : []
     }
 }
