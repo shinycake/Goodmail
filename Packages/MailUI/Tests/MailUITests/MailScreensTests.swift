@@ -262,4 +262,21 @@ struct MailScreensTests {
         #expect(!screens.show(WindowState(place: .list(reading: b)), row: nil, .quiet, in: .stack), "nor without a row")
         #expect(screens.show(WindowState(), row: nil, .quiet, in: .stack))
     }
+
+    /// The pane beside the list counts the rows picked in it, which go with that list.
+    @Test func thePickCountedBesideAListGoesWithTheList() throws {
+        let inbox = WindowState(list: .mailbox(.inbox))
+        let screens = screens(inbox, in: .columns)
+        func counted() throws -> Int {
+            try #require(try detail(of: screens).topViewController as? NoThreadViewController).selectedCount
+        }
+        screens.showPicked(3)
+        #expect(try counted() == 3)
+
+        show(inbox, on: screens, in: .columns)
+        #expect(try counted() == 3, "the same list still holds them")
+
+        show(WindowState(list: .mailbox(.starred)), on: screens, in: .columns)
+        #expect(try counted() == 0, "another list has picked none")
+    }
 }
