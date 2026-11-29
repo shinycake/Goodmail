@@ -6,7 +6,7 @@ Goodmail work on the Mac leaves three things behind, and before `scripts/cleanup
   `~/Library/Developer/CoreSimulator/Devices`, on top of the blocks it shares with the iOS runtime. Tasks used to create
   about a dozen a day and never delete them: 59 were deleted by hand between November 16 and 18, 2026, and 24 of them
   held about 8 GB.
-- Build folders on the external drive, under `/Volumes/Idan1TB/Goodmail-build`. Every worktree gets its own
+- Build folders on the external drive, under `/Volumes/Idan1TB/Goodmail-build.noindex` (the old path, `Goodmail-build`, is a link to it). Every worktree gets its own
   `DerivedData` of about 1.2 GB under `worktrees/`, and ad hoc folders such as `sanitizers/` or `crashfix/` collect
   next to them. The drive reached 187 GB.
 - Xcode's own `~/Library/Developer/Xcode/DerivedData`, on the internal disk, for builds that didn't pass
@@ -55,6 +55,22 @@ It leaves alone:
 
 Everything it deletes is a cache. The next build or `scripts/sim` call makes it again, so a deleted folder costs one
 cold build.
+
+## Test apps in Spotlight and Launchpad
+
+Every build makes apps nobody opens by hand: each check's UI test runner (`GoodmailUITests-Runner.app`) and a debug
+Goodmail for the simulator and for the Mac. Spotlight indexed them all and LaunchServices registered them, so by
+November 28, 2026 Spotlight and Launchpad listed about 40 of them, most with a broken icon. These keep them out:
+
+- The build folder's name ends in `.noindex`, which tells Spotlight to skip everything inside it.
+- `scripts/check` and `scripts/ui-suite` run `scripts/cleanup --runners` when they exit, whether the run passed, failed
+  or was stopped. It takes that checkout's UI test runners out of LaunchServices.
+- The sweep takes every idle UI test runner under the build folder out of LaunchServices, along with every registered
+  bundle there that no longer exists. Before November 28, 2026 its path pattern matched extensions (`.appex`) and
+  missed every `.app`.
+
+Spotlight keeps whatever it indexed before a folder was renamed. `mdutil -E /Volumes/Idan1TB` makes it rebuild the
+drive's index from scratch.
 
 ## What stays on the disk
 

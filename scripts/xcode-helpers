@@ -4,6 +4,8 @@
 #   check_simulator <name>                     the UDID of simulator <name>, created, slimmed and booted as needed
 #   delete_on_exit_in_worktree <udid>...       in a linked worktree, delete these simulators when the script exits
 #   shut_down_on_exit <udid>...                shut these simulators down when the script exits
+#
+# Whenever a script that sources this exits, pass or fail, the UI test runners it built leave LaunchServices too.
 
 # Every Swift warning is an error (ADR-021), but a few slip past the compiler's flag, such as ones an Objective-C
 # header downgrades, so the Mac build fails on any warning in our sources that reaches the log too.
@@ -53,8 +55,11 @@ check_simulator() {
 # deleted by a script this one ran (scripts/check runs scripts/ui-suite), and set -e still holds in the trap, where a
 # failure would turn the run's exit status into 1: so each step may fail.
 deleted_at_exit=() shut_down_at_exit=()
-release_simulators() {
+at_exit() {
     local udid
+    # A test run registers its runner (GoodmailUITests-Runner.app) with LaunchServices, and Launchpad then lists it
+    # with a broken icon until something takes it out.
+    scripts/cleanup --runners >/dev/null 2>&1 || true
     for udid in ${shut_down_at_exit[@]+"${shut_down_at_exit[@]}"}; do
         xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
     done
@@ -63,6 +68,6 @@ release_simulators() {
         xcrun simctl delete "$udid" >/dev/null 2>&1 || true
     done
 }
-trap release_simulators EXIT
+trap at_exit EXIT
 delete_on_exit_in_worktree() { [[ "$CHECK_NAME" == "Goodmail Check" ]] || deleted_at_exit+=("$@"); }
 shut_down_on_exit() { shut_down_at_exit+=("$@"); }
