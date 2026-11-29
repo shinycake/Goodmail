@@ -51,8 +51,7 @@ struct GraphTransport: Sendable {
         pageSize: Int? = nil
     ) async throws -> Data {
         guard url.absoluteString.hasPrefix(Self.baseURL.absoluteString) else { throw ProviderError.rejected }
-        var attempt = 0
-        while true {
+        return try await sendRetrying(replay: replay) {
             var request = URLRequest(url: url)
             request.httpMethod = method
             request.setValue("Bearer \(try await session.validAccessToken())", forHTTPHeaderField: "Authorization")
@@ -61,6 +60,17 @@ struct GraphTransport: Sendable {
                 request.setValue(payload.type, forHTTPHeaderField: "Content-Type")
                 request.httpBody = payload.data
             }
+            return request
+        }
+    }
+
+    /// Sends the request `request` builds, built again for each try, and tries again after a wait while Graph is
+    /// throttling or briefly down, as far as `replay` allows.
+    @discardableResult
+    func sendRetrying(replay: Replay, _ request: () async throws -> URLRequest) async throws -> Data {
+        var attempt = 0
+        while true {
+            let request = try await request()
             let (data, response) = try await gate.run { [request] in try await http.data(for: request) }
             if (200..<300).contains(response.statusCode) { return data }
             let error = GraphError(status: response.statusCode, body: String(decoding: data, as: UTF8.self))

@@ -39,16 +39,6 @@ struct OutlookComposeTests {
         #expect(request.httpBody == Self.raw.base64EncodedData())
     }
 
-    @Test func aMessageTooLargeForMIMEIsRefusedWithoutARequest() async throws {
-        let (outlook, graph) = try await signedIn()
-        let large = Data(repeating: UInt8(ascii: "a"), count: OutlookClient.mimeLimit + 1)
-        await #expect(throws: ProviderError.rejected) { try await outlook.send(large, inThread: nil) }
-        await #expect(throws: ProviderError.rejected) {
-            try await outlook.saveDraft(large, inThread: nil, replacing: nil)
-        }
-        #expect(!graph.requests.contains { $0.httpMethod == "POST" && $0.url?.host() == "graph.microsoft.com" })
-    }
-
     @Test func aMessageGraphRefusesIsRejected() async throws {
         let (outlook, _) = try await signedIn { request in
             request.graphPath == "me/sendMail" ? "status-400" : Self.mailbox(request)

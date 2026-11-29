@@ -170,8 +170,8 @@ struct MIMEContentTests {
         let files = [
             Attachment(id: "1", filename: "a.png", mimeType: "image/png", size: 1, contentID: "a@x", isInline: true)
         ]
-        #expect(InlineImages.listingUnshown(files, of: MessageBody()) == files, "nothing says the body hides it")
-        #expect(InlineImages.listingUnshown(files, of: MessageBody(html: "<p>no picture</p>"))[0].isInline == false)
+        #expect(InlineImages.placed(files, in: MessageBody()) == files, "nothing says the body hides it")
+        #expect(InlineImages.placed(files, in: MessageBody(html: "<p>no picture</p>")).first?.isInline == false)
     }
 
     @Test func aSignatureOverTheMessageIsNotAFile() {

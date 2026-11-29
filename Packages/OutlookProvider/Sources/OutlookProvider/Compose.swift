@@ -6,31 +6,43 @@ public import MailCore
 #endif
 
 /// Sending, drafts and the address book. Graph takes a whole RFC 5322 message as base64 text, so the composed MIME
-/// goes out as it is, headers and all.
+/// goes out as it is, headers and all; one too large for that goes as a draft given its files one by one.
 extension OutlookClient: DirectSending {
     /// The largest message Graph takes as MIME: a request is capped at 4 MB, and base64 grows the message by a third.
+    /// A larger one is made in parts (`createdInParts`).
     static let mimeLimit = 3_000_000
 
-    public var largestMessage: Int { Self.mimeLimit }
+    /// Outlook.com takes 20 MB of files in a message, which its MIME writes in about 27; Exchange Online takes more.
+    public var largestMessage: Int { 25_000_000 }
 
     /// Graph's `sendMail` is sent over the client's own connection for now. A background upload, as Gmail does,
     /// can follow once `answer(status:body:)` and `hasSent(messageID:)` are written for Graph.
     public var sending: Sending { .direct(self) }
 
-    /// Sends `raw`. Exchange files it in Sent Items, in the conversation its `In-Reply-To` and `References` headers
-    /// name, so the thread needs no ID of its own here and `fileSent` has nothing to do.
+    /// Sends `raw`, or a draft made from it when it is too large to send as it is. Exchange files it in Sent Items,
+    /// in the conversation its `In-Reply-To` and `References` headers name, so the thread needs no ID of its own here
+    /// and `fileSent` has nothing to do.
     public func send(_ raw: Data, inThread threadID: String?) async throws {
-        try await postMIME(raw, to: "me/sendMail")
+        if raw.count > Self.mimeLimit {
+            try await sendInParts(raw)
+        } else {
+            try await postMIME(raw, to: "me/sendMail")
+        }
     }
 
     /// Saves `raw` as a new draft, then deletes the one it replaces. Graph can't rewrite a draft from MIME, and
     /// creating first means a failure never loses the user's draft.
     @discardableResult
     public func saveDraft(_ raw: Data, inThread threadID: String?, replacing: Message.ID?) async throws -> Message.ID? {
-        let reply = try await postMIME(raw, to: "me/messages")
+        let created: String?
+        if raw.count > Self.mimeLimit {
+            created = try await createdInParts(raw)
+        } else {
+            created = try? JSONDecoder().decode(CreatedMessage.self, from: try await postMIME(raw, to: "me/messages"))
+                .id
+        }
         if let replacing { try await deleteDraft(replacing) }
-        let created = try? JSONDecoder().decode(CreatedMessage.self, from: reply)
-        return created.map { Message.ID(accountID: graph.session.accountID, messageID: $0.id) }
+        return created.map { Message.ID(accountID: graph.session.accountID, messageID: $0) }
     }
 
     /// Deletes the draft for good, as Gmail does, rather than moving it to Deleted Items. One already gone is fine.
@@ -70,7 +82,7 @@ extension OutlookClient: DirectSending {
 
     /// Graph's reply: the created message for a draft, nothing for a send.
     @discardableResult
-    private func postMIME(_ raw: Data, to path: String) async throws -> Data {
+    func postMIME(_ raw: Data, to path: String) async throws -> Data {
         guard raw.count <= Self.mimeLimit else { throw ProviderError.rejected }
         do {
             return try await graph.send(
@@ -80,9 +92,4 @@ extension OutlookClient: DirectSending {
             throw ProviderError.rejected
         }
     }
-}
-
-/// The part of a created message the next draft save needs.
-private struct CreatedMessage: Decodable {
-    let id: String
 }

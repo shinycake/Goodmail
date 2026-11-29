@@ -437,6 +437,7 @@ public final class MailDatabase: Sendable {
         migrator.registerMigration("v38-watch-changes", migrate: createWatchChanges)
         migrator.registerMigration("v39-mailbox-order", migrate: orderMailboxes)
         migrator.registerMigration("v40-accounts-revision", migrate: reviseAccounts)
+        migrator.registerMigration("v41-placed-pictures", migrate: placeStoredPictures)
         return migrator
     }
 }

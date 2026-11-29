@@ -26,25 +26,40 @@ extension MIMEPart {
     }
 
     private func leaf() -> Gathered {
-        if let piece = bodyPiece { return Gathered(pieces: [piece]) }
+        if let (piece, files) = bodyPiece { return Gathered(pieces: [piece], files: packedParts(files)) }
         // A signature over the message (`multipart/signed`) is nothing a reader opens.
-        return Self.signatures.contains(mimeType) ? Gathered() : Gathered(files: [self])
+        if Self.signatures.contains(mimeType) { return Gathered() }
+        // A `winmail.dat` is listed as the files inside it, when its bytes are here to read them from.
+        let packed = isTNEFContainer ? packedParts(packedFiles) : []
+        return Gathered(files: packed.isEmpty ? [self] : packed)
+    }
+
+    /// A `winmail.dat` whose bytes are here: named or typed as one, and a TNEF stream, as every provider reads it.
+    private var isTNEFContainer: Bool {
+        TNEF.isContainer(mimeType: mimeType, filename: filename) && data.map(TNEF.isTNEF) == true
+    }
+
+    private func packedParts(_ files: [PackedFile]) -> [MIMEPart] {
+        files.enumerated().map { packedPart($1, number: $0 + 1) }
     }
 
     private static let signatures: Set<String> = [
         "application/pkcs7-signature", "application/x-pkcs7-signature", "application/pgp-signature",
     ]
 
-    /// This part as a stretch of the body: text that isn't sent as a file and whose bytes are here.
-    private var bodyPiece: BodyPiece? {
+    /// This part as a stretch of the body: text that isn't sent as a file and whose bytes are here, and the files
+    /// written into it, which `packedFiles` reads the same way.
+    private var bodyPiece: (BodyPiece, files: [PackedFile])? {
         guard mimeType == "text/plain" || mimeType == "text/html", !isAttachmentDisposition, filename.isEmpty,
             let data
         else { return nil }
         let text = TextDecoding.string(from: data, declaredCharset: charset)
-        if mimeType == "text/html" { return .html(text) }
+        if mimeType == "text/html" { return (.html(text), []) }
+        let (plain, files) = UUEncoded.split(text)
         let type = HeaderValue(header("Content-Type") ?? "")
-        guard type.parameters["format"]?.lowercased() == "flowed" else { return .plain(text) }
-        return .plain(FlowedText.unflowed(text, deletingSpaces: type.parameters["delsp"]?.lowercased() == "yes"))
+        guard type.parameters["format"]?.lowercased() == "flowed" else { return (.plain(plain), files) }
+        let deletingSpaces = type.parameters["delsp"]?.lowercased() == "yes"
+        return (.plain(FlowedText.unflowed(plain, deletingSpaces: deletingSpaces)), files)
     }
 
     /// Each part of an alternative says the same thing in another form, the richest last. The body is the last
@@ -87,7 +102,7 @@ extension MIMEPart {
         let root = start.flatMap { start in parts.firstIndex { $0.contentID == start } } ?? parts.startIndex
         var gathered = Gathered(
             parts.enumerated().map { index, part in
-                index == root || part.contentID == nil || !part.parts.isEmpty
+                index == root || part.contentID == nil || !part.parts.isEmpty || part.isTNEFContainer
                     ? part.gathered() : Gathered(files: [part])
             })
         if gathered.pieces.count == 2 {

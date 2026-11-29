@@ -30,15 +30,17 @@ enum InlineImages {
         attachment.contentID.map { shown.contains($0.lowercased()) } ?? false
     }
 
-    /// `attachments` with the ones `body` doesn't show listed as files. Messages stored before a part's place in the
-    /// body decided this call every part with a `Content-ID` inline. A body that holds nothing, as one read
-    /// without its text is, can't say what it shows, so its files are left as they were stored.
-    static func listingUnshown(_ attachments: [Attachment], of body: MessageBody) -> [Attachment] {
-        guard attachments.contains(where: \.isInline), body.html != nil || body.plain != nil else { return attachments }
+    /// `attachments` marked inline where `body` shows them and listed where it doesn't, as `MIMEPart.content()`
+    /// marks them. Messages stored by older versions marked them by other rules: every part with a `Content-ID`
+    /// inline, or only an `image/*` one. A body that holds nothing, as one read without its text is, can't say what
+    /// it shows, so its files are left as they were stored.
+    static func placed(_ attachments: [Attachment], in body: MessageBody) -> [Attachment] {
+        guard attachments.contains(where: { $0.contentID != nil || $0.isInline }), body.html != nil || body.plain != nil
+        else { return attachments }
         let shown = body.html.map(contentIDs(shownIn:)) ?? []
         return attachments.map { attachment in
             var attachment = attachment
-            attachment.isInline = attachment.isInline && shows(attachment, in: shown)
+            attachment.isInline = shows(attachment, in: shown)
             return attachment
         }
     }

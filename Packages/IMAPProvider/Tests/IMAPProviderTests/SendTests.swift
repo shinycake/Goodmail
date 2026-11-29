@@ -56,6 +56,30 @@ struct SMTPTests {
         try await client(Self.submission).send(envelope)
     }
 
+    @Test func anAddressWhoseNameIsNotASCIIGoesOnlyAsUTF8() async throws {
+        let raw = "From: dana@icloud.com\r\nTo: דנה@xn--4dbrk0ce.co.il\r\nSubject: Hi\r\n\r\nbye"
+        let envelope = try #require(SMTPEnvelope(Data(raw.utf8)))
+        #expect(envelope.recipients == ["דנה@xn--4dbrk0ce.co.il"])
+        let login = Self.submission.split(separator: "\n").prefix(13).joined(separator: "\n")
+        let utf8 =
+            login.replacing("S: 250 AUTH PLAIN LOGIN", with: "S: 250-AUTH PLAIN LOGIN\nS: 250 SMTPUTF8")
+                + """
+
+                C: MAIL FROM:<dana@icloud.com> SMTPUTF8
+                S: 250 OK
+                C: RCPT TO:<דנה@xn--4dbrk0ce.co.il>
+                S: 250 OK
+                C: DATA
+                S: 354 Go ahead
+                C: \(raw.replacing("\r\n", with: "\\r\\n"))\\r\\n.
+                S: 250 Message accepted
+                C: QUIT
+                S: 221 Bye
+                """
+        try await client(utf8).send(envelope)
+        await #expect(throws: SMTPError.noUTF8Addresses) { try await client(login).send(envelope) }
+    }
+
     @Test func thePasswordNeverGoesOutInTheClear() async throws {
         let envelope = try #require(SMTPEnvelope(Data(Self.message.utf8)))
         let plain = "S: 220 hi\nC: EHLO goodmail.app\nS: 250-hi\nS: 250 AUTH PLAIN"

@@ -44,6 +44,8 @@ enum SMTPError: Error, Equatable {
     case refused(SMTPReply)
     /// The server doesn't offer STARTTLS, and the password never goes over a plain connection.
     case insecure
+    /// An address's own name isn't ASCII, and the server doesn't take UTF-8 (SMTPUTF8, RFC 6531).
+    case noUTF8Addresses
     case closed
     case malformed(String)
 }

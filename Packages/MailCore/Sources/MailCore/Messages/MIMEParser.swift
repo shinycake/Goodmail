@@ -11,7 +11,7 @@ extension MIMEPart {
     }
 
     /// One header of a raw message, read without taking its body apart.
-    static func header(_ name: String, ofMessage raw: Data) -> String? {
+    public static func header(_ name: String, ofMessage raw: Data) -> String? {
         MIMEEntity(Array(raw)[...]).header(name)
     }
 
@@ -49,12 +49,15 @@ extension MIMEPart {
 }
 
 /// One entity's headers and raw body (RFC 2045).
-private struct MIMEEntity {
+struct MIMEEntity {
+    /// The entity as it was sent, headers and body.
+    let raw: ArraySlice<UInt8>
     var headers: [(name: String, value: String)]
     var body: ArraySlice<UInt8>
 
     init(_ bytes: ArraySlice<UInt8>) {
         let (headerEnd, bodyStart) = Self.headerEnd(in: bytes)
+        raw = bytes
         headers = Self.headers(in: bytes[..<headerEnd])
         body = bytes[bodyStart...]
     }

@@ -16,15 +16,18 @@ public enum MIMEWriter {
         .lineLength76Characters, .endLineWithCarriageReturn, .endLineWithLineFeed,
     ]
 
+    /// The `Date:` header is written in `timeZone`, the writer's own, as every mail app writes it: a recipient's app
+    /// shows the time in theirs either way, and the offset tells them where it was sent from.
     /// `limit` is the most bytes the provider takes. Quoted pictures that would take the message past it are left
     /// out, each that still fits kept: a gap in the quote is no reason for a reply not to go. Files are never left
     /// out; a message too big with them is the provider's to refuse.
     public static func message(
-        for draft: Draft, from: Contact, date: Date, messageID: String, atMost limit: Int = .max,
-        boundary: String = "goodmail-\(UUID().uuidString)"
+        for draft: Draft, from: Contact, date: Date, in timeZone: TimeZone = .current, messageID: String,
+        atMost limit: Int = .max, boundary: String = "goodmail-\(UUID().uuidString)"
     ) -> Data {
+        let stamp = rfc5322Date(date, in: timeZone)
         let write = { (draft: Draft) in
-            written(draft, from: from, date: date, messageID: messageID, boundary: boundary)
+            written(draft, from: from, date: stamp, messageID: messageID, boundary: boundary)
         }
         let whole = write(draft)
         let pictures = shownPictures(of: draft)
@@ -42,11 +45,12 @@ public enum MIMEWriter {
         return write(fitting)
     }
 
-    private static func written(_ draft: Draft, from: Contact, date: Date, messageID: String, boundary: String) -> Data
+    private static func written(_ draft: Draft, from: Contact, date: String, messageID: String, boundary: String)
+        -> Data
     {
         var lines = [
             header("From", [mailbox(from)]),
-            "Date: \(rfc5322Date(date))",
+            "Date: \(date)",
             "Message-ID: <\(messageID)>",
             // Gmail's API sends under a Message-ID of its own and keeps this one, so a send whose answer was lost
             // can still be found among the sent mail.
