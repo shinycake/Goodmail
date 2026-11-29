@@ -116,6 +116,14 @@ struct TextDecodingTests {
         #expect(HTMLEntities.plainText(fromHTML: html) == "Goodmail 1.0 (18) is ready")
     }
 
+    @Test func onlyWhatIsAStyleSheetACommentOrAHeadIsLeftOut() {
+        #expect(HTMLEntities.plainText(fromHTML: "a<!-->b<!--->c<!-- x -->d") == "abcd", "an empty comment is whole")
+        #expect(HTMLEntities.plainText(fromHTML: "<style-guide>kept</style-guide><style\n>p{}</style>") == "kept")
+        // A reply whose own page never closes its head, above a quoted page that closes its own.
+        let reply = "<html><head><meta charset=utf-8><body>My answer<blockquote><head><title>t</title></head>quoted"
+        #expect(HTMLEntities.plainText(fromHTML: reply) == "My answerquoted")
+    }
+
     @Test func snippetEntitiesDecode() {
         #expect(HTMLEntities.decode("a &lt;b&gt; &#x41; &#65; &unknown; & done") == "a <b> A A &unknown; & done")
     }

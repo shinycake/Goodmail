@@ -19,6 +19,19 @@ struct EncodedWordsTests {
         #expect(EncodedWords.decode(header) == "שלום")
     }
 
+    /// Each Japanese word shifts into its letters and back out, so the words are read one by one.
+    @Test func wordsInACharsetThatShiftsAreEachReadWhole() {
+        #expect(
+            EncodedWords.decode("=?ISO-2022-JP?B?GyRCJDMkcyRLJEEkTxsoQg==?=\r\n =?ISO-2022-JP?B?GyRCQCQzJhsoQg==?=")
+                == "こんにちは世界")
+    }
+
+    @Test func aQuoteThatNeverClosesStillHasItsWordsDecoded() {
+        #expect(
+            EncodedWords.decodeAddresses("\"Dana =?UTF-8?B?16nXnNeV150=?= <dana@example.com>")
+                == "\"Dana שלום <dana@example.com>")
+    }
+
     @Test func wordsInDifferentCharsetsAreReadApart() {
         #expect(EncodedWords.decode("=?iso-8859-1?Q?caf=E9?= =?UTF-8?B?16nXnA==?= end") == "caféשל end")
     }

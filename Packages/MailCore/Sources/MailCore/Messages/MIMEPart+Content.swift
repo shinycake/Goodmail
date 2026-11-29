@@ -49,8 +49,9 @@ extension MIMEPart {
 
     /// Each part of an alternative says the same thing in another form, the richest last. The body is the last
     /// form with HTML and the last with plain text; the files are those of the form that is shown. The other
-    /// forms add only what isn't the body again, as an invitation's `text/calendar`: a form this app doesn't read,
-    /// such as `text/x-amp-html` or `text/enriched`, is not a file.
+    /// forms add only what the shown one lacks: a file only the plain form carries, or a form that is no body at
+    /// all, as an invitation's `text/calendar`. A form this app doesn't read, such as `text/x-amp-html` or
+    /// `text/enriched`, is not a file.
     private func alternative() -> Gathered {
         let forms = parts.map { (part: $0, gathered: $0.gathered()) }
         let rich = forms.lastIndex { $0.gathered.pieces.contains { $0.html != nil } }
@@ -60,8 +61,14 @@ extension MIMEPart {
         if let rich, let plain, rich != plain {
             gathered.pieces = [.both(plain: forms[plain].gathered.body.plain ?? "", html: gathered.body.html ?? "")]
         }
-        for (index, form) in forms.enumerated() where index != shown && form.gathered.pieces.isEmpty {
-            if form.part.parts.isEmpty, !form.part.isUnreadForm { gathered.files += form.gathered.files }
+        for (index, form) in forms.enumerated() where index != shown {
+            if !form.gathered.pieces.isEmpty {
+                gathered.files += form.gathered.files.filter { file in
+                    !gathered.files.contains { $0.filename == file.filename && $0.byteCount == file.byteCount }
+                }
+            } else if form.part.parts.isEmpty, !form.part.isUnreadForm {
+                gathered.files += form.gathered.files
+            }
         }
         return gathered
     }
@@ -72,18 +79,29 @@ extension MIMEPart {
     }
 
     /// A related's root, the part its `start` names or else its first, is the body; the parts beside it are what
-    /// the root shows, by `Content-ID`. Text beside the root with no `Content-ID` is still body, as senders that
-    /// use related for a plain and an HTML form mean it.
+    /// the root shows, by `Content-ID`. Text beside the root with no `Content-ID` is still body: senders that use
+    /// related for a plain and an HTML form mean one body in two forms, and any other text reads on after the root.
     private func related() -> Gathered {
         let start = HeaderValue(header("Content-Type") ?? "").parameters["start"]?
             .trimmingCharacters(in: CharacterSet(charactersIn: "<> "))
         let root = start.flatMap { start in parts.firstIndex { $0.contentID == start } } ?? parts.startIndex
-        return Gathered(
+        var gathered = Gathered(
             parts.enumerated().map { index, part in
                 index == root || part.contentID == nil || !part.parts.isEmpty
                     ? part.gathered() : Gathered(files: [part])
             })
+        if gathered.pieces.count == 2 {
+            switch (gathered.pieces[0], gathered.pieces[1]) {
+            case (.plain(let plain), .html(let html)), (.html(let html), .plain(let plain)):
+                gathered.pieces = [.both(plain: plain, html: html)]
+            default: break
+            }
+        }
+        return gathered
     }
+
+    /// How many bytes this part's content is: of the bytes here, or else as the server counted them.
+    private var byteCount: Int { data?.count ?? size }
 
     /// This part as a file. Whether the body shows it in place is `content()`'s to say.
     private var attachment: Attachment {
@@ -91,7 +109,7 @@ extension MIMEPart {
             id: partID,
             filename: filename.isEmpty ? unnamedFilename : filename,
             mimeType: mimeType,
-            size: data?.count ?? size,
+            size: byteCount,
             contentID: contentID,
             fetchToken: fetchToken
         )
@@ -102,7 +120,7 @@ extension MIMEPart {
     private var unnamedFilename: String {
         if mimeType == "message/rfc822" {
             // Gmail hands the attached message over as parts; IMAP and Graph as its bytes.
-            let subject = parts.first?.header("Subject") ?? data.flatMap { MIMEPart(parsing: $0).header("Subject") }
+            let subject = parts.first?.header("Subject") ?? data.flatMap { MIMEPart.header("Subject", ofMessage: $0) }
             return Draft.emlName(subject ?? "", untitled: "Message")
         }
         return Self.unnamedFilenames[mimeType] ?? "Attachment"

@@ -215,7 +215,7 @@ enum FormattingCommand: Equatable {
         guard !typed.isEmpty, !typed.contains(" ") else { return nil }
         if typed.firstMatch(of: /^[a-zA-Z][a-zA-Z0-9+.-]*:/) != nil {
             guard let url = URL(string: typed), let scheme = url.scheme?.lowercased(),
-                ["http", "https", "mailto"].contains(scheme)
+                RichText.linkSchemes.contains(scheme)
             else { return nil }
             return url
         }

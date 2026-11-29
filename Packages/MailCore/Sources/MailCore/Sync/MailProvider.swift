@@ -35,6 +35,10 @@ public protocol MailProvider: Sendable {
     /// How this provider's messages are sent: over its own connection, or as an upload that outlives the app.
     var sending: Sending { get }
 
+    /// The most bytes a message sent or saved as a draft may be, where the service says. A reply that would be
+    /// bigger goes without the pictures of its quote (`MIMEWriter.message`).
+    var largestMessage: Int { get }
+
     /// Saves an RFC 5322 message as a draft, in `threadID` when it answers one, in place of the saved draft
     /// `replacing`. A `replacing` draft that is gone is not an error: the message is saved as a new one. Returns the
     /// saved copy, for the next save to replace, or `nil` when the service doesn't say which it is.
@@ -67,6 +71,9 @@ public protocol MailProvider: Sendable {
 
 extension MailProvider {
     public func endSession() async {}
+
+    /// A service that names no limit is given the whole message, to take or refuse.
+    public var largestMessage: Int { .max }
 }
 
 public enum ProviderError: Error, Equatable {

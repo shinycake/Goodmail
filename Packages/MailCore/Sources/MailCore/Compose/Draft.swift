@@ -235,12 +235,17 @@ public struct Draft: Identifiable, Hashable, Codable, Sendable {
 
     /// What `message` says, as a draft holds it: what its writer wrote, to edit, and the conversation it quotes
     /// below that, kept as it is. The plain text of each is read from its HTML, since the message's own plain part
-    /// runs the two together, and an HTML-only message has none.
+    /// runs the two together, and an HTML-only message has none. The quote's keeps the `>` before each quoted
+    /// line, which is how a reader of the plain text tells the answer from what it answers.
     private static func written(in message: Message) -> (body: MessageBody, quote: MessageBody?) {
         guard let html = message.body.markup else { return (message.body, nil) }
         let (written, quote) = QuotedHTML.split(html)
-        let body = { (html: String) in MessageBody(html: html, plain: HTMLEntities.plainText(fromHTML: html)) }
-        return (body(written), quote.map(body))
+        let quoted = quote.map { quote in
+            MessageBody(
+                html: quote,
+                plain: ReplyText.markingQuotes(inHTML: quote).plain.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        return (MessageBody(html: written, plain: HTMLEntities.plainText(fromHTML: written)), quoted)
     }
 
     /// The subject as a file name, without the characters file systems refuse.

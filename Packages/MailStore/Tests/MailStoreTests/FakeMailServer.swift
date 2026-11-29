@@ -55,7 +55,10 @@ final class FakeMailServer: SendAsSyncing {
         var preparedSends = 0
         var sendAttempts = 0
         var fileRequests: [String] = []
+        var sourceRequests: [String] = []
         var removedDrafts: Set<String> = []
+        var largestMessage = Int.max
+        var keepsFileIDs = true
     }
 
     /// How the fake takes sends: as Gmail's uploads, or over its own connection, as iCloud's SMTP.
@@ -81,6 +84,20 @@ final class FakeMailServer: SendAsSyncing {
     var changeRequests: Int { state.withLock { $0.changeRequests } }
     /// The fetch token of each file asked for, in order.
     var fileRequests: [String] { state.withLock { $0.fileRequests } }
+    /// The ID of each message whose source was asked for, in order.
+    var sourceRequests: [String] { state.withLock { $0.sourceRequests } }
+    var largestMessage: Int { state.withLock { $0.largestMessage } }
+
+    /// Takes messages of at most `bytes` from now on, as Outlook takes 3 MB.
+    func take(atMost bytes: Int) {
+        state.withLock { $0.largestMessage = bytes }
+    }
+
+    /// Saves drafts in its own words from now on, without the header that names each file, as a service that
+    /// writes a message out again may.
+    func rewriteDrafts() {
+        state.withLock { $0.keepsFileIDs = false }
+    }
 
     /// Adds, replaces or (with `nil`) deletes a thread, recording it in history.
     func set(_ id: String, _ thread: ThreadSummary?) {
@@ -177,9 +194,10 @@ final class FakeMailServer: SendAsSyncing {
     }
 
     /// The file's ID as its bytes. An attachment without a fetch token is gone, and so is one on a draft that was
-    /// deleted or replaced.
+    /// deleted or replaced; one whose token is `refused` is not given.
     func data(for attachment: Attachment, in message: Message.ID) async throws -> Data {
         guard let token = attachment.fetchToken else { throw ProviderError.notFound }
+        guard token != "refused" else { throw ProviderError.rejected }
         try state.withLock { state in
             if state.removedDrafts.contains(message.messageID) { throw ProviderError.notFound }
             state.fileRequests.append(token)
@@ -191,6 +209,7 @@ final class FakeMailServer: SendAsSyncing {
     /// `gone` is gone, and so is a draft that was deleted or replaced.
     func source(of message: Message.ID) async throws -> Data {
         let draft = try state.withLock { state in
+            state.sourceRequests.append(message.messageID)
             if state.removedDrafts.contains(message.messageID) { throw ProviderError.notFound }
             return state.drafts[message.messageID]?.raw
         }
@@ -391,7 +410,12 @@ extension FakeMailServer {
 extension FakeMailServer {
     /// Keeps drafts by message ID; saving over one gives it a new ID, as Gmail does.
     func saveDraft(_ raw: Data, inThread threadID: String?, replacing: Message.ID?) async throws -> Message.ID? {
-        let id = state.withLock { state in
+        let id = try state.withLock { state in
+            guard raw.count <= state.largestMessage else { throw ProviderError.rejected }
+            let raw =
+                state.keepsFileIDs
+                ? raw
+                : Data(String(decoding: raw, as: UTF8.self).replacing(/X-Attachment-Id: [^\r]+\r\n/, with: "").utf8)
             if let replacing {
                 state.drafts[replacing.messageID] = nil
                 state.removedDrafts.insert(replacing.messageID)

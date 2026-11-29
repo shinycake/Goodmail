@@ -50,6 +50,28 @@ struct QuotedPictureSendTests {
         #expect(try await bench.failures().isEmpty)
     }
 
+    /// A picture is part of the quote's looks; one that can't be had is no reason for the reply to wait forever.
+    @Test func aQuotedPictureTheProviderWillNotGiveDoesNotHoldTheMessageBack() async throws {
+        try await bench.commands().send(reply(showing: "refused"), after: .zero)
+        #expect(try await bench.deliver().count == 1)
+        #expect(MIMEPart(parsing: server.sent[0].raw).parts.map(\.mimeType) == ["text/plain", "text/html"])
+    }
+
+    /// Outlook takes 3 MB: a reply to a message of screenshots is saved without them, not refused.
+    @Test func aReplyTooBigForTheProviderIsWrittenWithoutItsQuotedPictures() async throws {
+        try await bench.commands().saveDraft(reply(showing: "att-1"))
+        try await bench.deliver()
+        let whole = try #require(server.drafts["d1"]).raw
+        #expect(MIMEPart(parsing: whole).parts.map(\.mimeType) == ["text/plain", "multipart/related"])
+
+        server.take(atMost: whole.count - 1)
+        try await bench.commands().saveDraft(reply(showing: "att-1"))
+        try await bench.deliver()
+        let fitted = try #require(server.drafts["d2"]).raw
+        #expect(MIMEPart(parsing: fitted).parts.map(\.mimeType) == ["text/plain", "text/html"])
+        #expect(try await bench.failures().isEmpty)
+    }
+
     @Test func aPictureWhoseQuoteWasTakenOutIsNotFetched() async throws {
         var draft = reply(showing: "att-1")
         draft.quote = nil
@@ -125,7 +147,8 @@ struct ReopenedDraftFileTests {
         #expect(try await bench.deliver(with: sender).count == 1)
         #expect(files(in: server.sent[0].raw) == expected)
         #expect(
-            server.fileRequests == ["file", "picture"], "each fetched once, before the first save replaced the copy")
+            server.fileRequests.sorted() == ["file", "picture"],
+            "each fetched once, before the first save replaced the copy")
     }
 
     /// A launch later, or after another draft was written in between, nothing fetched is still held; the files
@@ -143,6 +166,32 @@ struct ReopenedDraftFileTests {
         try await bench.commands().send(draft, after: .zero)
         #expect(try await bench.deliver().count == 1)
         #expect(files(in: server.sent[0].raw) == expected)
+        #expect(try await bench.failures().isEmpty)
+    }
+
+    /// Exchange hands a draft back as a message it wrote out again; the files are found by name and Content-ID.
+    @Test func itsFilesAreFoundInACopyTheServiceWroteOutAgain() async throws {
+        server.rewriteDrafts()
+        var draft = try await reopened()
+        try await bench.commands().saveDraft(draft)
+        try await bench.deliver()
+        draft.body = MessageBody(html: "<div>Draft!</div>", plain: "Draft!")
+        try await bench.commands().send(draft, after: .zero)
+        #expect(try await bench.deliver().count == 1)
+        #expect(files(in: server.sent[0].raw) == expected)
+    }
+
+    /// Throwing a draft away writes nothing, so nothing of it is downloaded first.
+    @Test func throwingItAwayFetchesNothing() async throws {
+        let draft = try await reopened()
+        try await bench.commands().saveDraft(draft)
+        try await bench.deliver()
+        let fetched = server.fileRequests
+        try await bench.commands().deleteDraft(draft)
+        #expect(try await bench.deliver().count == 1)
+        #expect(server.drafts.isEmpty)
+        #expect(server.fileRequests == fetched)
+        #expect(server.sourceRequests.isEmpty)
         #expect(try await bench.failures().isEmpty)
     }
 

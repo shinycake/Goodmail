@@ -7,18 +7,27 @@ extension MIMEPart {
     /// `2`, and theirs `1.1`; a message that isn't multipart is part `1`.
     public init(parsing raw: Data) {
         let entity = MIMEEntity(Array(raw)[...])
-        self.init(entity, partID: entity.boundary == nil ? "1" : "")
+        self.init(entity, partID: entity.boundary == nil ? "1" : "", depth: 0)
     }
 
-    private init(_ entity: MIMEEntity, partID: String) {
+    /// One header of a raw message, read without taking its body apart.
+    static func header(_ name: String, ofMessage raw: Data) -> String? {
+        MIMEEntity(Array(raw)[...]).header(name)
+    }
+
+    /// Real mail nests a handful of multiparts. One nested deeper than this is made to exhaust the stack.
+    private static let deepestNesting = 32
+
+    private init(_ entity: MIMEEntity, partID: String, depth: Int) {
         let contentType = entity.contentType
         let children: [MIMEPart]
         let data: Data?
         // A multipart that names no boundary can't be split, so it is read as the text it would otherwise hide.
+        // So is one nested too deep.
         let mimeType: String
-        if let boundary = entity.boundary {
+        if let boundary = entity.boundary, depth < Self.deepestNesting {
             children = MIMEEntity.parts(of: entity.body, boundary: boundary).enumerated().map { index, child in
-                MIMEPart(child, partID: partID.isEmpty ? "\(index + 1)" : "\(partID).\(index + 1)")
+                MIMEPart(child, partID: partID.isEmpty ? "\(index + 1)" : "\(partID).\(index + 1)", depth: depth + 1)
             }
             data = nil
             mimeType = contentType.mimeType
@@ -104,16 +113,18 @@ private struct MIMEEntity {
     ]
 
     /// Unfolds continuation lines and decodes encoded words. Lines are cut at LF bytes alone, since a byte of a
-    /// header's own text can read as a line break in another charset. Header bytes that aren't ASCII, which the
-    /// standard doesn't allow and old senders write anyway, are read as UTF-8, else in the charset the entity's
-    /// Content-Type names for its text, else as Windows-1252.
+    /// header's own text can read as a line break in another charset. A header that isn't plain ASCII, which the
+    /// standard doesn't allow and old senders write anyway, is read as UTF-8, else in the charset the entity's
+    /// Content-Type names for its text, else as Windows-1252. A plain ASCII one is read as it is: in a seven-bit
+    /// charset such as UTF-7, the `+` of a date or a Message-ID would otherwise start a run of other letters.
     private static func headers(in bytes: ArraySlice<UInt8>) -> [(name: String, value: String)] {
         var fields: [(name: String, value: [UInt8])] = []
         for line in bytes.split(separator: 0x0A) {
             let trimmed = trimmingBlanks(line)
             if trimmed.isEmpty { continue }
             if line.first == 0x20 || line.first == 0x09, let last = fields.indices.last {
-                fields[last].value += [0x20] + trimmed
+                // A header folded right after its colon has nothing yet for the fold's space to stand between.
+                fields[last].value += (fields[last].value.isEmpty ? [] : [0x20]) + trimmed
             } else if let colon = trimmed.firstIndex(of: UInt8(ascii: ":")) {
                 let name = String(decoding: trimmingBlanks(trimmed[..<colon]), as: UTF8.self)
                 fields.append((name, Array(trimmingBlanks(trimmed[(colon + 1)...]))))
@@ -122,7 +133,11 @@ private struct MIMEEntity {
         let charset = fields.first { $0.name.caseInsensitiveCompare("Content-Type") == .orderedSame }
             .flatMap { HeaderValue(String(decoding: $0.value, as: UTF8.self)).parameters["charset"] }
         return fields.map { name, value in
-            let text = TextDecoding.string(from: Data(value), declaredCharset: charset)
+            let isPlain = value.allSatisfy { $0 < 0x80 && $0 != 0x1B }
+            let text =
+                isPlain
+                ? String(decoding: value, as: UTF8.self)
+                : TextDecoding.string(from: Data(value), declaredCharset: charset)
             let isAddresses = addressHeaders.contains(name.lowercased())
             return (name, isAddresses ? EncodedWords.decodeAddresses(text) : EncodedWords.decode(text))
         }

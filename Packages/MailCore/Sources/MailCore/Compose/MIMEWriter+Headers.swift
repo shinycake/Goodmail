@@ -1,19 +1,20 @@
 import Foundation
 
-/// The header fields of an outgoing message: ASCII throughout, each folded to short lines.
+/// The header fields of an outgoing message: ASCII but for an address that isn't, each folded to short lines.
 extension MIMEWriter {
     /// `name: value`, folded (RFC 5322 §2.2.3). The value is `units`, such as mailboxes, joined by `separator`, each
     /// unit its words joined by a space. A word that would take a line past 76 characters starts the next one, so a
     /// message to many people, or late in a long thread, stays far under the 998 characters a line may have, and a
     /// line with an encoded word stays within the 76 that RFC 2047 gives it. A fold falls only where the value has
-    /// a space, so the header reads back as it was written.
+    /// a space, so the header reads back as it was written, and never before an empty word, which two spaces in a
+    /// row leave: the next line would be white space alone.
     static func header(_ name: String, _ units: [[String]], separator: String = ", ") -> String {
         var header = "\(name):"
         var lineLength = header.count
         for (unitIndex, unit) in units.enumerated() {
             for (wordIndex, word) in unit.enumerated() {
                 let glue = wordIndex == 0 && unitIndex > 0 ? separator : " "
-                if unitIndex + wordIndex > 0, lineLength + glue.count + word.count > 76 {
+                if unitIndex + wordIndex > 0, !word.isEmpty, lineLength + glue.count + word.count > 76 {
                     header += glue.dropLast() + "\r\n " + word
                     lineLength = 1 + word.count
                 } else {
@@ -30,15 +31,25 @@ extension MIMEWriter {
     static func textHeader(_ name: String, _ text: String) -> String {
         let text = oneLine(text).trimmingCharacters(in: .whitespaces)
         let words = text.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
-        let fitsAsWritten = text.unicodeScalars.allSatisfy(\.isASCII) && words.allSatisfy { $0.count < 900 }
+        let fitsAsWritten = readsAsWritten(text) && words.allSatisfy { $0.count < 900 }
         return header(name, [fitsAsWritten ? words : encodedWords(text)])
     }
 
-    /// The words of `Name <address>`, the name quoted or MIME-encoded as needed.
+    /// Whether `text` reads back as itself when it is written into a header as it is: plain ASCII that doesn't
+    /// itself spell an encoded word, which a reader would decode.
+    private static func readsAsWritten(_ text: String) -> Bool {
+        text.unicodeScalars.allSatisfy(\.isASCII) && !text.contains("=?")
+    }
+
+    /// The words of `Name <address>`, the name quoted or MIME-encoded as needed. A name longer than a line is
+    /// encoded too, since encoded words break anywhere and a quoted name breaks nowhere.
     static func mailbox(_ contact: Contact) -> [String] {
-        let address = oneLine(contact.address)
+        // An address can't hold what separates one mailbox from the next, so none can bring another along.
+        let separators = CharacterSet(charactersIn: "<>,;").union(.whitespaces)
+        let address = String(
+            String.UnicodeScalarView(oneLine(contact.address).unicodeScalars.filter { !separators.contains($0) }))
         guard let name = contact.name.map(oneLine), !name.isEmpty else { return [address] }
-        if !name.unicodeScalars.allSatisfy(\.isASCII) { return encodedWords(name) + ["<\(address)>"] }
+        guard readsAsWritten(name), name.count <= 60 else { return encodedWords(name) + ["<\(address)>"] }
         let isSpecial = name.rangeOfCharacter(from: CharacterSet(charactersIn: "()<>[]:;@\\,.\"")) != nil
         return [isSpecial ? QuotedString.quoted(name) : name, "<\(address)>"]
     }
@@ -70,16 +81,17 @@ extension MIMEWriter {
         return words.map { "=?UTF-8?B?\(Data($0.utf8).base64EncodedString())?=" }
     }
 
-    /// A part's `Content-Type` and `Content-Disposition` lines, each naming the file. A name that is plain ASCII is
-    /// quoted. Any other goes as encoded words in `name`, which the standard doesn't give a parameter but every
-    /// reader takes, and as RFC 2231's `filename*` in the disposition, which the standard does give.
+    /// A part's `Content-Type` and `Content-Disposition` lines, each naming the file. A name that is plain ASCII and
+    /// fits on a line is quoted. Any other goes as encoded words in `name`, which the standard doesn't give a
+    /// parameter but every reader takes, and as RFC 2231's `filename*` in the disposition, which the standard does
+    /// give; both break over as many lines as the name needs.
     static func fileHeaders(type: String, disposition: String, filename: String) -> [String] {
         // A type that isn't `type/subtype` in plain tokens would break the header it is written into.
         let type =
             type.wholeMatch(of: /[A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+/) == nil
             ? "application/octet-stream" : type
         let filename = oneLine(filename)
-        if filename.unicodeScalars.allSatisfy({ $0.isASCII && $0 != "\"" && $0 != "\\" }) {
+        if readsAsWritten(filename), filename.count <= 60, !filename.contains(where: { $0 == "\"" || $0 == "\\" }) {
             return [
                 "Content-Type: \(type);\r\n name=\"\(filename)\"",
                 "Content-Disposition: \(disposition);\r\n filename=\"\(filename)\"",
@@ -91,7 +103,7 @@ extension MIMEWriter {
         ]
     }
 
-    /// RFC 2231's `name*=UTF-8''…` for a value that isn't plain ASCII, continued over several lines
+    /// RFC 2231's `name*=UTF-8''…` for a value that isn't plain ASCII or is long, continued over several lines
     /// (`name*0*=UTF-8''…; name*1*=…`) when it is long.
     static func extendedParameter(_ name: String, _ value: String) -> String {
         let unreserved = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~".utf8)
@@ -111,8 +123,11 @@ extension MIMEWriter {
             .joined(separator: ";\r\n ")
     }
 
-    static func angled(_ id: String) -> String {
-        let id = oneLine(id)
+    /// A message's ID as a reply names the message it answers, or `nil` for one too long for any line, which a
+    /// server would refuse the reply over: an ID can't be folded, and none made in good faith is that long.
+    static func reference(_ id: String) -> String? {
+        let id = oneLine(id).trimmingCharacters(in: .whitespaces)
+        guard !id.isEmpty, id.count <= 900 else { return nil }
         return id.hasPrefix("<") ? id : "<\(id)>"
     }
 

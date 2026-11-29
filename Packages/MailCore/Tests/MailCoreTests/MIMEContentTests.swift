@@ -114,7 +114,64 @@ struct MIMEContentTests {
         ).content()
         #expect(content.body.html == "<img src='cid:a@x'>")
         #expect(content.attachments.map(\.id) == ["1", "3"])
-        #expect(content.attachments[0].isInline)
+        #expect(content.attachments.first?.isInline == true)
+    }
+
+    /// Some senders use related where they mean alternative: the message is said once, in two forms.
+    @Test func aRelatedThatHoldsAPlainAndAnHTMLFormIsOneBody() {
+        let content = multipart(
+            "related",
+            [
+                text("text/plain", "Hello", id: "1"), text("text/html", "<p>Hello</p><img src=cid:a@x>", id: "2"),
+                file("image/png", name: "a.png", id: "3", contentID: "a@x"),
+            ]
+        ).content()
+        #expect(content.body == MessageBody(html: "<p>Hello</p><img src=cid:a@x>", plain: "Hello"))
+        #expect(content.attachments.map(\.isInline) == [true])
+    }
+
+    @Test func aPictureTheBodyShowsIsInlineWhateverItsTypeIsCalled() {
+        let content = multipart(
+            "related",
+            [
+                text("text/html", "<img src=\"cid:Photo@X\">"),
+                file("application/octet-stream", name: "photo.jpg", id: "2", contentID: "photo@x"),
+            ]
+        ).content()
+        #expect(content.attachments.map(\.isInline) == [true])
+    }
+
+    /// The plain form of an alternative can be the only one that carries a file.
+    @Test func aFileOnlyTheUnshownFormCarriesIsStillListed() {
+        let report = file("application/pdf", name: "report.pdf", id: "1.2")
+        let content = multipart(
+            "alternative",
+            [
+                multipart("mixed", [text("text/plain", "Hello"), report]),
+                multipart(
+                    "mixed",
+                    [
+                        text("text/html", "<p>Hello</p>"), file("application/pdf", name: "report.pdf", id: "2.2"),
+                        file("text/csv", name: "data.csv", id: "2.3"),
+                    ]),
+            ]
+        ).content()
+        #expect(content.body == MessageBody(html: "<p>Hello</p>", plain: "Hello"))
+        #expect(content.attachments.map(\.id) == ["2.2", "2.3"], "the same file in both forms is listed once")
+
+        let plainOnly = multipart(
+            "alternative",
+            [multipart("mixed", [text("text/plain", "Hello"), report]), text("text/html", "<p>Hello</p>")]
+        ).content()
+        #expect(plainOnly.attachments.map(\.id) == ["1.2"])
+    }
+
+    @Test func aBodyReadWithoutItsWordsLeavesItsFilesAsTheyWereMarked() {
+        let files = [
+            Attachment(id: "1", filename: "a.png", mimeType: "image/png", size: 1, contentID: "a@x", isInline: true)
+        ]
+        #expect(InlineImages.listingUnshown(files, of: MessageBody()) == files, "nothing says the body hides it")
+        #expect(InlineImages.listingUnshown(files, of: MessageBody(html: "<p>no picture</p>"))[0].isInline == false)
     }
 
     @Test func aSignatureOverTheMessageIsNotAFile() {

@@ -47,7 +47,76 @@ struct RichTextReadingTests {
     @Test func aBlockThatWrapsOthersIsNotALineOfItsOwn() {
         let text = RichText(html: #"<div dir="rtl"><div>שלום</div><div>עולם</div></div><div></div><div>סוף</div>"#)
         #expect(text.paragraphs.map(\.text) == ["שלום", "עולם", "סוף"])
-        #expect(text.paragraphs.map(\.direction) == [.rightToLeft, .auto, .auto])
+        #expect(text.paragraphs.map(\.direction) == [.rightToLeft, .rightToLeft, .auto])
+    }
+
+    /// Gmail wraps a whole draft in one `<div dir="rtl">`; every line in it reads that way, not only the first.
+    @Test func everyLineInsideABlockReadsInTheDirectionItStates() {
+        let html = #"<div dir="rtl">שלום<div>hello second</div><div dir="ltr">third</div>fourth</div>after"#
+        #expect(
+            RichText(html: html).paragraphs.map(\.direction) == [
+                .rightToLeft, .rightToLeft, .leftToRight, .rightToLeft, .auto,
+            ])
+        let quote = RichText(html: #"<blockquote dir="rtl"><div>מצוטט</div></blockquote><div data-dir="rtl">x</div>"#)
+        #expect(quote.paragraphs.map(\.direction) == [.rightToLeft, .auto])
+    }
+
+    /// Outlook for Windows writes every list item this way.
+    @Test func declarationsAndConditionalCommentsHoldNoWords() {
+        let item = "<p class=MsoListParagraph><![if !supportLists]><span>1.</span><![endif]>Item one</p>"
+        #expect(lines(item) == ["1.Item one"])
+        #expect(lines("<!DOCTYPE html><?xml version=\"1.0\"?><div>x</div>") == ["x"])
+    }
+
+    @Test func aLessThanSignThatStartsNoTagIsText() {
+        #expect(lines("<div>1 < 2 and a <3 b</div>") == ["1 < 2 and a <3 b"])
+    }
+
+    @Test func preformattedTextKeepsItsLines() {
+        let signature = "<div>Bye</div><pre class=\"moz-signature\">\n-- \r\nDana\n\n  Goodmail\n</pre><div>after</div>"
+        #expect(lines(signature) == ["Bye", "-- ", "Dana", "", "  Goodmail", "after"])
+    }
+
+    @Test func tableCellsStayApartAndOtherBlocksAreLinesOfTheirOwn() {
+        #expect(
+            lines("<table><tr><td>Name</td><td>Dana</td></tr><tr><th>Team</th><td>Mail</td></tr></table>") == [
+                "Name Dana", "Team Mail",
+            ])
+        #expect(
+            lines("<center>a</center>b<hr>c<address>d</address><dl><dt>e</dt><dd>f</dd></dl>") == [
+                "a", "b", "c", "d", "e", "f",
+            ])
+    }
+
+    /// Outlook wraps its source right before a tag; the space that break stands for is not part of the link.
+    @Test func theSpaceALineBreakStandsForIsFormattedAsTheWordsBeforeIt() {
+        let link = URL(string: "https://example.com/doc")
+        let text = RichText(html: "<div>please see\r\n<a href=https://example.com/doc>the doc</a>\r\nthanks</div>")
+        #expect(
+            text.paragraphs == [
+                Paragraph(runs: [Run(text: "please see "), Run(text: "the doc", link: link), Run(text: " thanks")])
+            ])
+    }
+
+    @Test func aLinkLeadsOnlyToTheWebOrAnAddress() {
+        let text = RichText(
+            html:
+                "<a href=\"javascript:alert(1)\">a</a><a href=\"file:///etc/passwd\">b</a><a href=\"MAILTO:d@x.co\">c</a>"
+        )
+        #expect(
+            text.paragraphs == [Paragraph(runs: [Run(text: "ab"), Run(text: "c", link: URL(string: "MAILTO:d@x.co"))])])
+    }
+
+    @Test func aClosingTagThatNothingOpenedClosesNothing() {
+        let text = RichText(html: "<div>a</b><b>b</b>c</div>")
+        #expect(
+            text.paragraphs == [Paragraph(runs: [Run(text: "a"), Run(text: "b", styles: [.bold]), Run(text: "c")])])
+    }
+
+    /// A soft line break pasted from Notes or Pages is the text's own, and comes back from a draft set aside.
+    @Test func lineSeparatorsTypedInALineAreKept() {
+        let text = RichText([Paragraph(runs: [Run(text: "one\u{2028}two\u{85}three")])])
+        #expect(RichText(html: text.html) == text)
     }
 
     @Test func wordsAfterABlockStartTheirOwnParagraph() {
@@ -84,6 +153,11 @@ struct RichTextReadingTests {
             """
         let text = RichText(html: html)
         #expect(text.paragraphs.map(\.text) == ["Hello big world", "Bye"])
+    }
+
+    @Test func aSourceLineBreakIsASpaceBetweenWordsAndNothingAtAParagraphsEnds() {
+        let html = "<div>\n  Hello\n</div>\n<p>one <b>two</b>\n<i>three</i>\nfour\n\n five\n</p>\n"
+        #expect(lines(html) == ["Hello", "one two three four five"])
     }
 
     @Test func spacesTypedInALineAreKept() {

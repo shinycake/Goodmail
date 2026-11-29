@@ -8,18 +8,34 @@ public enum TextDecoding {
     /// which never fails. Only a charset whose bytes would pass for UTF-8 without being it is read first.
     public static func string(from data: Data, declaredCharset: String?) -> String {
         let charset = declaredCharset.map(normalized)
+        return validText(from: data, in: charset, orCutShort: true)
+            ?? String(data: data, encoding: .windowsCP1252) ?? String(data: data, encoding: .isoLatin1) ?? ""
+    }
+
+    /// `data` as `string(from:declaredCharset:)` reads it, or `nil` when it is neither valid UTF-8 nor valid in the
+    /// declared charset, where that function would fall back to reading it as Western text.
+    static func validString(from data: Data, declaredCharset: String?) -> String? {
+        validText(from: data, in: declaredCharset.map(normalized), orCutShort: false)
+    }
+
+    private static func validText(from data: Data, in charset: String?, orCutShort: Bool) -> String? {
         if let charset, passesForUTF8(data, in: charset), let text = string(from: data, charset: charset) {
             return text
         }
-        if let text = String(data: data, encoding: .utf8) ?? utf8CutShort(data, declaredCharset: charset) {
-            return text
-        }
-        if let charset, let text = string(from: data, charset: charset) { return text }
-        return String(data: data, encoding: .windowsCP1252) ?? String(data: data, encoding: .isoLatin1) ?? ""
+        if let text = String(data: data, encoding: .utf8) { return text }
+        if orCutShort, let text = utf8CutShort(data, declaredCharset: charset) { return text }
+        return charset.flatMap { string(from: data, charset: $0) }
     }
 
     private static func string(from data: Data, charset: String) -> String? {
         encoding(named: charset).flatMap { String(data: data, encoding: $0) }
+    }
+
+    /// Whether the charset `label` names switches alphabets with escape sequences, as ISO-2022-JP, HZ and UTF-7 do.
+    /// Their bytes are all ASCII, and text in one is only whole once it has switched back.
+    static func isStateful(_ label: String) -> Bool {
+        let charset = normalized(label)
+        return charset.hasPrefix("iso-2022-") || charset == "hz-gb-2312" || charset == "utf-7"
     }
 
     /// Whether `data` in `charset` is bytes that UTF-8 would read too, as something else: the seven-bit charsets
@@ -65,8 +81,13 @@ public enum TextDecoding {
         let lower = label.trimmingCharacters(in: CharacterSet(charactersIn: "\"' \t")).lowercased()
         if let name = aliases[lower] { return name }
         if lower.hasPrefix("iso-8859-8") { return "iso-8859-8" }
-        // `cp1255`, `cp-1255`, `win-1255` and `windows1255` all mean `windows-1255`.
-        if let page = lower.wholeMatch(of: /(?:cp-?|win-?|windows|x-cp)(125[0-8])/) { return "windows-\(page.1)" }
+        // `cp1255`, `cp-1255`, `win-1255`, `windows1255` and `x-cp1255` all mean `windows-1255`.
+        for prefix in ["cp-", "cp", "win-", "windows", "win", "x-cp"] where lower.hasPrefix(prefix) {
+            let page = lower.dropFirst(prefix.count)
+            if page.count == 4, page.hasPrefix("125"), page.last.map({ ("0"..."8").contains($0) }) == true {
+                return "windows-\(page)"
+            }
+        }
         return lower
     }
 

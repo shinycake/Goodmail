@@ -16,10 +16,34 @@ public enum MIMEWriter {
         .lineLength76Characters, .endLineWithCarriageReturn, .endLineWithLineFeed,
     ]
 
+    /// `limit` is the most bytes the provider takes. Quoted pictures that would take the message past it are left
+    /// out, each that still fits kept: a gap in the quote is no reason for a reply not to go. Files are never left
+    /// out; a message too big with them is the provider's to refuse.
     public static func message(
-        for draft: Draft, from: Contact, date: Date, messageID: String,
+        for draft: Draft, from: Contact, date: Date, messageID: String, atMost limit: Int = .max,
         boundary: String = "goodmail-\(UUID().uuidString)"
     ) -> Data {
+        let write = { (draft: Draft) in
+            written(draft, from: from, date: date, messageID: messageID, boundary: boundary)
+        }
+        let whole = write(draft)
+        let pictures = shownPictures(of: draft)
+        guard whole.count > limit, !pictures.isEmpty else { return whole }
+        var fitting = draft
+        fitting.inlineImages = []
+        var room = limit - write(fitting).count
+        for picture in pictures {
+            // What the picture adds: its bytes as base64 lines, and at most this much of headers.
+            let cost = (picture.data?.count ?? 0) * 7 / 5 + 1000
+            guard cost <= room else { continue }
+            room -= cost
+            fitting.inlineImages.append(picture)
+        }
+        return write(fitting)
+    }
+
+    private static func written(_ draft: Draft, from: Contact, date: Date, messageID: String, boundary: String) -> Data
+    {
         var lines = [
             header("From", [mailbox(from)]),
             "Date: \(rfc5322Date(date))",
@@ -33,8 +57,9 @@ public enum MIMEWriter {
             lines.append(header(name, contacts.map(mailbox), separator: ", "))
         }
         lines.append(textHeader("Subject", draft.subject))
-        if let inReplyTo = draft.inReplyTo { lines.append("In-Reply-To: \(angled(inReplyTo))") }
-        if !draft.references.isEmpty { lines.append(header("References", [draft.references.map(angled)])) }
+        if let inReplyTo = draft.inReplyTo.flatMap(reference) { lines.append(header("In-Reply-To", [[inReplyTo]])) }
+        let references = draft.references.compactMap(reference)
+        if !references.isEmpty { lines.append(header("References", [references])) }
         lines.append("MIME-Version: 1.0")
         lines += content(of: draft, boundary: boundary).lines
         lines.append("")
@@ -59,6 +84,8 @@ public enum MIMEWriter {
         }
     }
 
+    /// The boundaries all start with `boundary` and end each in its own way, so none is the start of another: a
+    /// reader that matches boundaries by how they start (RFC 2046 §5.1.1 warns of them) still tells them apart.
     private static func content(of draft: Draft, boundary: String) -> Part {
         var forms = [text("plain", plainText(draft)), text("html", html(draft))]
         // Forwarded files and quoted pictures are fetched before the message is written; any still missing are
@@ -71,12 +98,12 @@ public enum MIMEWriter {
                 subtype: "related", parameters: ["type=\"text/html\""], boundary: "\(boundary)-rel",
                 parts: [forms[1]] + pictures)
         }
+        let alternative = Part.multipart(subtype: "alternative", boundary: "\(boundary)-alt", parts: forms)
         let files = draft.attachments.compactMap { attachment in
             attachment.data.map { file(attachment, $0, disposition: "attachment", contentID: nil) }
         }
-        guard !files.isEmpty else { return .multipart(subtype: "alternative", boundary: boundary, parts: forms) }
-        let alternative = Part.multipart(subtype: "alternative", boundary: "\(boundary)-alt", parts: forms)
-        return .multipart(subtype: "mixed", boundary: boundary, parts: [alternative] + files)
+        guard !files.isEmpty else { return alternative }
+        return .multipart(subtype: "mixed", boundary: "\(boundary)-mix", parts: [alternative] + files)
     }
 
     /// The draft's pictures that its HTML shows, each by a `Content-ID` that can be written in a header. A picture
@@ -136,11 +163,7 @@ public enum MIMEWriter {
     /// The draft as one HTML page: what was written, then the quote. The style sheets a forwarded message brings
     /// go in the head, where every reader that takes style sheets looks for them.
     static func html(_ draft: Draft) -> String {
-        var styles = ""
-        let quote = (draft.quote?.html.map { "<br>\($0)" } ?? "").replacing(QuotedHTML.styleSheet) { sheet in
-            styles += sheet.output
-            return ""
-        }
+        let (styles, quote) = QuotedHTML.takingStyleSheets(from: draft.quote?.html.map { "<br>\($0)" } ?? "")
         return
             "<!doctype html><html><head><meta charset=\"utf-8\">\(styles)</head><body>\(draft.body.html ?? "")\(quote)</body></html>"
     }

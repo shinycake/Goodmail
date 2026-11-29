@@ -12,8 +12,11 @@ final class CIDSchemeHandler: NSObject, WKURLSchemeHandler {
         let key = ObjectIdentifier(task)
         let contentID = (task.request.url?.absoluteString.dropFirst("cid:".count)).map(String.init)?
             .removingPercentEncoding
-        guard let message, let attachmentData,
-            let attachment = message.attachments.first(where: { $0.contentID == contentID })
+        // A Content-ID names its part whatever its letters' case, as `InlineImages` reads it.
+        guard let message, let attachmentData, let contentID,
+            let attachment = message.attachments.first(where: {
+                $0.contentID?.caseInsensitiveCompare(contentID) == .orderedSame
+            })
         else {
             task.didFailWithError(URLError(.fileDoesNotExist))
             return

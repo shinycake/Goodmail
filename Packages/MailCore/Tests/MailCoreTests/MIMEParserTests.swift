@@ -83,17 +83,40 @@ struct MIMEParserTests {
         #expect(attachments.isEmpty)
     }
 
-    @Test func contentReadsTheBodyAndAttachments() {
+    @Test func contentReadsTheBodyAndAttachments() throws {
         let (body, attachments) = parse(Self.mixed).content()
         #expect(body.html == #"<p dir="auto">שלום</p>"#)
         #expect(body.plain == "café and a long line that wraps here")
-        #expect(attachments.map(\.id) == ["2", "3"])
+        try #require(attachments.map(\.id) == ["2", "3"])
         #expect(attachments[0].filename == "דוח.pdf")
         #expect(attachments[0].mimeType == "application/pdf")
         #expect(attachments[0].size == 13)
         #expect(attachments[1].contentID == "logo@x")
         #expect(!attachments[1].isInline, "the body doesn't show it, so it is a file to list")
         #expect(attachments[1].filename == "logo.png")
+    }
+
+    @Test func aHeaderFoldedRightAfterItsColonStartsWithItsFirstWord() {
+        let message = parse(["Subject:", " Quarterly", " plan", "Message-ID:", "\t<m1@example.com>", "", "Hi"])
+        #expect(message.header("Subject") == "Quarterly plan")
+        #expect(message.header("Message-ID") == "<m1@example.com>")
+    }
+
+    /// In UTF-7 a `+` starts a run of other letters; a header of plain ASCII is read as it is written.
+    @Test func plainHeadersAreNotReadInTheBodysCharset() {
+        let message = parse([
+            "Date: Mon, 1 Jan 2026 10:00:00 +0200", "Message-ID: <a+b-c@example.com>",
+            "Content-Type: text/plain; charset=utf-7", "", "Hi",
+        ])
+        #expect(message.header("Date") == "Mon, 1 Jan 2026 10:00:00 +0200")
+        #expect(message.header("Message-ID") == "<a+b-c@example.com>")
+    }
+
+    @Test func anAttachedMessageIsNamedFromItsHeadersAlone() {
+        let attached =
+            "Subject: Plan\r\nContent-Type: multipart/mixed; boundary=x\r\n\r\n--x\r\nSubject: Not this\r\n\r\n"
+        #expect(MIMEPart.header("Subject", ofMessage: Data(attached.utf8)) == "Plan")
+        #expect(MIMEPart.header("Subject", ofMessage: Data("no headers here".utf8)) == nil)
     }
 
     @Test func aSinglePartMessageIsPartOne() {

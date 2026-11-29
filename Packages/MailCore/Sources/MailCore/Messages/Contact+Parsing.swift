@@ -16,31 +16,41 @@ extension Contact {
 }
 
 /// One mailbox of an address list while it is read.
-private struct MailboxText {
-    /// The display name's words, quoted or not: the ones before the address in angle brackets.
-    var words: [String] = []
-    /// The mailbox as written, without its comments: the address itself when no angle brackets hold one.
-    var written = ""
-    /// What the angle brackets hold.
-    var angled: String?
-    var comments: [String] = []
+private enum MailboxText {
+    /// No angle brackets yet. The words may turn out to be a display name, or be the address itself: `written` is
+    /// the mailbox as written, without its comments.
+    case words([String], written: String)
+    /// The angle brackets gave the address, and the words before them are the name. Words after them are no part
+    /// of either.
+    case addressed(name: [String], address: String)
 
-    mutating func add(word: String, written: Substring) {
-        if angled == nil { words.append(word) }
-        self.written += written
+    static let empty = MailboxText.words([], written: "")
+
+    mutating func add(word: String, written text: Substring) {
+        guard case .words(let words, let written) = self else { return }
+        self = .words(words + [word], written: written + text)
+    }
+
+    /// Takes `address`, what a pair of angle brackets holds, unless an earlier pair already gave one.
+    mutating func add(address: String) -> Bool {
+        guard case .words(let words, _) = self else { return false }
+        self = .addressed(name: words, address: address)
+        return true
     }
 
     /// `nil` for a mailbox with nothing in it, as after a list's last comma. Text without angle brackets is an
     /// address whatever it holds, so what a writer has typed so far can be shown and checked. Where there is no
     /// name, a comment gives it, as in the old form `a@b.c (Name)`.
-    var contact: Contact? {
+    func contact(comments: [String]) -> Contact? {
         let comment = comments.first { !$0.isEmpty }
-        if let angled {
-            let name = words.joined(separator: " ")
-            return Contact(name: name.isEmpty ? comment : name, address: angled)
+        switch self {
+        case .addressed(let words, let address):
+            let name = words.filter { !$0.isEmpty }.joined(separator: " ")
+            return Contact(name: name.isEmpty ? comment : name, address: address)
+        case .words(_, let written):
+            let address = written.trimmingCharacters(in: .whitespaces)
+            return address.isEmpty ? nil : Contact(name: comment, address: address)
         }
-        let address = written.trimmingCharacters(in: .whitespaces)
-        return address.isEmpty ? nil : Contact(name: comment, address: address)
     }
 }
 
@@ -48,41 +58,45 @@ private struct MailboxText {
 /// read as text.
 private struct MailboxList {
     private(set) var contacts: [Contact] = []
-    private var mailbox = MailboxText()
+    private var mailbox = MailboxText.empty
+    private var comments: [String] = []
 
     /// With `splitting` off the text is one mailbox, and its commas and semicolons are text.
     init(_ text: String, splitting: Bool) {
         // Only a list that closes a group with a semicolon opens one with a colon; elsewhere a colon is text.
         let hasGroups = splitting && text.contains(";")
+        var marks = AddressMarks(text)
         var rest = text[...]
         while let first = rest.first {
             let afterFirst = rest.index(after: rest.startIndex)
-            if first == "\"", let close = QuotedString.closingQuote(in: rest) {
+            if first == "\"", let close = marks.closingQuote(in: rest) {
                 mailbox.add(word: QuotedString.unescaped(rest[afterFirst..<close]), written: rest[...close])
                 rest = rest[rest.index(after: close)...]
             } else if first == "\"" {
                 // A quote that never closes quotes nothing.
                 rest = rest[afterFirst...]
-            } else if first == "(", let close = Self.closingParenthesis(in: rest) {
-                mailbox.comments.append(
-                    QuotedString.unescaped(rest[afterFirst..<close]).trimmingCharacters(in: .whitespaces))
+            } else if first == "(", let close = marks.closingParenthesis(in: rest) {
+                comments.append(QuotedString.unescaped(rest[afterFirst..<close]).trimmingCharacters(in: .whitespaces))
                 rest = rest[rest.index(after: close)...]
-            } else if first == "<", mailbox.angled == nil, let close = Self.closingAngle(in: rest) {
-                mailbox.angled = rest[afterFirst..<close].trimmingCharacters(in: .whitespaces)
+            } else if first == "<", let close = marks.closingAngle(in: rest),
+                mailbox.add(address: rest[afterFirst..<close].trimmingCharacters(in: .whitespaces))
+            {
                 rest = rest[rest.index(after: close)...]
             } else if splitting, first == "," || first == ";" {
                 endMailbox()
                 rest = rest[afterFirst...]
             } else if first.isWhitespace {
-                mailbox.written.append(first)
+                mailbox.add(word: "", written: rest[..<afterFirst])
                 rest = rest[afterFirst...]
             } else {
                 // A word runs to the next mark. Its first character is text even when it is a mark that didn't close.
                 let end = rest[afterFirst...].firstIndex { Self.endsWord($0, splitting: splitting) } ?? rest.endIndex
                 var word = rest[..<end]
-                if hasGroups, let colon = word.firstIndex(of: ":") {
+                // A colon inside square brackets is an address literal's, as in `user@[IPv6:2001:db8::1]`.
+                if hasGroups, let colon = word.firstIndex(of: ":"), !word[..<colon].contains("[") {
                     // The words up to here name the group, and are no one's name.
-                    mailbox = MailboxText()
+                    mailbox = .empty
+                    comments = []
                     word = word[word.index(after: colon)...]
                 }
                 if !word.isEmpty { mailbox.add(word: String(word), written: word) }
@@ -97,42 +111,67 @@ private struct MailboxList {
     }
 
     private mutating func endMailbox() {
-        if let contact = mailbox.contact { contacts.append(contact) }
-        mailbox = MailboxText()
+        if let contact = mailbox.contact(comments: comments) { contacts.append(contact) }
+        mailbox = .empty
+        comments = []
     }
+}
 
-    /// The parenthesis that closes the comment `text` starts with; comments nest.
-    private static func closingParenthesis(in text: Substring) -> Substring.Index? {
-        var depth = 0
+/// Where the quotes, comments and angle brackets of an address header close. A mark that doesn't close is looked
+/// for once: after the first quote or angle bracket found open to the end, no later one can close either, and the
+/// comments are paired in one pass. So a header made of thousands of open marks is read once, not once per mark.
+struct AddressMarks {
+    /// Each comment's opening parenthesis and the one that closes it; comments nest.
+    private let commentEnds: [String.Index: String.Index]
+    private var quotesClose = true
+    private var anglesClose = true
+
+    init(_ text: String) {
+        var ends: [String.Index: String.Index] = [:]
+        var open: [String.Index] = []
         var index = text.startIndex
         while index < text.endIndex {
             switch text[index] {
-            case "\\": index = text.index(index, offsetBy: 2, limitedBy: text.endIndex) ?? text.endIndex
-            case "(":
-                depth += 1
-                index = text.index(after: index)
-            case ")":
-                depth -= 1
-                if depth == 0 { return index }
-                index = text.index(after: index)
-            default: index = text.index(after: index)
+            case "\\":
+                // A backslash takes the next character as text.
+                index = text.index(index, offsetBy: 2, limitedBy: text.endIndex) ?? text.endIndex
+                continue
+            case "(": open.append(index)
+            case ")": if let opened = open.popLast() { ends[opened] = index }
+            default: break
             }
+            index = text.index(after: index)
         }
-        return nil
+        commentEnds = ends
+    }
+
+    /// The parenthesis that closes the comment `text` starts with.
+    func closingParenthesis(in text: Substring) -> Substring.Index? {
+        commentEnds[text.startIndex]
+    }
+
+    /// The quote that closes the quoted string `text` starts with.
+    mutating func closingQuote(in text: Substring) -> Substring.Index? {
+        guard quotesClose else { return nil }
+        let close = QuotedString.closingQuote(in: text)
+        quotesClose = close != nil
+        return close
     }
 
     /// The bracket that closes the address `text` starts with. One inside quotes, as in `<"a>b"@example.com>`, is
     /// part of the address.
-    private static func closingAngle(in text: Substring) -> Substring.Index? {
+    mutating func closingAngle(in text: Substring) -> Substring.Index? {
+        guard anglesClose else { return nil }
         var rest = text.dropFirst()
         while let first = rest.first {
             if first == ">" { return rest.startIndex }
-            if first == "\"", let close = QuotedString.closingQuote(in: rest) {
+            if first == "\"", let close = closingQuote(in: rest) {
                 rest = rest[rest.index(after: close)...]
             } else {
                 rest = rest.dropFirst()
             }
         }
+        anglesClose = false
         return nil
     }
 }

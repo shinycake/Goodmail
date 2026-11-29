@@ -8,8 +8,9 @@ public enum EncodedWords {
     }
 
     /// `header` with its encoded words as the text they stand for. Words in a row, with only folding between them,
-    /// are one stretch of bytes when they share a charset: senders cut long text wherever a word fills up, even
-    /// inside a character, so each word alone needn't be whole text.
+    /// are read as one stretch of bytes when they share a charset: senders cut long text wherever a word fills up,
+    /// even inside a character, so each word alone needn't be whole text. Where the stretch isn't text as one, or
+    /// its charset is one whose words each stand alone, each word is read on its own (`Run.text`).
     public static func decode(_ header: String) -> String {
         guard header.contains("=?") else { return header }
         var result = ""
@@ -23,14 +24,14 @@ public enum EncodedWords {
             // Whitespace between two encoded words is only folding (RFC 2047 §6.2).
             if let open = run, gap.allSatisfy(\.isWhitespace) {
                 if open.charset == charset {
-                    run = Run(charset: charset, bytes: open.bytes + bytes)
+                    run = Run(charset: charset, words: open.words + [bytes])
                 } else {
                     result += open.text
-                    run = Run(charset: charset, bytes: bytes)
+                    run = Run(charset: charset, words: [bytes])
                 }
             } else {
                 result += (run?.text ?? "") + gap
-                run = Run(charset: charset, bytes: bytes)
+                run = Run(charset: charset, words: [bytes])
             }
             rest = rest[match.range.upperBound...]
         }
@@ -43,25 +44,27 @@ public enum EncodedWords {
     static func decodeAddresses(_ header: String) -> String {
         guard header.contains("=?") else { return header }
         var result = ""
+        var marks = AddressMarks(header)
         var rest = header[...]
         while let first = rest.first {
             switch first {
             case "\"":
                 // Senders that quote their encoded words (`"=?UTF-8?B?…?="`) mean them decoded all the same.
-                guard let close = QuotedString.closingQuote(in: rest) else { return result + rest }
+                // A quote that never closes quotes nothing, and the words after it are decoded all the same.
+                guard let close = marks.closingQuote(in: rest) else { return result + decode(String(rest)) }
                 let content = QuotedString.unescaped(rest[rest.index(after: rest.startIndex)..<close])
                 result += QuotedString.quoted(decode(content))
                 rest = rest[rest.index(after: close)...]
             case "<":
-                let close = rest.firstIndex(of: ">") ?? rest.index(before: rest.endIndex)
+                let close = marks.closingAngle(in: rest) ?? rest.index(before: rest.endIndex)
                 result += rest[...close]
                 rest = rest[rest.index(after: close)...]
             case "(":
                 // A comment's words are decoded where they stand: nothing in a comment splits a list.
-                let close = rest.firstIndex(of: ")") ?? rest.index(before: rest.endIndex)
+                let close = marks.closingParenthesis(in: rest) ?? rest.index(before: rest.endIndex)
                 result += decode(String(rest[...close]))
                 rest = rest[rest.index(after: close)...]
-            default:
+            case "=":
                 if let words = rest.prefixMatch(of: wordsInARow) {
                     result += QuotedString.quoted(decode(String(words.output)))
                     rest = rest[words.range.upperBound...]
@@ -69,6 +72,9 @@ public enum EncodedWords {
                     result.append(first)
                     rest = rest.dropFirst()
                 }
+            default:
+                result.append(first)
+                rest = rest.dropFirst()
             }
         }
         return result
@@ -81,9 +87,21 @@ public enum EncodedWords {
     /// The bytes of encoded words in a row, until what follows them says where their text ends.
     private struct Run {
         var charset: String
-        var bytes: Data
+        var words: [Data]
 
-        var text: String { TextDecoding.string(from: bytes, declaredCharset: charset) }
+        /// The words as one stretch of text when together they are valid text, which is how a character cut in two
+        /// between words comes whole again. Otherwise each word alone, so one damaged word doesn't garble the rest.
+        /// Words in a charset that switches alphabets are always read alone: RFC 2047 has each end back in ASCII,
+        /// and read as one stretch the switch back would be followed at once by the next word's switch away, which
+        /// decoders refuse.
+        var text: String {
+            if words.count > 1, !TextDecoding.isStateful(charset),
+                let text = TextDecoding.validString(from: Data(words.joined()), declaredCharset: charset)
+            {
+                return text
+            }
+            return words.map { TextDecoding.string(from: $0, declaredCharset: charset) }.joined()
+        }
     }
 
     private static func bytes(of text: Substring, encoding: Substring) -> Data {

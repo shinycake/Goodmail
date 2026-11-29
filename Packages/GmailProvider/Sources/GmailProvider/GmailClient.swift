@@ -193,6 +193,9 @@ public struct GmailClient: MailProvider, UploadSending {
     /// Gmail's API takes a send as one upload, which a background session can carry while the app is gone.
     public var sending: Sending { .upload(self) }
 
+    /// The most the API's upload endpoints take for a message.
+    public var largestMessage: Int { 35_000_000 }
+
     /// Every send goes through the upload endpoint, whatever its size: one request shape, with the message as its
     /// own part, which a background upload can carry from a file.
     public func prepareSend(_ raw: Data, inThread threadID: String?) async throws -> PreparedSend {

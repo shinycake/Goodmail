@@ -1,7 +1,8 @@
 import Foundation
 
 /// Decodes HTML's character references: the ones Gmail's snippets escape text with (`&#39;`, `&amp;`, `&quot;`…),
-/// and every one a message's HTML can name (`&nbsp;`, `&rsquo;`, `&zwnj;`…) when its words are read without a web view.
+/// and the ones HTML 4 names (`&nbsp;`, `&rsquo;`, `&zwnj;`…), which are the ones mail uses, when a message's words are
+/// read without a web view.
 public enum HTMLEntities {
     public static func decode(_ text: String) -> String {
         guard text.contains("&") else { return text }
@@ -65,12 +66,28 @@ extension HTMLEntities {
     /// and a tag cut in half at the end.
     public static func shownMarkup(of html: String) -> String {
         // Each element is spelled out: a back-reference to its name would miss `<Style>…</STYLE>`, as it matches case.
-        html.replacing(
-            /(?is)<!--.*?(?:-->|\z)|<style\b[^>]*>.*?(?:<\/style\s*>|\z)|<script\b[^>]*>.*?(?:<\/script\s*>|\z)/,
-            with: ""
-        )
-        .replacing(/(?is)<title\b[^>]*>.*?(?:<\/title\s*>|\z)|<head\b[^>]*>.*?<\/head\s*>/, with: "")
-        .replacing(/<[a-zA-Z\/!][^>]*\z/, with: "")
+        // A name ends where the tag does or its attributes start, so `<style-guide>` is no style sheet. `<!-->`
+        // is a whole comment, empty.
+        let seen = html.replacing(
+            /(?is)<!--(?:-?>|.*?(?:-->|\z))|<style(?=[\s>\/])[^>]*>.*?(?:<\/style\s*>|\z)|<script(?=[\s>\/])[^>]*>.*?(?:<\/script\s*>|\z)/,
+            with: "")
+        return withoutHeads(seen.replacing(/(?is)<title(?=[\s>\/])[^>]*>.*?(?:<\/title\s*>|\z)/, with: ""))
+            .replacing(/<[a-zA-Z\/!][^<>]*\z/, with: "")
+    }
+
+    /// `html` without each `<head>` that closes. One left open is kept, since a whole page may leave out `</head>`,
+    /// and it ends where the body starts: the `</head>` of a page quoted further down is not its own. Each stretch
+    /// is read once, so a message made of thousands of unclosed heads costs no more than its length.
+    private static func withoutHeads(_ html: String) -> String {
+        var result = ""
+        var rest = html[...]
+        while let open = rest.firstMatch(of: /(?i)<head(?=[\s>\/])[^<>]*>/),
+            let end = rest[open.range.upperBound...].firstMatch(of: /(?i)<\/head\s*>|<body(?=[\s>\/])/)
+        {
+            result += rest[..<(end.output.hasPrefix("</") ? open.range.lowerBound : end.range.upperBound)]
+            rest = rest[end.range.upperBound...]
+        }
+        return result + rest
     }
 
     private enum List {

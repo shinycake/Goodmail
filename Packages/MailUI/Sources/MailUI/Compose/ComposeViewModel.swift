@@ -96,7 +96,8 @@ public final class ComposeViewModel {
         send: @escaping (Draft, SendTime) -> Void
     ) {
         self.autosavePause = autosavePause
-        let isNew = (draft.body.plain ?? "").isEmpty
+        // A draft saved with nothing written yet, as one that only quotes, is still as its writer left it.
+        let isNew = (draft.body.plain ?? "").isEmpty && draft.savedDraft == nil
         // A draft opened from the provider's Drafts is safe there until it changes.
         isRestored = !isNew && draft.savedDraft == nil
         var draft = draft

@@ -30,21 +30,21 @@ enum QuotedPrintable {
     static func lines(of line: [UInt8]) -> [String] {
         var lines: [String] = []
         var current: [UInt8] = []
-        let startsWithFrom = line.starts(with: Array("From ".utf8))
+        let from = Array("From ".utf8)
         for (index, byte) in line.enumerated() {
             let isLast = index == line.count - 1
             // White space at a line's end is escaped, since relays trim it; so is what a mail store or SMTP would
-            // read as its own: a line that starts with "From " or is a lone dot.
-            let literal =
-                isLiteral(byte) && !(isLast && (byte == 0x20 || byte == 0x09)) && !(index == 0 && startsWithFrom)
+            // read as its own: an encoded line that starts with "From ", or one that is a lone dot.
+            var literal =
+                isLiteral(byte) && !(isLast && (byte == 0x20 || byte == 0x09))
                 && !(line.count == 1 && byte == UInt8(ascii: "."))
-            let token = literal ? [byte] : escape(byte)
             // The line's last token may fill it; any other leaves room for the `=`.
-            if current.count + token.count > (isLast ? 76 : 75) {
+            if current.count + (literal ? 1 : 3) > (isLast ? 76 : 75) {
                 lines.append(String(decoding: current, as: UTF8.self) + "=")
                 current = []
             }
-            current += token
+            if current.isEmpty, line[index...].starts(with: from) { literal = false }
+            current += literal ? [byte] : escape(byte)
         }
         return lines + [String(decoding: current, as: UTF8.self)]
     }

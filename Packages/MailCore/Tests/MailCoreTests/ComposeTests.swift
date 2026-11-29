@@ -199,27 +199,38 @@ struct DraftTests {
         (
             "<!doctype html><html><head><meta charset=\"utf-8\"><style>p{margin:0}</style></head><body>"
                 + "<div dir=\"ltr\">Thanks!</div><br><div class=\"gmail_quote\"><p>old</p></div></body></html>",
-            "<div dir=\"ltr\">Thanks!</div>", "<style>p{margin:0}</style><div class=\"gmail_quote\"><p>old</p></div>"
+            "<div dir=\"ltr\">Thanks!</div>", "<style>p{margin:0}</style><div class=\"gmail_quote\"><p>old</p></div>",
+            "old"
         ),
         (
             "<div dir=\"ltr\">Thanks!</div><br><div class=\"gmail_quote gmail_quote_container\">old</div>",
-            "<div dir=\"ltr\">Thanks!</div>", "<div class=\"gmail_quote gmail_quote_container\">old</div>"
+            "<div dir=\"ltr\">Thanks!</div>", "<div class=\"gmail_quote gmail_quote_container\">old</div>", "old"
         ),
         (
             "<html><body>Thanks!<br><div><br><blockquote type=\"cite\">old</blockquote></div></body></html>",
-            "Thanks!<br><div>", "<blockquote type=\"cite\">old</blockquote></div>"
+            "Thanks!<br><div>", "<blockquote type=\"cite\">old</blockquote></div>", "> old"
         ),
         (
             "<body><div>Thanks!</div><div id=\"appendonsend\"></div><hr><div id=\"divRplyFwdMsg\">old</div></body>",
-            "<div>Thanks!</div>", "<div id=\"appendonsend\"></div><hr><div id=\"divRplyFwdMsg\">old</div>"
+            "<div>Thanks!</div>", "<div id=\"appendonsend\"></div><hr><div id=\"divRplyFwdMsg\">old</div>", "old"
+        ),
+        (
+            "<div>Thanks!</div><div class=\"moz-cite-prefix\">On Monday, Dana wrote:<br></div>"
+                + "<blockquote type=\"cite\"><div>old</div><blockquote type=\"cite\">older</blockquote></blockquote>",
+            "<div>Thanks!</div>",
+            "<div class=\"moz-cite-prefix\">On Monday, Dana wrote:<br></div>"
+                + "<blockquote type=\"cite\"><div>old</div><blockquote type=\"cite\">older</blockquote></blockquote>",
+            "On Monday, Dana wrote:\n> old\n> > older"
         ),
     ])
-    func reopeningASavedReplyKeepsItsQuoteApartFromWhatWasWritten(html: String, written: String, quote: String) {
+    func reopeningASavedReplyKeepsItsQuoteApartFromWhatWasWritten(
+        html: String, written: String, quote: String, quotePlain: String
+    ) {
         var saved = message(from: Contact(name: nil, address: me), to: [dana])
         saved.body = MessageBody(html: html, plain: "Thanks!\n\n> old")
         let draft = Draft.editing(saved)
         #expect(draft.body == MessageBody(html: written, plain: "Thanks!"))
-        #expect(draft.quote == MessageBody(html: quote, plain: "old"))
+        #expect(draft.quote == MessageBody(html: quote, plain: quotePlain), "quoted lines keep their > in plain text")
     }
 
     @Test func aQuoteTheWriterMadeThemselvesStaysInWhatTheyWrote() {

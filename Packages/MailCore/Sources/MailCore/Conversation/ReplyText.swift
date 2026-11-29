@@ -192,18 +192,23 @@ public struct ReplyText: Equatable, Sendable {
             .replacing(/(?i)<[a-z]+\b[^>]*\bid="(appendonsend|divRplyFwdMsg)"[^>]*>/) {
                 "<br>-----Original Message-----<br>\($0.output.0)"
             }
+        return markingQuotes(inHTML: marked)
+    }
+
+    /// HTML as text, with each blockquote's lines prefixed by `>` for its depth, as plain text mail marks a quote.
+    static func markingQuotes(inHTML html: String) -> StyledText {
         var text = StyledText()
         var depth = 0
-        var rest = marked[...]
+        var rest = html[...]
         while true {
             let next = rest.firstMatch(of: /(?i)<(\/?)blockquote\b[^>]*>/)
             let chunk = rest[..<(next?.range.lowerBound ?? rest.endIndex)]
             let words = HTMLEntities.styledText(fromHTML: String(chunk))
             if !words.isEmpty {
                 let prefix = StyledText(String(repeating: "> ", count: depth))
-                text.append("\n")
+                // A quote is a block, so it starts a line, and what follows it starts the next.
+                if !text.isEmpty { text.append("\n") }
                 text.append(StyledText.joined(words.split(separator: "\n").map { prefix + $0 }, separator: "\n"))
-                text.append("\n")
             }
             guard let next else { break }
             depth = max(0, depth + (next.output.1.isEmpty ? 1 : -1))

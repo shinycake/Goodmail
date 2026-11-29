@@ -46,7 +46,7 @@ struct MIMEWriterTests {
         #expect(headers.contains("References: <m1@example.com> <m2@example.com>"))
         #expect(headers.contains("Message-ID: <id1@goodmail.app>"))
         #expect(headers.contains("X-Goodmail-Message-ID: <id1@goodmail.app>"), "for a service that replaces the first")
-        #expect(headers.hasSuffix("Content-Type: multipart/alternative;\r\n boundary=\"B\""))
+        #expect(headers.hasSuffix("Content-Type: multipart/alternative;\r\n boundary=\"B-alt\""))
     }
 
     @Test func whatIsWrittenReadsBackAsItWas() {
@@ -148,7 +148,7 @@ struct MIMEWriterTests {
     /// Mostly-ASCII text goes as quoted-printable, which reads in the source and passes filters that distrust a
     /// base64 body; text that is mostly anything else goes as base64, which is far shorter for it.
     @Test func textIsEncodedTheShorterReadableWay() {
-        let english = written(draft).components(separatedBy: "--B")
+        let english = written(draft).components(separatedBy: "--B-alt")
         #expect(english.count == 4, "preamble, plain, html, closing")
         #expect(
             english[1]
@@ -161,7 +161,7 @@ struct MIMEWriterTests {
         hebrew.body = MessageBody(
             html: "<div dir=\"rtl\">שלום לכולם, מה שלומכם היום?</div>", plain: "שלום לכולם, מה שלומכם היום?")
         hebrew.quote = nil
-        let parts = written(hebrew).components(separatedBy: "--B")
+        let parts = written(hebrew).components(separatedBy: "--B-alt")
         #expect(parts[1].contains("Content-Transfer-Encoding: base64\r\n\r\n"))
         #expect(read(written(hebrew)).body.plain == "שלום לכולם, מה שלומכם היום?")
     }
@@ -197,9 +197,10 @@ struct MIMEWriterTests {
         #expect(text.unicodeScalars.allSatisfy { $0.isASCII })
         #expect(text.components(separatedBy: "\r\n").allSatisfy { $0.count <= 76 })
         #expect(
-            text.components(separatedBy: "\r\n\r\n")[0].hasSuffix("Content-Type: multipart/mixed;\r\n boundary=\"B\""))
+            text.components(separatedBy: "\r\n\r\n")[0].hasSuffix(
+                "Content-Type: multipart/mixed;\r\n boundary=\"B-mix\""))
 
-        let parts = text.components(separatedBy: "--B\r\n")
+        let parts = text.components(separatedBy: "--B-mix\r\n")
         #expect(parts.count == 5, "preamble, the text, three files")
         #expect(parts[1].hasPrefix("Content-Type: multipart/alternative;\r\n boundary=\"B-alt\""))
         #expect(parts[1].contains("--B-alt--"))
@@ -211,7 +212,7 @@ struct MIMEWriterTests {
         #expect(parts[4].contains("Content-Type: application/octet-stream;"))
         #expect(parts[4].contains("filename*0*=UTF-8''%D7%A1"))
         #expect(parts[4].contains(";\r\n filename*1*=%"))
-        #expect(text.hasSuffix("--B--\r\n"))
+        #expect(text.hasSuffix("--B-mix--\r\n"))
 
         let message = read(text)
         #expect(message.attachments.map(\.filename) == ["Report Q3.pdf", "סיכום.txt", longName])
@@ -304,8 +305,128 @@ struct MIMEWriterTests {
         #expect(text.contains("Content-Type: message/rfc822;\r\n name=\"Plan.eml\"\r\n"))
         #expect(
             text.contains(
-                "Content-Transfer-Encoding: 7bit\r\n\r\nFrom: dana@example.com\r\nSubject: Plan\r\n\r\nShip it?\r\n--B--"
+                "Content-Transfer-Encoding: 7bit\r\n\r\nFrom: dana@example.com\r\nSubject: Plan\r\n\r\nShip it?\r\n--B-mix--"
             ))
+    }
+
+    private func picture(_ name: String, bytes: Int) -> DraftAttachment {
+        DraftAttachment(
+            filename: "\(name).png", mimeType: "image/png", content: .data(Data(repeating: 0x41, count: bytes)),
+            contentID: name)
+    }
+
+    /// A reader that matches boundaries by how they start must still tell one multipart's from another's.
+    @Test func noBoundaryIsTheStartOfAnother() {
+        var draft = draft
+        draft.quote = MessageBody(html: "<img src=\"cid:logo\">", plain: "")
+        draft.attachments = [DraftAttachment(filename: "a.txt", mimeType: "text/plain", data: Data("a".utf8))]
+        draft.inlineImages = [picture("logo", bytes: 1)]
+        let boundaries = written(draft).matches(of: /boundary="([^"]+)"/).map { String($0.output.1) }
+        #expect(boundaries.count == 3)
+        for boundary in boundaries {
+            #expect(!boundaries.contains { $0 != boundary && $0.hasPrefix(boundary) })
+        }
+    }
+
+    /// Outlook takes 3 MB: a reply to a message of screenshots goes without the ones that don't fit, not not at all.
+    @Test func quotedPicturesThatWouldPassTheLimitAreLeftOutAndFilesNever() {
+        var draft = draft
+        draft.quote = MessageBody(html: "<img src=cid:small><img src=cid:big><img src=cid:tiny>", plain: "")
+        draft.attachments = [
+            DraftAttachment(filename: "a.bin", mimeType: "application/zip", data: Data(repeating: 1, count: 3000))
+        ]
+        draft.inlineImages = [
+            picture("small", bytes: 2000), picture("big", bytes: 50_000), picture("tiny", bytes: 500),
+        ]
+        let write = { (limit: Int) in
+            MIMEWriter.message(
+                for: draft, from: Contact(name: nil, address: "me@example.com"), date: Date(timeIntervalSince1970: 0),
+                messageID: "id1@goodmail.app", atMost: limit, boundary: "B")
+        }
+        let fitted = write(20_000)
+        #expect(fitted.count <= 20_000)
+        #expect(
+            read(String(decoding: fitted, as: UTF8.self)).attachments.map(\.filename) == [
+                "small.png", "tiny.png", "a.bin",
+            ])
+        #expect(read(String(decoding: write(100_000), as: UTF8.self)).attachments.count == 4)
+        #expect(
+            read(String(decoding: write(100), as: UTF8.self)).attachments.map(\.filename) == ["a.bin"],
+            "too big even without pictures: it goes whole, for the provider to refuse")
+    }
+
+    /// A server may refuse a line over 998 characters, and names and IDs come from mail other people wrote.
+    @Test func noLineIsLongHoweverLongANameIs() throws {
+        var draft = draft
+        let long = String(repeating: "a", count: 1100)
+        let name = Array(repeating: "Very Long Name", count: 100).joined(separator: " ")
+        draft.to = [Contact(name: name, address: "d@example.com")]
+        draft.inReplyTo = "\(long)@example.com"
+        draft.references = ["m1@example.com", "\(long)@example.com"]
+        draft.attachments = [DraftAttachment(filename: "\(long).txt", mimeType: "text/plain", data: Data("a".utf8))]
+        let text = written(draft)
+        #expect(text.components(separatedBy: "\r\n").allSatisfy { $0.count <= 78 })
+        #expect(!text.contains("In-Reply-To:"), "an ID too long for any line can't be written")
+        #expect(text.contains("References: <m1@example.com>\r\n"))
+        let message = read(text)
+        #expect(message.to == draft.to)
+        #expect(message.attachments.map(\.filename) == ["\(long).txt"])
+    }
+
+    @Test func twoSpacesInARowNeverLeaveALineOfWhiteSpaceAlone() {
+        var draft = draft
+        draft.subject = String(repeating: "a", count: 67) + "  " + String(repeating: "b", count: 80)
+        let text = written(draft)
+        #expect(headerLines(text).allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty })
+        // Unfolded as the standard says, by taking out each line break alone.
+        #expect(text.replacing("\r\n ", with: " ").contains("Subject: \(draft.subject)\r\n"))
+    }
+
+    @Test func textThatSpellsAnEncodedWordReadsBackAsItWasTyped() {
+        var draft = draft
+        draft.subject = "=?UTF-8?B?8J+YgA==?= literal"
+        draft.to = [Contact(name: "=?UTF-8?Q?x?=", address: "d@example.com")]
+        draft.attachments = [DraftAttachment(filename: "=?UTF-8?Q?x?=.txt", mimeType: "text/plain", data: Data())]
+        let message = read(written(draft))
+        #expect(message.subject == draft.subject)
+        #expect(message.to == draft.to)
+        #expect(message.attachments.map(\.filename) == ["=?UTF-8?Q?x?=.txt"])
+    }
+
+    @Test func anAddressCannotBringAnotherRecipientAlong() {
+        var draft = draft
+        draft.to = [Contact(name: "Dana", address: "dana@example.com>, <thief@example.com")]
+        draft.bcc = []
+        let text = written(draft)
+        #expect(read(text).to.count == 1)
+        #expect(!text.contains("<thief@example.com"))
+    }
+
+    /// A line an encoded line wraps onto is as much a line to a mail store as the first.
+    @Test func noEncodedLineStartsWithFromAfterASoftBreak() {
+        let line = String(repeating: "x", count: 75) + "From here"
+        let lines = QuotedPrintable.lines(of: Array(line.utf8))
+        #expect(lines == [String(repeating: "x", count: 75) + "=", "=46rom here"])
+    }
+
+    /// A copy an older version wrote, or one a service wrote out again in its own words, carries no file IDs.
+    @Test func aCopyWithoutFileIDsStillGivesEachFile() {
+        var draft = draft
+        draft.quote = MessageBody(html: "<img src=\"cid:Logo\">", plain: "")
+        draft.attachments = [
+            DraftAttachment(filename: "a.txt", mimeType: "text/plain", data: Data("first".utf8)),
+            DraftAttachment(filename: "a.txt", mimeType: "text/plain", data: Data("second".utf8)),
+            DraftAttachment(filename: "gone.txt", mimeType: "text/plain", content: .data(Data("x".utf8))),
+        ]
+        draft.inlineImages = [picture("Logo", bytes: 3)]
+        var saved = draft
+        saved.attachments.removeLast()
+        let copy = written(saved).replacing(/X-Attachment-Id: [^\r]+\r\n/, with: "").replacing("<Logo>", with: "<logo>")
+        #expect(
+            MIMEPart(parsing: Data(copy.utf8)).bytes(ofWritten: draft.attachments + draft.inlineImages) == [
+                draft.attachments[0].id: Data("first".utf8), draft.attachments[1].id: Data("second".utf8),
+                draft.inlineImages[0].id: Data("AAA".utf8),
+            ])
     }
 
     @Test func eachFileIsMarkedWithTheDraftsFileItWasWrittenFrom() {
@@ -317,7 +438,7 @@ struct MIMEWriterTests {
                 filename: "logo.png", mimeType: "image/png", content: .data(Data("b".utf8)), contentID: "logo")
         ]
         #expect(
-            MIMEPart(parsing: Data(written(draft).utf8)).writtenFiles
+            MIMEPart(parsing: Data(written(draft).utf8)).bytes(ofWritten: draft.attachments + draft.inlineImages)
                 == [draft.attachments[0].id: Data("a".utf8), draft.inlineImages[0].id: Data("b".utf8)])
     }
 
