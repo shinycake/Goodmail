@@ -44,9 +44,9 @@ extension MailDatabase {
             sql: """
                 SELECT deviceMute.threadID, deviceMute.mutedThrough, thread.date FROM deviceMute
                 JOIN thread ON thread.accountID = deviceMute.accountID AND thread.id = deviceMute.threadID
-                WHERE deviceMute.accountID = ? AND deviceMute.threadID IN (\(databaseQuestionMarks(count: threadIDs.count)))
+                WHERE deviceMute.accountID = ? AND deviceMute.threadID IN (\(BoundList.values))
                 """,
-            arguments: [account] + StatementArguments(threadIDs))
+            arguments: [account, try BoundList.argument(threadIDs)])
         for row in rows {
             let threadID: String = row["threadID"]
             let date: Date = row["date"]

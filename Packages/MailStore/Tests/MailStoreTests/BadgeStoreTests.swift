@@ -50,7 +50,8 @@ struct BadgeStoreTests {
         #expect(try database.badgeCount() == 3)
     }
 
-    @Test func theCountFollowsChangesToMailAndChoices() async throws {
+    /// It waits for values that never come if a count is wrong, so it gets a limit.
+    @Test(.timeLimit(.minutes(1))) func theCountFollowsChangesToMailAndChoices() async throws {
         var counts = database.badgeCounts().makeAsyncIterator()
         #expect(try await counts.next() == 3)
         try database.setBadgeSource(.off, for: other.id)

@@ -39,17 +39,18 @@ public final class MailDatabase: Sendable {
         configuration.prepareDatabase(Self.prepare)
         let pool = try DatabasePool(path: url.path, configuration: configuration)
         try Self.startIncrementalIfNew(pool)
-        try Self.migrator.migrate(pool)
+        try Self.migrateToCurrent(pool)
         self.pool = pool
-        followed = FollowedStore(reader: pool)
+        followed = FollowedStore(pool: pool)
         // Another process wrote: re-run this process's observations against the new data. On the writer's queue, so
         // a resume on the main actor doesn't wait for the lock. While suspended it fails, and `resumed` re-checks.
         let recheck: @Sendable () -> Void = {
             pool.asyncWrite({ db in try db.notifyChanges(in: .fullDatabase) }, completion: { _, _ in })
         }
-        signal = ChangeSignal(onForeignChange: recheck)
+        signal = ChangeSignal(path: pool.path, onForeignChange: recheck)
         resumed = ObservationRecheck(recheck)
         try fillMessageText()
+        forgetSentIntentsOfGoneThreadsIfFree()
     }
 
     /// Every read goes through here.
@@ -438,6 +439,10 @@ public final class MailDatabase: Sendable {
         migrator.registerMigration("v39-mailbox-order", migrate: orderMailboxes)
         migrator.registerMigration("v40-accounts-revision", migrate: reviseAccounts)
         migrator.registerMigration("v41-placed-pictures", migrate: placeStoredPictures)
+        // It changes no key and rebuilds no table, so foreign keys stay on through it. Left to GRDB's default, they
+        // are turned off for the migration and every row of every table that has one is checked at its end.
+        migrator.registerMigration(
+            "v42-counts-and-triggers", foreignKeyChecks: .immediate, migrate: indexCountsAndNarrowTriggers)
         return migrator
     }
 }

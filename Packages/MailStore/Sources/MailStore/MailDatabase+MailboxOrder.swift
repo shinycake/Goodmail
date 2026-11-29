@@ -44,10 +44,11 @@ extension MailDatabase {
                 """)
     }
 
-    /// Sets a stored thread's labels, each with the thread's date beside it. Every label row is written here; a
-    /// thread that isn't stored gets none. Only the labels that changed are written: a row kept keeps its rowid, which
-    /// breaks ties between threads of the same date, so rewriting a thread doesn't move it past its neighbours. The
-    /// trigger has already brought a kept row's date up to the thread's.
+    /// Sets a stored thread's labels, each with the thread's date and whether it is unread beside it
+    /// (`copyUnreadOntoLabels`). Every label row is written here; a thread that isn't stored gets none. Only the
+    /// labels that changed are written: a row kept keeps its rowid, which breaks ties between threads of the same
+    /// date, so rewriting a thread doesn't move it past its neighbours. The triggers bring a kept row's copies up
+    /// to the thread's whenever the thread's own row is written, before this or after.
     static func replaceLabels(of thread: ThreadSummary.ID, with labels: Set<String>, in db: Database) throws {
         let id: StatementArguments = [thread.accountID.rawValue, thread.threadID]
         let wanted: StatementArguments = [String(decoding: try JSONEncoder().encode(labels.sorted()), as: UTF8.self)]
@@ -60,8 +61,9 @@ extension MailDatabase {
         guard !labels.isEmpty else { return }
         try db.execute(
             sql: """
-                INSERT OR IGNORE INTO threadLabel (accountID, threadID, labelID, date)
-                SELECT thread.accountID, thread.id, label.value, thread.date FROM thread, json_each(?) AS label
+                INSERT OR IGNORE INTO threadLabel (accountID, threadID, labelID, date, isUnread)
+                SELECT thread.accountID, thread.id, label.value, thread.date, thread.isUnread
+                FROM thread, json_each(?) AS label
                 WHERE thread.accountID = ? AND thread.id = ?
                 """,
             arguments: wanted + id)

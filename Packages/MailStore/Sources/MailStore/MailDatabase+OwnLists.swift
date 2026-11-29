@@ -6,7 +6,7 @@ public import MailCore
 extension MailFollowing {
     /// Every label of every account and every smart mailbox, now and after each change to them.
     public func ownLists() -> AsyncThrowingStream<WindowState.OwnLists, any Error> {
-        followed.observe { db in
+        followed.observe(reading: [.label, .smartMailbox]) { db in
             let labels = try LabelRecord.fetchAll(db).map {
                 Mailbox(labelID: $0.id, accountID: AccountID(rawValue: $0.accountID))
             }

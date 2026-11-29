@@ -35,14 +35,16 @@ extension MailDatabase {
     /// The cached messages of the threads, newest first, as Shortcuts asks for the ones it holds by identifier.
     public func messageFacts(inThreads ids: [ThreadSummary.ID], mailboxNames: [String: String]) throws -> [MailFacts] {
         guard !ids.isEmpty else { return [] }
-        let keys = ids.map { $0.accountID.rawValue + "\u{1F}" + $0.threadID }
-        let json = String(decoding: try JSONEncoder().encode(keys), as: UTF8.self)
-        return try read { db in
-            try FactsLookup(db, mailboxNames: mailboxNames).messages(
-                db, where: "message.accountID || char(31) || message.threadID IN (SELECT value FROM json_each(?))",
-                arguments: [json]
-            ) { _ in true }
-        }
+        return try read { db in try Self.messageFacts(inThreads: ids, mailboxNames: mailboxNames, in: db) }
+    }
+
+    static func messageFacts(inThreads ids: [ThreadSummary.ID], mailboxNames: [String: String], in db: Database)
+        throws -> [MailFacts]
+    {
+        try FactsLookup(db, mailboxNames: mailboxNames).messages(
+            db, where: "(message.accountID, message.threadID) IN (\(BoundList.threadKeys))",
+            arguments: [try BoundList.argument(ids)]
+        ) { _ in true }
     }
 
     /// The stored threads among `ids`, newest first, each as its list row shows it.
@@ -60,22 +62,13 @@ extension MailDatabase {
         matching condition: MailCondition, in context: MailCondition.Context, mailboxNames: [String: String]
     ) throws -> [MailFacts] {
         let bounds = condition.dateBounds(now: context.now)
-        var sql = "FROM thread WHERE 1"
-        var arguments: StatementArguments = []
-        if let from = bounds.from {
-            sql += " AND thread.date >= ?"
-            arguments += [from]
-        }
-        if let to = bounds.to {
-            sql += " AND thread.date <= ?"
-            arguments += [to]
-        }
+        var query = ThreadSelection(condition: "1", arguments: [], order: .thread)
+        if let from = bounds.from { query = query.filtered("thread.date >= ?", [from]) }
+        if let to = bounds.to { query = query.filtered("thread.date <= ?", [to]) }
         return try read { db in
             let lookup = try FactsLookup(db, mailboxNames: mailboxNames)
             var matches: [MailFacts] = []
-            for thread in try Self.fetchThreads(
-                db, query: ThreadSelection(sql: sql, arguments: arguments, order: .thread))
-            {
+            for thread in try Self.fetchThreads(db, query: query) {
                 guard let facts = lookup.facts(of: thread), condition.matches(facts, in: context) else { continue }
                 matches.append(facts)
                 if matches.count == Self.factsMatchLimit { break }
@@ -165,7 +158,12 @@ struct FactsLookup {
 
     private static func one(_ id: ThreadSummary.ID) -> ThreadSelection {
         ThreadSelection(
-            sql: "FROM thread WHERE thread.accountID = ? AND thread.id = ?",
+            condition: "thread.accountID = ? AND thread.id = ?",
             arguments: [id.accountID.rawValue, id.threadID], order: .thread)
     }
+}
+
+extension Set<StoredTable> {
+    /// What `FactsLookup` reads to build any mail's facts.
+    static let factsLookup: Set<StoredTable> = [.account, .label, .pin, .snooze]
 }

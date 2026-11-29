@@ -6,7 +6,7 @@ extension MailDatabase {
     /// Enough local matches to scroll through; the provider's, paged in as the list nears its end, come on top.
     static let searchLimit = 300
 
-    /// `FROM … WHERE …` for `search`, or nil when nothing can match.
+    /// The threads `search` finds, or nil when nothing can match.
     static func searchQuery(_ text: String, including ids: [ThreadSummary.ID]) throws -> ThreadSelection? {
         var matches: [String] = []
         var arguments: StatementArguments = []
@@ -15,21 +15,19 @@ extension MailDatabase {
             arguments += local.arguments
         }
         if !ids.isEmpty {
-            // Thread IDs are only unique per account, so match the pair.
-            matches.append("thread.accountID || char(31) || thread.id IN (SELECT value FROM json_each(?))")
-            let keys = ids.map { $0.accountID.rawValue + "\u{1F}" + $0.threadID }
-            arguments += [String(decoding: try JSONEncoder().encode(keys), as: UTF8.self)]
+            matches.append("(thread.accountID, thread.id) IN (\(BoundList.threadKeys))")
+            arguments += [try BoundList.argument(ids)]
         }
         guard !matches.isEmpty else { return nil }
-        let sql = """
-            FROM thread
-            WHERE (\(matches.joined(separator: " OR ")))
+        let condition = """
+            (\(matches.joined(separator: " OR ")))
             AND NOT EXISTS (
                 SELECT 1 FROM threadLabel AS excluded
                 WHERE excluded.accountID = thread.accountID AND excluded.threadID = thread.id
                 AND excluded.labelID IN (?, ?))
             """
-        return ThreadSelection(sql: sql, arguments: arguments + [SystemLabel.spam, SystemLabel.trash], order: .thread)
+        return ThreadSelection(
+            condition: condition, arguments: arguments + [SystemLabel.spam, SystemLabel.trash], order: .thread)
     }
 
     /// The condition for the threads matching `query` here, or nil when there is nothing to match or the query asks
@@ -83,7 +81,7 @@ extension MailFollowing {
     public func search(_ text: String, including ids: [ThreadSummary.ID] = [])
         -> AsyncThrowingStream<[ThreadSummary], any Error>
     {
-        followed.observe { db in
+        followed.observe(reading: [.thread, .threadLabel, .threadSearch, .message, .messageSearch]) { db in
             guard let query = try MailDatabase.searchQuery(text, including: ids) else { return [] }
             return try MailDatabase.fetchThreads(db, query: query, limit: MailDatabase.searchLimit + ids.count)
         }
