@@ -6,6 +6,7 @@
 #   scripts/cleanup --dry-run   list what the sweep would delete, and delete nothing
 #   scripts/cleanup --if-due    the sweep, unless one ran in the last six hours (scripts/check runs this)
 #   scripts/cleanup --done      this worktree's task is over: delete its build folder and its simulators now, then sweep
+#   scripts/cleanup --runners   only take this checkout's UI test runners out of LaunchServices (every test run's exit)
 #
 # The sweep deletes
 #   - shut-down simulators named "Goodmail …" that nobody has booted for a day, except the main "Goodmail Check" and
@@ -29,14 +30,15 @@ source scripts/build-paths
 DAYS=${GOODMAIL_CLEANUP_DAYS:-3}
 SIMULATOR_IDLE_MINUTES=$((24 * 60))
 BUSY_MINUTES=60 # a folder written to this recently may belong to a build that is running
-dry_run=0 if_due=0 task_done=0
+dry_run=0 if_due=0 task_done=0 runners_only=0
 for arg in "$@"; do
     case "$arg" in
     --dry-run) dry_run=1 ;;
     --if-due) if_due=1 ;;
     --done) task_done=1 ;;
+    --runners) runners_only=1 ;;
     *)
-        sed -n '4,8p' "$0" | cut -c3-
+        sed -n '4,9p' "$0" | cut -c3-
         exit 2
         ;;
     esac
@@ -44,7 +46,7 @@ done
 
 # Only a folder that is plainly Goodmail's own is swept: the external drive's Goodmail-build, or a checkout's .build.
 case "$BUILD_ROOT" in
-*/Goodmail-build | "$PWD/.build") ;;
+*/Goodmail-build.noindex | */Goodmail-build | "$PWD/.build") ;;
 *)
     echo "⚠ scripts/cleanup sweeps only a Goodmail-build or .build folder, not $BUILD_ROOT."
     exit 1
@@ -75,7 +77,15 @@ bundles_in() {
         -o -type d \( -name '*.app' -o -name '*.appex' \) -print 2>/dev/null
 }
 changed_within() { [[ -n "$(find "$1" -mmin "-$2" -print -quit 2>/dev/null)" ]]; }
-named_by_a_process() { pgrep -f -- "$1" >/dev/null 2>&1; }
+# BUILD_ROOT's old name, the link /Volumes/Idan1TB/Goodmail-build, still reaches it, and a process started through
+# the link names its folders by that path.
+LINKED_ROOT=${BUILD_ROOT%.noindex}
+through_the_link() { [[ "$LINKED_ROOT" != "$BUILD_ROOT" && "$1" == "$BUILD_ROOT"/* ]] && echo "$LINKED_ROOT${1#"$BUILD_ROOT"}"; }
+named_by_a_process() {
+    local linked
+    pgrep -f -- "$1" >/dev/null 2>&1 && return 0
+    linked=$(through_the_link "$1") && pgrep -f -- "$linked" >/dev/null 2>&1
+}
 # Worktrees can live on the external drive too, so a folder that is or holds a checkout is never build output.
 holds_a_checkout() {
     local worktree
@@ -119,6 +129,15 @@ remove_simulator() {
     echo "$(verb) simulator \"$name\" ($reason)"
     simulators=$((simulators + 1))
 }
+
+# The UI test runners this checkout's builds hold. A test run registers each one with LaunchServices again, and
+# Launchpad lists it with a broken icon, so every test script's exit takes them out (scripts/xcode-helpers).
+if ((runners_only)); then
+    while IFS= read -r bundle; do
+        forget_bundle "$bundle" "a UI test runner"
+    done < <(find "$BUILD_DIR"/*/Build/Products -maxdepth 2 -name '*-Runner.app' -prune -print 2>/dev/null)
+    exit 0
+fi
 
 # Live worktrees: their paths, and the keys their build folders and simulators carry.
 worktree_paths=() live_keys=" "
@@ -240,8 +259,8 @@ while IFS= read -r bundle; do
     elif [[ ! -e "$bundle" ]]; then
         forget_bundle "$bundle" "it's gone"
     fi
-done < <("$LSREGISTER" -dump 2>/dev/null | sed -nE 's/^path: +(.*\.appex?)( \(0x[0-9a-f]+\))?$/\1/p' |
-    grep -F "$BUILD_ROOT/" | sort -u)
+done < <("$LSREGISTER" -dump 2>/dev/null | sed -nE 's/^path: +(.*\.app(ex)?)( \(0x[0-9a-f]+\))?$/\1/p' |
+    grep -F -e "$BUILD_ROOT/" -e "$LINKED_ROOT/" | sort -u)
 
 # SwiftPM builds inside the worktrees (swift test, swift build), on whichever disk the worktree is on.
 for worktree in "${worktree_paths[@]}"; do

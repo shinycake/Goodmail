@@ -8,7 +8,10 @@
 #
 # A linked worktree builds into its own folder with its own simulator, so checks in parallel worktrees can't collide.
 # Folder names repeat (several worktrees are called "wt"), so the key carries a hash of the worktree's full path.
-BUILD_ROOT="${GOODMAIL_BUILD_DIR:-$([[ -d /Volumes/Idan1TB ]] && echo /Volumes/Idan1TB/Goodmail-build || echo "$PWD/.build")}"
+# Spotlight skips a folder whose name ends in .noindex. Without it, every app built there (each check's UI test
+# runner, each debug Goodmail) showed up in Spotlight and Launchpad with a broken icon. The old name,
+# /Volumes/Idan1TB/Goodmail-build, is a link to this folder, for paths written down before the move.
+BUILD_ROOT="${GOODMAIL_BUILD_DIR:-$([[ -d /Volumes/Idan1TB ]] && echo /Volumes/Idan1TB/Goodmail-build.noindex || echo "$PWD/.build")}"
 BUILD_DIR="$BUILD_ROOT"
 CHECK_NAME="Goodmail Check" CHECK2_NAME="Goodmail Check2"
 # Spaces become dashes, so the key is always the last word of a simulator's name.
