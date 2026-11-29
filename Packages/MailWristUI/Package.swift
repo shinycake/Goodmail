@@ -22,7 +22,7 @@ let strictSwift: [SwiftSetting] = [
 let package = Package(
     name: "MailWristUI",
     defaultLocalization: "en",
-    platforms: [.iOS("27.2"), .watchOS("27.2")],
+    platforms: [.iOS("27.0"), .watchOS("27.0")],
     products: [.library(name: "MailWristUI", targets: ["MailWristUI"])],
     dependencies: [.package(path: "../MailCore"), .package(path: "../MailWrist")],
     targets: [

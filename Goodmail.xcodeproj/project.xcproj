@@ -335,7 +335,7 @@
         "SWIFT_DEFAULT_ACTOR_ISOLATION": "MainActor",
         "SWIFT_EMIT_LOC_STRINGS": "YES",
         "TARGETED_DEVICE_FAMILY": "4",
-        "WATCHOS_DEPLOYMENT_TARGET": "27.2",
+        "WATCHOS_DEPLOYMENT_TARGET": "27.0",
       },
     }, {
       "name": "GoodmailWatchWidgets",
@@ -381,7 +381,7 @@
         "SUPPORTED_PLATFORMS": "watchos watchsimulator",
         "SWIFT_EMIT_LOC_STRINGS": "YES",
         "TARGETED_DEVICE_FAMILY": "4",
-        "WATCHOS_DEPLOYMENT_TARGET": "27.2",
+        "WATCHOS_DEPLOYMENT_TARGET": "27.0",
       },
     }, {
       "name": "NotificationService",
@@ -594,7 +594,7 @@
     "GCC_WARN_UNUSED_FUNCTION": "YES",
     "GCC_WARN_UNUSED_VARIABLE": "YES",
     "GCC_TREAT_WARNINGS_AS_ERRORS": "YES",
-    "IPHONEOS_DEPLOYMENT_TARGET": "27.2",
+    "IPHONEOS_DEPLOYMENT_TARGET": "27.0",
     "LOCALIZATION_PREFERS_STRING_CATALOGS": "YES",
     "MTL_ENABLE_DEBUG_INFO[config=Debug]": "INCLUDE_SOURCE",
     "MTL_ENABLE_DEBUG_INFO[config=Release]": "NO",
@@ -618,6 +618,6 @@
     "SWIFT_UPCOMING_FEATURE_NONISOLATED_NONSENDING_BY_DEFAULT": "YES",
     "SWIFT_VERSION": "6.0",
   },
-  "last-upgrade": "27.2",
-  "last-swift-update": "27.2",
+  "last-upgrade": "27.0",
+  "last-swift-update": "27.0",
 }

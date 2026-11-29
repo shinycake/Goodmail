@@ -265,8 +265,14 @@ public final class ThreadViewController: UIViewController {
         // A bar's region along the bottom keeps the field and its buttons clear of the corner a window on iPad is
         // resized by, as the system's toolbars are. It takes the extent of a standard toolbar: the form without one
         // is missing from the UIKit that macOS 27.2 ships for iOS apps and Mac Catalyst, so an app that used it
-        // wouldn't launch on a Mac.
-        let bar = view.layoutGuide(for: .bar(onEdge: UIRectEdge.bottom, extent: 44))
+        // wouldn't launch on a Mac. Before 27.1 there are no bar regions, and the safe area, kept clear of the
+        // window's corners side to side, does the same job.
+        let bar =
+            if #available(iOS 27.1, *) {
+                view.layoutGuide(for: .bar(onEdge: UIRectEdge.bottom, extent: 44))
+            } else {
+                view.layoutGuide(for: .safeArea(cornerAdaptation: .horizontal))
+            }
         NSLayoutConstraint.activate([
             composer.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
             composer.trailingAnchor.constraint(equalTo: bar.trailingAnchor),

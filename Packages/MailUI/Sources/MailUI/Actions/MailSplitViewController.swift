@@ -139,7 +139,7 @@ public final class MailSplitViewController: UISplitViewController {
     /// that do report one are enough. A toolbar in a bar down the side, as on iPhone Duo's outer display, has no
     /// middle for the toast.
     private func toolbarEnds() -> [CGRect] {
-        guard isCollapsed, traitCollection.verticalBarEdge == .unspecified,
+        guard isCollapsed, !traitCollection.barsRunDownTheSide,
             let lane = shownScreens.first as? any UndoToastLane,
             lane.navigationController?.isToolbarHidden == false
         else { return [] }

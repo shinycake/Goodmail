@@ -34,7 +34,8 @@ public final class DraftShelfViewController: UIViewController {
             oldValue?.view.removeFromSuperview()
             oldValue?.removeFromParent()
             if let content { embed(content) }
-            setNeedsUpdateOfVerticalBarConfiguration()
+            // Bars down the side came with iPhone Duo in 27.1.
+            if #available(iOS 27.1, *) { setNeedsUpdateOfVerticalBarConfiguration() }
         }
     }
 
@@ -84,6 +85,7 @@ public final class DraftShelfViewController: UIViewController {
 
     public override var childForStatusBarStyle: UIViewController? { content }
     /// The mail screens decide whether their bars may run down the side, as on iPhone Duo.
+    @available(iOS 27.1, *)
     public override var childForPreferredVerticalBarBehavior: UIViewController? { content }
 
     private func embed(_ content: UIViewController) {
