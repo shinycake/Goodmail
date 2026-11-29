@@ -228,8 +228,8 @@ public final class ComposeViewModel {
             lifecycle = .writing(.waiting(task, body: body, hasKept: hasKept))
             return
         }
-        // A draft is written whole, files and all, so one carrying large files is kept less often.
-        let large = attachments.reduce(0) { $0 + $1.size } > Self.largeAttachments
+        // A draft is written whole, files and quoted pictures and all, so one carrying large ones is kept less often.
+        let large = (attachments + draft.inlineImages).reduce(0) { $0 + $1.size } > Self.largeAttachments
         let pause = large ? autosavePause * 5 : autosavePause
         let task = Task { [weak self] in
             try? await Task.sleep(for: pause)

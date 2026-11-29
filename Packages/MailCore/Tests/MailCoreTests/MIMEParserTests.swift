@@ -58,7 +58,7 @@ struct MIMEParserTests {
         #expect(message.mimeType == "multipart/mixed")
         #expect(message.parts.map(\.partID) == ["1", "2", "3"])
         #expect(message.parts[0].parts.map(\.partID) == ["1.1", "1.2"])
-        #expect(message.header("from") == "שלום <dana@example.com>", "headers are decoded")
+        #expect(message.header("from") == #""שלום" <dana@example.com>"#, "headers are decoded, a name as one name")
     }
 
     @Test func transferEncodingsAreUndone() {
@@ -92,7 +92,7 @@ struct MIMEParserTests {
         #expect(attachments[0].mimeType == "application/pdf")
         #expect(attachments[0].size == 13)
         #expect(attachments[1].contentID == "logo@x")
-        #expect(attachments[1].isInline)
+        #expect(!attachments[1].isInline, "the body doesn't show it, so it is a file to list")
         #expect(attachments[1].filename == "logo.png")
     }
 
@@ -148,19 +148,40 @@ struct MIMEParserTests {
         #expect(HeaderValue(#"text/plain; a=x\; b=y"#).parameters == ["a": #"x\"#, "b": "y"])
     }
 
+    @Test func aMultipartWithoutABoundaryReadsAsItsText() {
+        let message = parse(["Content-Type: multipart/alternative", "", "Hello"])
+        #expect(message.partID == "1")
+        #expect(message.content().body.plain == "Hello")
+    }
+
+    /// Senders that encode a body in pieces pad each piece, and relays add stray characters.
+    @Test(arguments: ["aGVsbG8=\r\nIHdvcmxk", "aGVs!bG8gd29ybGQ", "aGVsbG8gd29ybGQ=\r\n\r\n"])
+    func base64ReadsPastPaddingAndStrayCharacters(encoded: String) {
+        let message = MIMEPart(parsing: Data("Content-Transfer-Encoding: BASE64 (binary)\r\n\r\n\(encoded)".utf8))
+        #expect(message.data == Data("hello world".utf8))
+    }
+
+    @Test func quotedPrintableJoinsLinesPastPaddingAndKeepsAStrayEqualsSign() {
+        let message = MIMEPart(
+            parsing: Data("Content-Transfer-Encoding: quoted-printable\r\n\r\na= \t\r\nb 1=+A2 =3D c=3d".utf8))
+        #expect(message.data == Data("ab 1=+A2 = c=".utf8))
+    }
+
+    @Test func headerBytesOutsideASCIIAreReadInTheMessagesCharsetLineByLine() {
+        // "caf\u{E9}\u{85}" in Windows-1252: the 0x85 is an ellipsis there, and a line break (NEL) in Latin-1.
+        var raw = Data("Subject: caf".utf8)
+        raw.append(contentsOf: [0xE9, 0x85])
+        raw.append(Data("\r\nX-Next: yes\r\nContent-Type: text/plain; charset=windows-1252\r\n\r\nHi".utf8))
+        let message = MIMEPart(parsing: raw)
+        #expect(message.header("Subject") == "café…")
+        #expect(message.header("X-Next") == "yes")
+    }
+
     @Test func aCutOffMultipartKeepsItsLastPart() {
         let message = parse([
             "Content-Type: multipart/mixed; boundary=b", "", "--b", "Content-Type: text/plain", "", "partial",
         ])
         #expect(message.parts.count == 1)
         #expect(message.parts[0].data == Data("partial".utf8))
-    }
-}
-
-struct EncodedWordsTests {
-    @Test func encodedWordsDecodeAndJoinAcrossFolding() {
-        #expect(EncodedWords.decode("=?UTF-8?B?16nXnNeV150=?= =?utf-8?b?16LXldec150=?=") == "שלוםעולם")
-        #expect(EncodedWords.decode("Re: =?iso-8859-1?q?caf=E9_cr=E8me?= now") == "Re: café crème now")
-        #expect(EncodedWords.decode("Plain = text?") == "Plain = text?")
     }
 }

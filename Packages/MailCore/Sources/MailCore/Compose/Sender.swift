@@ -19,6 +19,8 @@ public actor Sender {
     /// database is suspended. Never sent again; taken out at the start of each drain. Held in memory alone: the write
     /// that would record it is the one that failed.
     private var sentButQueued: Set<Draft.ID> = []
+    /// The forwarded files and quoted pictures already fetched for the draft written last.
+    private var fetchedFiles = FetchedFiles()
 
     /// Upload bodies are kept under `uploads`, in a folder of the account's own. Reads and writes of the queue that
     /// fail are recorded in `log`.
@@ -344,18 +346,63 @@ public actor Sender {
         }
     }
 
+    /// The draft with the bytes of its forwarded files and of the pictures its quote shows. A file that is gone
+    /// throws `ProviderError.notFound`. A picture that is gone is left out: the quote shows a gap where it was,
+    /// which is no reason to hold the message back.
     private func fetchingForwardedFiles(of draft: Draft, from provider: any MailProvider) async throws -> Draft {
         var draft = draft
         for index in draft.attachments.indices {
-            switch draft.attachments[index].content {
-            case .data: continue
-            case .forwarded(let attachment, let message):
-                draft.attachments[index].content = .data(try await provider.data(for: attachment, in: message))
-            case .message(let message, _):
-                draft.attachments[index].content = .data(try await provider.source(of: message))
+            draft.attachments[index].content = .data(
+                try await bytes(of: draft.attachments[index], of: draft, from: provider))
+        }
+        var pictures: [DraftAttachment] = []
+        for var picture in MIMEWriter.shownPictures(of: draft) {
+            do {
+                picture.content = .data(try await bytes(of: picture, of: draft, from: provider))
+                pictures.append(picture)
+            } catch ProviderError.notFound {
+                continue
             }
         }
+        draft.inlineImages = pictures
         return draft
+    }
+
+    /// The bytes of `file`, fetched once and kept while `draft` is the one being written.
+    private func bytes(of file: DraftAttachment, of draft: Draft, from provider: any MailProvider) async throws -> Data
+    {
+        if let data = file.data ?? fetchedFiles.bytes(of: file.id, in: draft.id) { return data }
+        let data = try await fetch(file, of: draft, from: provider)
+        fetchedFiles.keep(data, of: file.id, in: draft.id)
+        return data
+    }
+
+    private func fetch(_ file: DraftAttachment, of draft: Draft, from provider: any MailProvider) async throws -> Data {
+        switch file.content {
+        case .data(let data):
+            return data
+        case .message(let message, _):
+            return try await provider.source(of: message)
+        case .forwarded(let attachment, let message):
+            guard let copy = try copy(of: draft, replacing: message) else {
+                return try await provider.data(for: attachment, in: message)
+            }
+            // The copy holds every file the draft had when it was written, so the others are kept from it too.
+            let files = MIMEPart(parsing: try await provider.source(of: copy)).writtenFiles
+            for (id, data) in files { fetchedFiles.keep(data, of: id, in: draft.id) }
+            guard let data = files[file.id] else { throw ProviderError.notFound }
+            return data
+        }
+    }
+
+    /// The provider's newest copy of `draft`, when `message` is the copy it was opened from and has been replaced.
+    /// A draft opened from the provider's Drafts has its files on that copy, and every save deletes the copy before
+    /// and writes a new one, so the files are read from the newest, where `MIMEWriter` marked each with its ID.
+    private func copy(of draft: Draft, replacing message: Message.ID) throws -> Message.ID? {
+        guard message == draft.savedDraft, let copy = try store.savedCopy(of: draft.id), copy != message else {
+            return nil
+        }
+        return copy
     }
 }
 

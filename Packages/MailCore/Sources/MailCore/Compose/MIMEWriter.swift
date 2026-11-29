@@ -1,71 +1,109 @@
 public import Foundation
 
-/// Writes a draft as an RFC 5322 message: UTF-8 throughout, `multipart/alternative` with plain text and HTML (inside
-/// `multipart/mixed` with the files, when there are any), and the threading headers replies need.
+/// Writes a draft as an RFC 5322 message: UTF-8 throughout, `multipart/alternative` with plain text and HTML, the
+/// HTML inside `multipart/related` with the pictures it shows, all of it inside `multipart/mixed` with the files when
+/// there are any, and the threading headers replies need.
 public enum MIMEWriter {
     /// The header that carries the message's own `Message-ID` again, for a service that replaces that one.
     public static let sentIDHeader = "X-Goodmail-Message-ID"
+
+    /// The header on each file and picture that names the draft's file it was written from, as Gmail's own
+    /// `X-Attachment-Id` names its files. A draft reopened from its saved copy finds its files there by it.
+    static let fileIDHeader = "X-Attachment-Id"
+
+    /// Base64 in the 76-character lines RFC 2045 asks for.
+    static let base64Lines: Data.Base64EncodingOptions = [
+        .lineLength76Characters, .endLineWithCarriageReturn, .endLineWithLineFeed,
+    ]
 
     public static func message(
         for draft: Draft, from: Contact, date: Date, messageID: String,
         boundary: String = "goodmail-\(UUID().uuidString)"
     ) -> Data {
-        var headers: [(String, String)] = [
-            ("From", mailbox(from)),
-            ("Date", rfc5322Date(date)),
-            ("Message-ID", "<\(messageID)>"),
+        var lines = [
+            header("From", [mailbox(from)]),
+            "Date: \(rfc5322Date(date))",
+            "Message-ID: <\(messageID)>",
             // Gmail's API sends under a Message-ID of its own and keeps this one, so a send whose answer was lost
             // can still be found among the sent mail.
-            (sentIDHeader, "<\(messageID)>"),
+            "\(sentIDHeader): <\(messageID)>",
         ]
-        if !draft.to.isEmpty { headers.append(("To", draft.to.map(mailbox).joined(separator: ", "))) }
-        if !draft.cc.isEmpty { headers.append(("Cc", draft.cc.map(mailbox).joined(separator: ", "))) }
         // The provider delivers to Bcc and removes the header from what others receive.
-        if !draft.bcc.isEmpty { headers.append(("Bcc", draft.bcc.map(mailbox).joined(separator: ", "))) }
-        headers.append(("Subject", encodedWords(oneLine(draft.subject))))
-        if let inReplyTo = draft.inReplyTo { headers.append(("In-Reply-To", angled(inReplyTo))) }
-        if !draft.references.isEmpty {
-            headers.append(("References", draft.references.map(angled).joined(separator: " ")))
+        for (name, contacts) in [("To", draft.to), ("Cc", draft.cc), ("Bcc", draft.bcc)] where !contacts.isEmpty {
+            lines.append(header(name, contacts.map(mailbox), separator: ", "))
         }
-        headers.append(("MIME-Version", "1.0"))
-
-        var lines = headers.map { "\($0.0): \($0.1)" }
-        // Forwarded files are fetched before the message is written; any still missing are left out.
-        let files = draft.attachments.compactMap { attachment in attachment.data.map { (attachment, $0) } }
-        let alternative = files.isEmpty ? boundary : "\(boundary)-alt"
-        if files.isEmpty {
-            lines += ["Content-Type: multipart/alternative; boundary=\"\(alternative)\"", ""]
-        } else {
-            lines += [
-                "Content-Type: multipart/mixed; boundary=\"\(boundary)\"", "",
-                "--\(boundary)",
-                "Content-Type: multipart/alternative; boundary=\"\(alternative)\"", "",
-            ]
-        }
-        for (type, text) in [("text/plain", plainText(draft)), ("text/html", html(draft))] {
-            lines += [
-                "--\(alternative)",
-                "Content-Type: \(type); charset=\"UTF-8\"",
-                "Content-Transfer-Encoding: base64",
-                "",
-                base64(Data(text.utf8)),
-            ]
-        }
-        lines.append("--\(alternative)--")
-        for (attachment, data) in files {
-            let (encoding, body) = encoded(data, as: attachment.mimeType)
-            lines += [
-                "--\(boundary)",
-                "Content-Type: \(attachment.mimeType); \(parameter("name", attachment.filename))",
-                "Content-Disposition: attachment; \(parameter("filename", attachment.filename))",
-                "Content-Transfer-Encoding: \(encoding)",
-                "",
-                body,
-            ]
-        }
-        if !files.isEmpty { lines.append("--\(boundary)--") }
+        lines.append(textHeader("Subject", draft.subject))
+        if let inReplyTo = draft.inReplyTo { lines.append("In-Reply-To: \(angled(inReplyTo))") }
+        if !draft.references.isEmpty { lines.append(header("References", [draft.references.map(angled)])) }
+        lines.append("MIME-Version: 1.0")
+        lines += content(of: draft, boundary: boundary).lines
         lines.append("")
         return Data(lines.joined(separator: "\r\n").utf8)
+    }
+
+    /// One part of the message: a leaf with its own headers and encoded body, or several parts between boundaries.
+    private indirect enum Part {
+        case leaf(headers: [String], body: [String])
+        /// `parameters` are the `Content-Type`'s own, such as `multipart/related`'s `type`.
+        case multipart(subtype: String, parameters: [String] = [], boundary: String, parts: [Part])
+
+        var lines: [String] {
+            switch self {
+            case .leaf(let headers, let body):
+                return headers + [""] + body
+            case .multipart(let subtype, let parameters, let boundary, let parts):
+                let type = (["multipart/\(subtype)"] + parameters + ["boundary=\"\(boundary)\""])
+                return ["Content-Type: " + type.joined(separator: ";\r\n ")] + [""]
+                    + parts.flatMap { ["--\(boundary)"] + $0.lines } + ["--\(boundary)--"]
+            }
+        }
+    }
+
+    private static func content(of draft: Draft, boundary: String) -> Part {
+        var forms = [text("plain", plainText(draft)), text("html", html(draft))]
+        // Forwarded files and quoted pictures are fetched before the message is written; any still missing are
+        // left out.
+        let pictures = shownPictures(of: draft).compactMap { picture in
+            picture.data.map { file(picture, $0, disposition: "inline", contentID: picture.contentID) }
+        }
+        if !pictures.isEmpty {
+            forms[1] = .multipart(
+                subtype: "related", parameters: ["type=\"text/html\""], boundary: "\(boundary)-rel",
+                parts: [forms[1]] + pictures)
+        }
+        let files = draft.attachments.compactMap { attachment in
+            attachment.data.map { file(attachment, $0, disposition: "attachment", contentID: nil) }
+        }
+        guard !files.isEmpty else { return .multipart(subtype: "alternative", boundary: boundary, parts: forms) }
+        let alternative = Part.multipart(subtype: "alternative", boundary: "\(boundary)-alt", parts: forms)
+        return .multipart(subtype: "mixed", boundary: boundary, parts: [alternative] + files)
+    }
+
+    /// The draft's pictures that its HTML shows, each by a `Content-ID` that can be written in a header. A picture
+    /// whose quote was since taken out is not sent along unseen.
+    static func shownPictures(of draft: Draft) -> [DraftAttachment] {
+        guard !draft.inlineImages.isEmpty else { return [] }
+        let shown = InlineImages.contentIDs(shownIn: html(draft))
+        return draft.inlineImages.filter { picture in
+            guard let id = picture.contentID else { return false }
+            return shown.contains(id.lowercased()) && id.wholeMatch(of: /[!-;=?-~]+/) != nil
+        }
+    }
+
+    private static func text(_ subtype: String, _ text: String) -> Part {
+        let (encoding, lines) = TextEncoding.encoded(text)
+        return .leaf(
+            headers: ["Content-Type: text/\(subtype); charset=\"UTF-8\"", "Content-Transfer-Encoding: \(encoding)"],
+            body: lines)
+    }
+
+    private static func file(_ file: DraftAttachment, _ data: Data, disposition: String, contentID: String?) -> Part {
+        let (encoding, body) = encoded(data, as: file.mimeType)
+        return .leaf(
+            headers: fileHeaders(type: file.mimeType, disposition: disposition, filename: file.filename)
+                + (contentID.map { ["Content-ID: <\($0)>"] } ?? [])
+                + ["\(fileIDHeader): \(file.id.uuidString)", "Content-Transfer-Encoding: \(encoding)"],
+            body: [body])
     }
 
     /// A file's transfer encoding and its body. A message attached whole goes as it is when it is 7-bit text, as
@@ -75,7 +113,7 @@ public enum MIMEWriter {
         if mimeType.caseInsensitiveCompare("message/rfc822") == .orderedSame, let text = sevenBitText(data) {
             return ("7bit", text)
         }
-        return ("base64", base64(data))
+        return ("base64", data.base64EncodedString(options: base64Lines))
     }
 
     /// `data` with CRLF line endings, or `nil` unless it is 7-bit with lines of at most 998 characters.
@@ -89,83 +127,21 @@ public enum MIMEWriter {
         return lines.joined(separator: "\r\n")
     }
 
-    private static func base64(_ data: Data) -> String {
-        data.base64EncodedString(options: [.lineLength76Characters, .endLineWithCarriageReturn, .endLineWithLineFeed])
-    }
-
-    /// `name="value"`, or RFC 2231's `name*=UTF-8''…` for a value that isn't plain ASCII.
-    static func parameter(_ name: String, _ value: String) -> String {
-        if value.unicodeScalars.allSatisfy({ $0.isASCII && $0.value >= 0x20 && $0 != "\"" && $0 != "\\" }) {
-            return "\(name)=\"\(value)\""
-        }
-        let unreserved = CharacterSet(
-            charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
-        let encoded = value.addingPercentEncoding(withAllowedCharacters: unreserved) ?? value
-        return "\(name)*=UTF-8''\(encoded)"
-    }
-
     static func plainText(_ draft: Draft) -> String {
         let body = draft.body.plain ?? ""
         guard let quote = draft.quote?.plain, !quote.isEmpty else { return body }
         return body + "\n\n" + quote
     }
 
+    /// The draft as one HTML page: what was written, then the quote. The style sheets a forwarded message brings
+    /// go in the head, where every reader that takes style sheets looks for them.
     static func html(_ draft: Draft) -> String {
-        let body = draft.body.html ?? ""
-        let quote = draft.quote?.html.map { "<br>\($0)" } ?? ""
-        return "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>\(body)\(quote)</body></html>"
-    }
-
-    /// `Name <address>`, with the name quoted or MIME-encoded as needed.
-    static func mailbox(_ contact: Contact) -> String {
-        let address = oneLine(contact.address)
-        guard let name = contact.name.map(oneLine), !name.isEmpty else { return address }
-        let display: String
-        if !name.unicodeScalars.allSatisfy(\.isASCII) {
-            display = encodedWords(name)
-        } else if name.rangeOfCharacter(from: CharacterSet(charactersIn: "()<>[]:;@\\,.\"")) != nil {
-            display =
-                "\"\(name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\""
-        } else {
-            display = name
+        var styles = ""
+        let quote = (draft.quote?.html.map { "<br>\($0)" } ?? "").replacing(QuotedHTML.styleSheet) { sheet in
+            styles += sheet.output
+            return ""
         }
-        return "\(display) <\(address)>"
-    }
-
-    /// Header text on one line: CR, LF and other control characters become spaces, so no value written into a
-    /// header, however it arrived, can end it and start another.
-    static func oneLine(_ text: String) -> String {
-        String(
-            String.UnicodeScalarView(
-                text.unicodeScalars.map { CharacterSet.controlCharacters.contains($0) ? " " : $0 }))
-    }
-
-    /// RFC 2047 encoded words for text with non-ASCII characters; ASCII passes through. Each word stays under the
-    /// 75-character limit and never splits a character.
-    static func encodedWords(_ text: String) -> String {
-        guard !text.unicodeScalars.allSatisfy(\.isASCII) else { return text }
-        var words: [String] = []
-        var chunk = ""
-        for character in text {
-            if (chunk + String(character)).utf8.count > 45 {
-                words.append(chunk)
-                chunk = ""
-            }
-            chunk.append(character)
-        }
-        if !chunk.isEmpty { words.append(chunk) }
-        return words.map { "=?UTF-8?B?\(Data($0.utf8).base64EncodedString())?=" }.joined(separator: "\r\n ")
-    }
-
-    private static func angled(_ id: String) -> String {
-        id.hasPrefix("<") ? id : "<\(id)>"
-    }
-
-    static func rfc5322Date(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss Z"
-        return formatter.string(from: date)
+        return
+            "<!doctype html><html><head><meta charset=\"utf-8\">\(styles)</head><body>\(draft.body.html ?? "")\(quote)</body></html>"
     }
 }

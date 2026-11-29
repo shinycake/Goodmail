@@ -54,6 +54,8 @@ final class FakeMailServer: SendAsSyncing {
         var filedSent: [Data] = []
         var preparedSends = 0
         var sendAttempts = 0
+        var fileRequests: [String] = []
+        var removedDrafts: Set<String> = []
     }
 
     /// How the fake takes sends: as Gmail's uploads, or over its own connection, as iCloud's SMTP.
@@ -77,6 +79,8 @@ final class FakeMailServer: SendAsSyncing {
 
     var queries: [Query] { state.withLock { $0.queries } }
     var changeRequests: Int { state.withLock { $0.changeRequests } }
+    /// The fetch token of each file asked for, in order.
+    var fileRequests: [String] { state.withLock { $0.fileRequests } }
 
     /// Adds, replaces or (with `nil`) deletes a thread, recording it in history.
     func set(_ id: String, _ thread: ThreadSummary?) {
@@ -172,14 +176,25 @@ final class FakeMailServer: SendAsSyncing {
         }
     }
 
-    /// The file's ID as its bytes; an attachment without a fetch token is gone.
+    /// The file's ID as its bytes. An attachment without a fetch token is gone, and so is one on a draft that was
+    /// deleted or replaced.
     func data(for attachment: Attachment, in message: Message.ID) async throws -> Data {
         guard let token = attachment.fetchToken else { throw ProviderError.notFound }
+        try state.withLock { state in
+            if state.removedDrafts.contains(message.messageID) { throw ProviderError.notFound }
+            state.fileRequests.append(token)
+        }
         return Data("\(message.messageID)/\(token)".utf8)
     }
 
-    /// A short RFC 5322 message naming the message; one whose ID begins `gone` is gone.
+    /// A saved draft as it was written, or a short RFC 5322 message naming any other message. One whose ID begins
+    /// `gone` is gone, and so is a draft that was deleted or replaced.
     func source(of message: Message.ID) async throws -> Data {
+        let draft = try state.withLock { state in
+            if state.removedDrafts.contains(message.messageID) { throw ProviderError.notFound }
+            return state.drafts[message.messageID]?.raw
+        }
+        if let draft { return draft }
         guard !message.messageID.hasPrefix("gone") else { throw ProviderError.notFound }
         return Data("Message-ID: <\(message.messageID)@example.com>\r\n\r\nHello\r\n".utf8)
     }
@@ -377,7 +392,10 @@ extension FakeMailServer {
     /// Keeps drafts by message ID; saving over one gives it a new ID, as Gmail does.
     func saveDraft(_ raw: Data, inThread threadID: String?, replacing: Message.ID?) async throws -> Message.ID? {
         let id = state.withLock { state in
-            if let replacing { state.drafts[replacing.messageID] = nil }
+            if let replacing {
+                state.drafts[replacing.messageID] = nil
+                state.removedDrafts.insert(replacing.messageID)
+            }
             let id = "d\(state.nextDraft)"
             state.drafts[id] = (raw, threadID)
             state.nextDraft += 1
@@ -387,7 +405,10 @@ extension FakeMailServer {
     }
 
     func deleteDraft(_ message: Message.ID) async throws {
-        _ = state.withLock { $0.drafts.removeValue(forKey: message.messageID) }
+        state.withLock { state in
+            state.drafts[message.messageID] = nil
+            state.removedDrafts.insert(message.messageID)
+        }
     }
 
     var drafts: [String: (raw: Data, threadID: String?)] { state.withLock { $0.drafts } }

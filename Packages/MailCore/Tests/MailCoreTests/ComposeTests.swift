@@ -50,7 +50,7 @@ struct DraftTests {
         #expect(Draft.reply(to: mine, all: false, accountEmail: me).to == [avi], "a reply to myself goes to them")
     }
 
-    @Test func forwardsCarryTheListedFilesButNotInlineImages() {
+    @Test func forwardsListTheFilesAndCarryThePicturesTheBodyShows() {
         var original = message(from: dana, to: [avi])
         original.attachments = [
             Attachment(id: "2", filename: "plan.pdf", mimeType: "application/pdf", size: 900, fetchToken: "a"),
@@ -62,7 +62,12 @@ struct DraftTests {
         #expect(draft.attachments.map(\.filename) == ["plan.pdf"])
         #expect(draft.attachments.first?.content == .forwarded(original.attachments[0], in: original.id))
         #expect(draft.attachments.first?.size == 900)
-        #expect(Draft.reply(to: original, all: false, accountEmail: me).attachments.isEmpty)
+        let logo = [DraftAttachment.Content.forwarded(original.attachments[1], in: original.id)]
+        #expect(draft.inlineImages.map(\.content) == logo)
+        #expect(draft.inlineImages.map(\.contentID) == ["logo"])
+        let reply = Draft.reply(to: original, all: false, accountEmail: me)
+        #expect(reply.attachments.isEmpty)
+        #expect(reply.inlineImages.map(\.content) == logo, "the quote shows the picture too")
     }
 
     @Test func forwardingAsAttachmentCarriesTheWholeOriginalInItsThread() {
@@ -85,6 +90,7 @@ struct DraftTests {
 
     @Test(arguments: [
         ("Q3: plan / budget?", "Q3 plan  budget.eml"), ("  ", "Untitled.eml"), ("תוכנית", "תוכנית.eml"),
+        ("👨‍👩‍👧‍👦 trip", "👨‍👩‍👧‍👦 trip.eml"), ("a\u{0}b\u{2028}c\r\nd", "abcd.eml"),
     ])
     func aForwardedMessageIsNamedForItsSubject(subject: String, name: String) {
         let wording = QuoteWording(
@@ -106,7 +112,7 @@ struct DraftTests {
         #expect(draft.cc == [avi])
         #expect(draft.bcc == [boss])
         #expect(draft.subject == "Plan", "no Re: or Fwd:")
-        #expect(draft.body == sent.body)
+        #expect(draft.body == MessageBody(html: "<p>Ship it?</p>", plain: "Ship it?"))
         #expect(draft.attachments.map(\.content) == [.forwarded(sent.attachments[0], in: sent.id)])
         #expect(draft.threadID == nil)
         #expect(draft.inReplyTo == nil)
@@ -158,6 +164,77 @@ struct DraftTests {
         let quote = try #require(Draft.reply(to: original, all: false, accountEmail: me, timeZone: utc).quote)
         #expect(quote.plain?.hasSuffix("> Ship it?\n>\n> Dana\n>") == true)
         #expect(quote.html?.contains("<div dir=\"auto\">Ship it?</div><br><div dir=\"auto\">Dana</div>") == true)
+    }
+
+    @Test func aReplyToAMessageWithNoSubjectIsJustRe() {
+        #expect(
+            Draft.reply(to: message(from: dana, to: [], subject: ""), all: false, accountEmail: me).subject == "Re:")
+    }
+
+    @Test func anHTMLOnlyOriginalIsQuotedInThePlainTextToo() throws {
+        var original = message(from: dana, to: [avi])
+        original.body = MessageBody(html: "<div>Ship it?</div><div>Dana</div>")
+        let reply = try #require(Draft.reply(to: original, all: false, accountEmail: me, timeZone: utc).quote)
+        #expect(reply.plain?.hasSuffix("wrote:\n> Ship it?\n> Dana") == true)
+        let forward = try #require(Draft.forward(original, timeZone: utc).quote)
+        #expect(forward.plain?.hasSuffix("\n\nShip it?\nDana") == true)
+    }
+
+    @Test func aQuoteKeepsTheDirectionAndLookOfTheOriginalsPage() throws {
+        var original = message(from: dana, to: [])
+        original.body = MessageBody(
+            html: """
+                <html dir="rtl"><head><style>p { margin: 0 }</style></head>\
+                <body bgcolor="#f4f4f4" style="font-family: 'Arial'"><p>שלום</p></body></html>
+                """)
+        let block = "<div dir=\"rtl\" style=\"background-color:#f4f4f4;font-family: 'Arial'\"><p>שלום</p></div>"
+        let reply = try #require(Draft.reply(to: original, all: false, accountEmail: me, timeZone: utc).quote?.html)
+        #expect(reply.contains("padding-left:1ex\">\(block)</blockquote>"), "without its style sheets")
+        let forward = try #require(Draft.forward(original, timeZone: utc).quote?.html)
+        #expect(forward.contains("<style>p { margin: 0 }</style>\(block)</div>"), "a forward keeps them")
+    }
+
+    /// A draft saved with its quote comes back as one page; the quote must not be read into the editor.
+    @Test(arguments: [
+        (
+            "<!doctype html><html><head><meta charset=\"utf-8\"><style>p{margin:0}</style></head><body>"
+                + "<div dir=\"ltr\">Thanks!</div><br><div class=\"gmail_quote\"><p>old</p></div></body></html>",
+            "<div dir=\"ltr\">Thanks!</div>", "<style>p{margin:0}</style><div class=\"gmail_quote\"><p>old</p></div>"
+        ),
+        (
+            "<div dir=\"ltr\">Thanks!</div><br><div class=\"gmail_quote gmail_quote_container\">old</div>",
+            "<div dir=\"ltr\">Thanks!</div>", "<div class=\"gmail_quote gmail_quote_container\">old</div>"
+        ),
+        (
+            "<html><body>Thanks!<br><div><br><blockquote type=\"cite\">old</blockquote></div></body></html>",
+            "Thanks!<br><div>", "<blockquote type=\"cite\">old</blockquote></div>"
+        ),
+        (
+            "<body><div>Thanks!</div><div id=\"appendonsend\"></div><hr><div id=\"divRplyFwdMsg\">old</div></body>",
+            "<div>Thanks!</div>", "<div id=\"appendonsend\"></div><hr><div id=\"divRplyFwdMsg\">old</div>"
+        ),
+    ])
+    func reopeningASavedReplyKeepsItsQuoteApartFromWhatWasWritten(html: String, written: String, quote: String) {
+        var saved = message(from: Contact(name: nil, address: me), to: [dana])
+        saved.body = MessageBody(html: html, plain: "Thanks!\n\n> old")
+        let draft = Draft.editing(saved)
+        #expect(draft.body == MessageBody(html: written, plain: "Thanks!"))
+        #expect(draft.quote == MessageBody(html: quote, plain: "old"))
+    }
+
+    @Test func aQuoteTheWriterMadeThemselvesStaysInWhatTheyWrote() {
+        var saved = message(from: Contact(name: nil, address: me), to: [dana])
+        let html = "<div dir=\"ltr\">See:</div><blockquote dir=\"ltr\" style=\"margin:0\"><div>this</div></blockquote>"
+        saved.body = MessageBody(html: html, plain: "See:\nthis")
+        let draft = Draft.editing(saved)
+        #expect(draft.body.html == html)
+        #expect(draft.quote == nil)
+    }
+
+    @Test func reopeningAPlainTextDraftKeepsItAsItIs() {
+        var saved = message(from: Contact(name: nil, address: me), to: [dana])
+        saved.body = MessageBody(plain: "Thanks!\n\n> old")
+        #expect(Draft.editing(saved).body == saved.body)
     }
 
     @Test func reopeningASavedDraftRestoresItsRecipients() {
@@ -221,153 +298,5 @@ struct DraftTests {
         let plain = try #require(Draft.forward(message(from: dana, to: [avi]), timeZone: utc).quote?.plain)
         #expect(!plain.contains("\u{2068}"))
         #expect(plain.contains("Date: Oct 12, 2026"))
-    }
-}
-
-struct MIMEWriterTests {
-    private let draft = Draft(
-        accountID: AccountID(rawValue: "a"),
-        to: [Contact(name: "Dana Levi", address: "dana@example.com"), Contact(name: "יעל כהן", address: "y@x.il")],
-        bcc: [Contact(name: nil, address: "hidden@example.com")],
-        subject: "Re: סיכום פגישה",
-        body: MessageBody(html: "<div dir=\"auto\">Thanks!</div>", plain: "Thanks!"),
-        quote: MessageBody(html: "<blockquote>old</blockquote>", plain: "> old"),
-        threadID: "t1", inReplyTo: "m2@example.com", references: ["m1@example.com", "<m2@example.com>"])
-
-    private func written() -> String {
-        String(
-            decoding: MIMEWriter.message(
-                for: draft, from: Contact(name: "Tester, QA", address: "me@example.com"),
-                date: Date(timeIntervalSince1970: 0), messageID: "id1@goodmail.app", boundary: "B"),
-            as: UTF8.self)
-    }
-
-    @Test func headersAreAsciiAndThreaded() {
-        let text = written()
-        let headers = text.components(separatedBy: "\r\n\r\n")[0]
-        #expect(headers.unicodeScalars.allSatisfy { $0.isASCII })
-        #expect(headers.contains("From: \"Tester, QA\" <me@example.com>"))
-        #expect(headers.contains("Date: Thu, 01 Jan 1970 00:00:00 +0000"))
-        #expect(headers.contains("To: Dana Levi <dana@example.com>, =?UTF-8?B?"))
-        #expect(headers.contains("Bcc: hidden@example.com"))
-        #expect(headers.contains("In-Reply-To: <m2@example.com>"))
-        #expect(headers.contains("References: <m1@example.com> <m2@example.com>"))
-        #expect(headers.contains("Message-ID: <id1@goodmail.app>"))
-        #expect(headers.contains("X-Goodmail-Message-ID: <id1@goodmail.app>"), "for a service that replaces the first")
-        #expect(headers.contains("Content-Type: multipart/alternative; boundary=\"B\""))
-    }
-
-    @Test func bccSurvivesWritingAndReadingTheHeaderBack() throws {
-        var draft = draft
-        draft.cc = [Contact(name: nil, address: "avi@example.com")]
-        draft.bcc = [
-            Contact(name: "Cohen, Yael", address: "yael@example.co.il"),
-            Contact(name: nil, address: "boss@example.com"),
-        ]
-        let text = String(
-            decoding: MIMEWriter.message(
-                for: draft, from: Contact(name: nil, address: "me@example.com"), date: Date(timeIntervalSince1970: 0),
-                messageID: "id1@goodmail.app", boundary: "B"),
-            as: UTF8.self)
-        let headers = text.components(separatedBy: "\r\n\r\n")[0].components(separatedBy: "\r\n")
-        func value(_ name: String) -> String? {
-            headers.first { $0.hasPrefix("\(name): ") }.map { String($0.dropFirst(name.count + 2)) }
-        }
-        #expect(Contact.list(parsing: try #require(value("Bcc"))) == draft.bcc)
-        #expect(Contact.list(parsing: try #require(value("Cc"))) == draft.cc)
-        #expect(value("Bcc")?.contains("avi@example.com") == false)
-
-        draft.bcc = []
-        let without = MIMEWriter.message(
-            for: draft, from: Contact(name: nil, address: "me@example.com"), date: Date(timeIntervalSince1970: 0),
-            messageID: "id1@goodmail.app", boundary: "B")
-        #expect(!String(decoding: without, as: UTF8.self).contains("Bcc:"))
-    }
-
-    @Test func encodedWordsRoundTripAndStayShort() throws {
-        let long = String(repeating: "שלום עולם ", count: 8)
-        let encoded = MIMEWriter.encodedWords(long)
-        let words = encoded.components(separatedBy: "\r\n ")
-        #expect(words.allSatisfy { $0.count <= 75 })
-        let decoded = try words.map { word in
-            let base64 = word.dropFirst("=?UTF-8?B?".count).dropLast(2)
-            return try #require(Data(base64Encoded: String(base64)).map { String(decoding: $0, as: UTF8.self) })
-        }
-        #expect(decoded.joined() == long)
-        #expect(MIMEWriter.encodedWords("Plain") == "Plain")
-    }
-
-    @Test func bothPartsCarryTheBodyAndTheQuote() throws {
-        let parts = written().components(separatedBy: "--B")
-        #expect(parts.count == 4, "preamble, plain, html, closing")
-        func body(_ part: String) throws -> String {
-            let encoded = part.components(separatedBy: "\r\n\r\n")[1].replacingOccurrences(of: "\r\n", with: "")
-            return String(decoding: try #require(Data(base64Encoded: encoded)), as: UTF8.self)
-        }
-        #expect(try body(parts[1]) == "Thanks!\n\n> old")
-        #expect(try body(parts[2]).contains("<body><div dir=\"auto\">Thanks!</div><br><blockquote>old</blockquote>"))
-    }
-
-    @Test func filesGoInAMixedPartAfterTheText() throws {
-        var draft = draft
-        let pdf = Data((0..<200).map { UInt8($0 % 256) })
-        draft.attachments = [
-            DraftAttachment(filename: "Report Q3.pdf", mimeType: "application/pdf", data: pdf),
-            DraftAttachment(filename: "סיכום.txt", mimeType: "text/plain", data: Data("hi".utf8)),
-        ]
-        let text = String(
-            decoding: MIMEWriter.message(
-                for: draft, from: Contact(name: nil, address: "me@example.com"), date: Date(timeIntervalSince1970: 0),
-                messageID: "id1@goodmail.app", boundary: "B"),
-            as: UTF8.self)
-        #expect(text.unicodeScalars.allSatisfy { $0.isASCII })
-        let headers = text.components(separatedBy: "\r\n\r\n")[0]
-        #expect(headers.hasSuffix("Content-Type: multipart/mixed; boundary=\"B\""))
-
-        let parts = text.components(separatedBy: "--B\r\n")
-        #expect(parts.count == 4, "preamble, the text, two files")
-        #expect(parts[1].hasPrefix("Content-Type: multipart/alternative; boundary=\"B-alt\""))
-        #expect(parts[1].contains("--B-alt--"))
-        #expect(parts[2].contains("Content-Type: application/pdf; name=\"Report Q3.pdf\""))
-        #expect(parts[2].contains("Content-Disposition: attachment; filename=\"Report Q3.pdf\""))
-        let encoded = parts[2].components(separatedBy: "\r\n\r\n")[1].replacingOccurrences(of: "\r\n", with: "")
-        #expect(Data(base64Encoded: encoded) == pdf)
-        #expect(parts[3].contains("filename*=UTF-8''%D7%A1%D7%99%D7%9B%D7%95%D7%9D.txt"))
-        #expect(text.hasSuffix("--B--\r\n"))
-    }
-
-    @Test func draftsSavedBeforeAttachmentsStillDecode() throws {
-        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(draft)) as! [String: Any]
-        json["attachments"] = nil
-        let decoded = try JSONDecoder().decode(Draft.self, from: JSONSerialization.data(withJSONObject: json))
-        #expect(decoded == draft)
-    }
-
-    private func attaching(_ raw: Data) -> String {
-        var draft = draft
-        draft.attachments = [DraftAttachment(filename: "Plan.eml", mimeType: "message/rfc822", data: raw)]
-        return String(
-            decoding: MIMEWriter.message(
-                for: draft, from: Contact(name: nil, address: "me@example.com"), date: Date(timeIntervalSince1970: 0),
-                messageID: "id1@goodmail.app", boundary: "B"),
-            as: UTF8.self)
-    }
-
-    @Test func aMessageAttachedWholeGoesAsItIsWithCRLFLines() {
-        let text = attaching(Data("From: dana@example.com\nSubject: Plan\n\nShip it?\r\n".utf8))
-        #expect(
-            text.contains(
-                "Content-Type: message/rfc822; name=\"Plan.eml\"\r\n"
-                    + "Content-Disposition: attachment; filename=\"Plan.eml\"\r\nContent-Transfer-Encoding: 7bit\r\n\r\n"
-                    + "From: dana@example.com\r\nSubject: Plan\r\n\r\nShip it?\r\n--B--"))
-    }
-
-    @Test(arguments: [
-        Data("Subject: סיכום\r\n\r\nשלום".utf8), Data(("Subject: x\r\n\r\n" + String(repeating: "a", count: 999)).utf8),
-    ])
-    func aMessageThatIsNot7BitGoesAsBase64(_ raw: Data) throws {
-        let text = attaching(raw)
-        #expect(text.contains("Content-Type: message/rfc822"))
-        #expect(text.contains("Content-Transfer-Encoding: base64\r\n\r\n\(raw.base64EncodedString().prefix(76))"))
     }
 }

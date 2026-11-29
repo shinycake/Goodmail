@@ -79,6 +79,7 @@ public struct Message: Identifiable, Equatable, Codable, Sendable {
     /// Messages cached before drafts kept their Bcc, or before the list headers were read, decode with none.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        let body = try container.decode(MessageBody.self, forKey: .body)
         self.init(
             id: try container.decode(ID.self, forKey: .id),
             threadID: try container.decode(String.self, forKey: .threadID),
@@ -92,8 +93,10 @@ public struct Message: Identifiable, Equatable, Codable, Sendable {
             // Cached before snippets lost their preheader filler, as a collapsed card or the chat view shows it.
             snippet: SnippetText.words(of: try container.decode(String.self, forKey: .snippet)),
             labelIDs: try container.decode(Set<String>.self, forKey: .labelIDs),
-            body: try container.decode(MessageBody.self, forKey: .body),
-            attachments: try container.decode([Attachment].self, forKey: .attachments),
+            body: body,
+            // Cached when every part with a `Content-ID` counted as inline, shown by the body or not.
+            attachments: InlineImages.listingUnshown(
+                try container.decode([Attachment].self, forKey: .attachments), of: body),
             internetMessageID: try container.decodeIfPresent(String.self, forKey: .internetMessageID),
             references: try container.decode([String].self, forKey: .references),
             unsubscribe: try container.decodeIfPresent(Unsubscribe.self, forKey: .unsubscribe)

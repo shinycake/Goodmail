@@ -20,6 +20,10 @@ public struct Draft: Identifiable, Hashable, Codable, Sendable {
     public var references: [String]
     /// Files sent with the message, in the order they were added.
     public var attachments: [DraftAttachment]
+    /// The pictures the quoted conversation shows in place, each with the `Content-ID` the quote's HTML names it
+    /// by. They go with the message, inside it rather than listed with its files, so the quote shows them to whoever
+    /// receives it. One the quote no longer shows is left out.
+    public var inlineImages: [DraftAttachment]
     /// The provider's saved copy of this draft, replaced when it is saved again and removed once it is sent.
     public var savedDraft: Message.ID?
     /// One of the account's other addresses to send as, such as a Gmail send-as alias. `nil` sends from the
@@ -39,6 +43,7 @@ public struct Draft: Identifiable, Hashable, Codable, Sendable {
         inReplyTo: String? = nil,
         references: [String] = [],
         attachments: [DraftAttachment] = [],
+        inlineImages: [DraftAttachment] = [],
         savedDraft: Message.ID? = nil,
         alias: Contact? = nil
     ) {
@@ -54,16 +59,18 @@ public struct Draft: Identifiable, Hashable, Codable, Sendable {
         self.inReplyTo = inReplyTo
         self.references = references
         self.attachments = attachments
+        self.inlineImages = inlineImages
         self.savedDraft = savedDraft
         self.alias = alias
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, accountID, to, cc, bcc, subject, body, quote, threadID, inReplyTo, references, attachments,
-            savedDraft, alias
+            inlineImages, savedDraft, alias
     }
 
-    /// Drafts saved before attachments existed decode with none, and those saved before aliases with no alias.
+    /// Drafts saved before attachments or quoted pictures existed decode with none, and those saved before aliases
+    /// with no alias.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
@@ -79,6 +86,7 @@ public struct Draft: Identifiable, Hashable, Codable, Sendable {
             inReplyTo: try container.decodeIfPresent(String.self, forKey: .inReplyTo),
             references: try container.decode([String].self, forKey: .references),
             attachments: try container.decodeIfPresent([DraftAttachment].self, forKey: .attachments) ?? [],
+            inlineImages: try container.decodeIfPresent([DraftAttachment].self, forKey: .inlineImages) ?? [],
             savedDraft: try container.decodeIfPresent(Message.ID.self, forKey: .savedDraft),
             alias: try container.decodeIfPresent(Contact.self, forKey: .alias)
         )
@@ -127,6 +135,7 @@ public struct Draft: Identifiable, Hashable, Codable, Sendable {
             threadID: message.threadID,
             inReplyTo: message.internetMessageID,
             references: message.references + (message.internetMessageID.map { [$0] } ?? []),
+            inlineImages: shownImages(of: message),
             alias: alias(for: message, among: aliases)
         )
     }
@@ -143,6 +152,7 @@ public struct Draft: Identifiable, Hashable, Codable, Sendable {
             threadID: message.threadID,
             references: message.references + (message.internetMessageID.map { [$0] } ?? []),
             attachments: forwardedFiles(of: message),
+            inlineImages: shownImages(of: message),
             alias: alias(for: message, among: aliases)
         )
     }
@@ -170,14 +180,17 @@ public struct Draft: Identifiable, Hashable, Codable, Sendable {
     /// A new message written from a copy of `message`: its recipients, subject, body and files, outside its thread,
     /// so a message already sent can go again, changed or to someone else, from the alias it went from.
     public static func editAsNew(_ message: Message, aliases: [Contact] = []) -> Draft {
-        Draft(
+        let (body, quote) = written(in: message)
+        return Draft(
             accountID: message.id.accountID,
             to: message.to,
             cc: message.cc,
             bcc: message.bcc,
             subject: message.subject,
-            body: message.body,
+            body: body,
+            quote: quote,
             attachments: forwardedFiles(of: message),
+            inlineImages: shownImages(of: message),
             alias: alias(matching: message.from, among: aliases)
         )
     }
@@ -185,17 +198,20 @@ public struct Draft: Identifiable, Hashable, Codable, Sendable {
     /// A draft saved with the provider, reopened to edit and send, from the alias it was saved from. Its files stay
     /// with the provider until it goes.
     public static func editing(_ message: Message, aliases: [Contact] = []) -> Draft {
-        Draft(
+        let (body, quote) = written(in: message)
+        return Draft(
             accountID: message.id.accountID,
             to: message.to,
             cc: message.cc,
             bcc: message.bcc,
             subject: message.subject,
-            body: message.body,
+            body: body,
+            quote: quote,
             threadID: message.threadID,
             inReplyTo: message.references.last,
             references: message.references,
             attachments: forwardedFiles(of: message),
+            inlineImages: shownImages(of: message),
             savedDraft: message.id,
             alias: alias(matching: message.from, among: aliases)
         )
@@ -203,15 +219,35 @@ public struct Draft: Identifiable, Hashable, Codable, Sendable {
 
     /// The files a reader lists for `message`, to send on without downloading them first.
     private static func forwardedFiles(of message: Message) -> [DraftAttachment] {
-        message.attachments.filter { !$0.isInline || $0.contentID == nil }.map {
+        message.attachments.filter { !$0.isInline }.map {
             DraftAttachment(filename: $0.filename, mimeType: $0.mimeType, content: .forwarded($0, in: message.id))
         }
     }
 
+    /// The pictures `message` shows in its body, to send on inside a message that quotes or copies that body.
+    private static func shownImages(of message: Message) -> [DraftAttachment] {
+        message.attachments.filter(\.isInline).map {
+            DraftAttachment(
+                filename: $0.filename, mimeType: $0.mimeType, content: .forwarded($0, in: message.id),
+                contentID: $0.contentID)
+        }
+    }
+
+    /// What `message` says, as a draft holds it: what its writer wrote, to edit, and the conversation it quotes
+    /// below that, kept as it is. The plain text of each is read from its HTML, since the message's own plain part
+    /// runs the two together, and an HTML-only message has none.
+    private static func written(in message: Message) -> (body: MessageBody, quote: MessageBody?) {
+        guard let html = message.body.markup else { return (message.body, nil) }
+        let (written, quote) = QuotedHTML.split(html)
+        let body = { (html: String) in MessageBody(html: html, plain: HTMLEntities.plainText(fromHTML: html)) }
+        return (body(written), quote.map(body))
+    }
+
     /// The subject as a file name, without the characters file systems refuse.
     static func emlName(_ subject: String, untitled: String) -> String {
-        let refused = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters)
-        let name = String(String.UnicodeScalarView(subject.unicodeScalars.filter { !refused.contains($0) }))
+        let refused = CharacterSet(charactersIn: "/\\:*?\"<>|")
+        let kept = subject.unicodeScalars.filter { !refused.contains($0) && !$0.isControl }
+        let name = String(String.UnicodeScalarView(kept))
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return "\(name.isEmpty ? untitled : String(name.prefix(100))).eml"
     }
@@ -224,7 +260,8 @@ public struct Draft: Identifiable, Hashable, Codable, Sendable {
 
     private static func prefixed(_ subject: String, with prefix: String, recognizing known: [String]) -> String {
         let lower = subject.lowercased()
-        return known.contains(where: lower.hasPrefix) ? subject : "\(prefix) \(subject)"
+        if known.contains(where: lower.hasPrefix) { return subject }
+        return subject.isEmpty ? prefix : "\(prefix) \(subject)"
     }
 
     private static func contains(_ list: [Contact], _ contact: Contact) -> Bool {
@@ -248,7 +285,7 @@ public struct Draft: Identifiable, Hashable, Codable, Sendable {
         let attribution = wording.attribution(
             wording.isolated(dateText(message.date, locale: wording.locale, timeZone: timeZone)),
             wording.isolated(mailbox(message.from)))
-        let original = originalHTML(message)
+        let original = originalHTML(message, keepingStyleSheets: false)
         let html = """
             <div class="gmail_quote"><div dir="\(wording.direction)" class="gmail_attr">\(HTMLText.escape(attribution))<br></div>\
             <blockquote class="gmail_quote" type="cite" style="margin:0 0 0 .8ex;border-left:1px solid #ccc;\
@@ -256,7 +293,7 @@ public struct Draft: Identifiable, Hashable, Codable, Sendable {
             """
         let plain =
             attribution + "\n"
-            + (message.body.plain ?? "").textLines.map { $0.isEmpty ? ">" : "> \($0)" }.joined(separator: "\n")
+            + message.body.text.textLines.map { $0.isEmpty ? ">" : "> \($0)" }.joined(separator: "\n")
         return MessageBody(html: html, plain: plain)
     }
 
@@ -273,9 +310,9 @@ public struct Draft: Identifiable, Hashable, Codable, Sendable {
         let header = lines.map(HTMLText.escape).joined(separator: "<br>")
         let html = """
             <div class="gmail_quote"><div dir="\(wording.direction)" class="gmail_attr">\(header)<br></div><br>\
-            \(originalHTML(message))</div>
+            \(originalHTML(message, keepingStyleSheets: true))</div>
             """
-        return MessageBody(html: html, plain: lines.joined(separator: "\n") + "\n\n" + (message.body.plain ?? ""))
+        return MessageBody(html: html, plain: lines.joined(separator: "\n") + "\n\n" + message.body.text)
     }
 
     private static func mailbox(_ contact: Contact) -> String {
@@ -284,8 +321,10 @@ public struct Draft: Identifiable, Hashable, Codable, Sendable {
     }
 
     /// The original's HTML body, or its plain text as HTML, one block per line.
-    private static func originalHTML(_ message: Message) -> String {
-        if let html = message.body.html, !html.isEmpty { return HTMLText.bodyContent(of: html) }
+    private static func originalHTML(_ message: Message, keepingStyleSheets: Bool) -> String {
+        if let html = message.body.markup {
+            return QuotedHTML.content(of: html, keepingStyleSheets: keepingStyleSheets)
+        }
         return (message.body.plain ?? "").textLines
             .map { $0.isEmpty ? "<br>" : "<div dir=\"auto\">\(HTMLText.escape(String($0)))</div>" }.joined()
     }
@@ -306,12 +345,16 @@ public struct DraftAttachment: Identifiable, Hashable, Codable, Sendable {
     public var filename: String
     public var mimeType: String
     public var content: Content
+    /// The `Content-ID`, without angle brackets, that the message's HTML shows this picture by in a `cid:` URL.
+    /// `nil` for a file that is listed with the message rather than shown in it.
+    public var contentID: String?
 
-    public init(id: UUID = UUID(), filename: String, mimeType: String, content: Content) {
+    public init(id: UUID = UUID(), filename: String, mimeType: String, content: Content, contentID: String? = nil) {
         self.id = id
         self.filename = filename
         self.mimeType = mimeType
         self.content = content
+        self.contentID = contentID
     }
 
     public init(id: UUID = UUID(), filename: String, mimeType: String, data: Data) {
@@ -332,7 +375,7 @@ public struct DraftAttachment: Identifiable, Hashable, Codable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, filename, mimeType, content, data
+        case id, filename, mimeType, content, data, contentID
     }
 
     /// Attachments queued before forwarding existed carry their bytes under `data`.
@@ -343,7 +386,8 @@ public struct DraftAttachment: Identifiable, Hashable, Codable, Sendable {
             filename: try container.decode(String.self, forKey: .filename),
             mimeType: try container.decode(String.self, forKey: .mimeType),
             content: try container.decodeIfPresent(Data.self, forKey: .data).map(Content.data)
-                ?? container.decode(Content.self, forKey: .content)
+                ?? container.decode(Content.self, forKey: .content),
+            contentID: try container.decodeIfPresent(String.self, forKey: .contentID)
         )
     }
 
@@ -353,6 +397,7 @@ public struct DraftAttachment: Identifiable, Hashable, Codable, Sendable {
         try container.encode(filename, forKey: .filename)
         try container.encode(mimeType, forKey: .mimeType)
         try container.encode(content, forKey: .content)
+        try container.encodeIfPresent(contentID, forKey: .contentID)
     }
 }
 
@@ -370,15 +415,5 @@ public enum HTMLText {
         text.textLines.map { line in
             line.isEmpty ? "<div><br></div>" : "<div dir=\"auto\">\(escape(String(line)))</div>"
         }.joined()
-    }
-
-    /// What's inside `<body>`, so a quoted document nests in ours. A fragment comes back as it is.
-    static func bodyContent(of html: String) -> String {
-        guard let open = html.range(of: #"<body[^>]*>"#, options: [.regularExpression, .caseInsensitive]) else {
-            return html
-        }
-        let rest = html[open.upperBound...]
-        let close = rest.range(of: "</body>", options: [.caseInsensitive, .backwards])
-        return String(rest[..<(close?.lowerBound ?? rest.endIndex)])
     }
 }
