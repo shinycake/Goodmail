@@ -2,13 +2,13 @@ import MailCore
 import UIKit
 
 /// A row of small buttons under a conversation's subject, one for each thing it lets the reader do in a tap: follow a
-/// package, check in, add a booking to the calendar, find the place. It scrolls sideways when they don't fit, and
-/// stacks them at accessibility sizes, where one alone may fill the width.
+/// package, check in, add a booking to the calendar, find the place. Each is as wide as its title, side by side from
+/// the leading edge, in either direction of text. When they don't fit side by side, or at accessibility sizes, they
+/// stack, so none is ever cut off or hidden past the edge.
 final class ActionChipsRow: UIView {
     /// Asked with the chip the reader tapped.
     var onTap: ((ActionChip) -> Void)?
 
-    private let scroller = UIScrollView()
     private let row = UIStackView()
     private var shown: [ActionChip] = []
     private var tint: UIColor?
@@ -16,31 +16,21 @@ final class ActionChipsRow: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         accessibilityIdentifier = "action-chips"
-        scroller.showsHorizontalScrollIndicator = false
-        scroller.alwaysBounceHorizontal = false
-        scroller.clipsToBounds = false
-        scroller.translatesAutoresizingMaskIntoConstraints = false
         row.spacing = 8
-        row.alignment = .leading
+        row.alignment = .center
         row.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(scroller)
-        scroller.addSubview(row)
+        addSubview(row)
         NSLayoutConstraint.activate([
-            scroller.topAnchor.constraint(equalTo: topAnchor),
-            scroller.bottomAnchor.constraint(equalTo: bottomAnchor),
-            scroller.leadingAnchor.constraint(equalTo: leadingAnchor),
-            scroller.trailingAnchor.constraint(equalTo: trailingAnchor),
-            row.topAnchor.constraint(equalTo: scroller.contentLayoutGuide.topAnchor),
-            row.bottomAnchor.constraint(equalTo: scroller.contentLayoutGuide.bottomAnchor),
-            row.leadingAnchor.constraint(equalTo: scroller.contentLayoutGuide.leadingAnchor),
-            row.trailingAnchor.constraint(equalTo: scroller.contentLayoutGuide.trailingAnchor),
-            // The row sets the height; it never scrolls up and down.
-            row.heightAnchor.constraint(equalTo: scroller.frameLayoutGuide.heightAnchor),
-            // At least as wide as the view, so a stacked row fills it.
-            row.widthAnchor.constraint(greaterThanOrEqualTo: scroller.frameLayoutGuide.widthAnchor),
+            row.topAnchor.constraint(equalTo: layoutMarginsGuide.topAnchor),
+            row.bottomAnchor.constraint(equalTo: layoutMarginsGuide.bottomAnchor),
+            row.leadingAnchor.constraint(equalTo: layoutMarginsGuide.leadingAnchor),
+            // As wide as the chips, not the view, so one chip stays a chip.
+            row.trailingAnchor.constraint(lessThanOrEqualTo: layoutMarginsGuide.trailingAnchor),
         ])
-        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in self.stackForSize() }
-        stackForSize()
+        directionalLayoutMargins = .zero
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
+            self.setNeedsLayout()
+        }
     }
 
     @available(*, unavailable)
@@ -52,6 +42,24 @@ final class ActionChipsRow: UIView {
         self.tint = tint
         for view in row.arrangedSubviews { view.removeFromSuperview() }
         for chip in chips { row.addArrangedSubview(button(for: chip, tint: tint)) }
+        setNeedsLayout()
+    }
+
+    /// Side by side when every chip fits at its full title, otherwise one above the other.
+    override func layoutSubviews() {
+        let chips = row.arrangedSubviews
+        let width =
+            chips.map(\.intrinsicContentSize.width).reduce(0, +) + row.spacing * CGFloat(max(chips.count - 1, 0))
+        let large = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        let axis: NSLayoutConstraint.Axis =
+            large || width > layoutMarginsGuide.layoutFrame.width ? .vertical : .horizontal
+        if row.axis != axis {
+            row.axis = axis
+            row.alignment = axis == .vertical ? .leading : .center
+            // The row's height changed, so the reader's stack lays out again around it.
+            superview?.setNeedsLayout()
+        }
+        super.layoutSubviews()
     }
 
     private func button(for chip: ActionChip, tint: UIColor) -> UIButton {
@@ -69,11 +77,5 @@ final class ActionChipsRow: UIView {
         button.accessibilityIdentifier = chip.accessibilityIdentifier
         button.addAction(UIAction { [weak self] _ in self?.onTap?(chip) }, for: .primaryActionTriggered)
         return button
-    }
-
-    private func stackForSize() {
-        let large = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
-        row.axis = large ? .vertical : .horizontal
-        scroller.isScrollEnabled = !large
     }
 }

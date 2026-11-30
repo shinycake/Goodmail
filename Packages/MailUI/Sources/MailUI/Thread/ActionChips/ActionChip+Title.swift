@@ -21,7 +21,8 @@ extension ActionChip {
                     comment: "Chip: opens the hotel's or host's online check-in page")
             }
         case .calendar(let entry):
-            "\(entry.shortName) · \(entry.when)"
+            // Each part isolated, so a flight's Latin code and a Hebrew date each keep their own order.
+            "\u{2068}\(entry.shortName)\u{2069} · \u{2068}\(entry.when)\u{2069}"
         case .directions(let place):
             place.name.map {
                 String(
