@@ -5,6 +5,8 @@ public import UIKit
 /// Filters for what is typed are offered above the results; while nothing is typed, the recent searches too.
 public final class SearchResultsController: UIViewController, UISearchResultsUpdating, UISearchBarDelegate {
     private let search: ThreadSearch
+    /// Search by meaning beside the word search, when it's on.
+    private let related: RelatedSearch?
     /// The results, which a conversation opened from them goes on in.
     let list: MailboxViewController
     private let recents: RecentSearches
@@ -22,7 +24,7 @@ public final class SearchResultsController: UIViewController, UISearchResultsUpd
     private var query = SearchQuery(terms: [])
 
     public init(
-        search: ThreadSearch, accounts: [Account], navigate: @escaping (Route) -> Void,
+        search: ThreadSearch, related: RelatedSearch? = nil, accounts: [Account], navigate: @escaping (Route) -> Void,
         readAhead: @escaping (ThreadFetcher.Request) -> Void = { _ in },
         actions: MailActions?,
         contacts: @escaping @Sendable (String) async -> [Contact] = { _ in [] },
@@ -30,6 +32,7 @@ public final class SearchResultsController: UIViewController, UISearchResultsUpd
         interaction: InteractionStyle = .touch
     ) {
         self.search = search
+        self.related = related
         self.recents = recents
         people = SearchPeople(lookUp: contacts)
         saveAsSmartMailbox = { navigate(.newSmartMailbox($0)) }
@@ -45,6 +48,7 @@ public final class SearchResultsController: UIViewController, UISearchResultsUpd
                     localized: "Search", table: "Search", bundle: .module, comment: "Title of the search results list"),
                 accounts: accounts,
                 source: .flat(.whole { search.results() }),
+                related: related.map { related in { related.results() } },
                 refresh: { try await search.refresh() },
                 // The search knows whether its text has more pages, and starts them over as the text changes under
                 // this list, so the list asks it each time rather than keep an answer of its own.
@@ -122,6 +126,7 @@ public final class SearchResultsController: UIViewController, UISearchResultsUpd
         let query = SearchQuery(terms: applied + SearchQuery(typed).terms)
         self.query = query
         search.update(query.text)
+        related?.update(query)
         showSuggestions(for: typed, besides: applied)
         people.lookUp(typed) { [weak self] in self?.showSuggestions(for: typed, besides: applied) }
         // While nothing is asked, the suggestions stand alone; otherwise they sit above the results.

@@ -97,10 +97,10 @@ extension Gist {
             || lowered.contains(/\+?\d[\d\s().-]{6,}\d/)
     }
 
-    /// `text` from an email, ready to quote between the `<email>` or `<messages>` tags the app's prompts use: with any
-    /// such tag of its own taken out, so it can't end the quote and write after it.
+    /// `text` from an email or a search, ready to quote between the `<email>`, `<messages>` or `<search>` tags the
+    /// app's prompts use: with any such tag of its own taken out, so it can't end the quote and write after it.
     public static func fenced(_ text: String) -> String {
-        text.replacing(/<\/?\s*(email|messages)\s*>/.ignoresCase(), with: "")
+        text.replacing(/<\/?\s*(email|messages|search)\s*>/.ignoresCase(), with: "")
     }
 }
 

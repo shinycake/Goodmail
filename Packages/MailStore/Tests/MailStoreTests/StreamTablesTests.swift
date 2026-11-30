@@ -117,6 +117,11 @@ struct StreamTablesTests {
                 }),
             // A watch falling due brings its conversation to the top of the Inbox.
             Followed(
+                "related", { $0.related(["quarterly", "invoice"]) },
+                changedBy: {
+                    try $0.save([Box.message("m9", in: "h2", body: "The quarterly report.")], inThread: Box.id("h2"))
+                }),
+            Followed(
                 "unansweredThreads(in:)", { $0.unansweredThreads(in: .inbox) },
                 changedBy: {
                     try $0.startReplyWatches([

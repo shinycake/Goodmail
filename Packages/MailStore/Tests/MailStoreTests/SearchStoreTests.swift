@@ -49,6 +49,19 @@ struct SearchStoreTests {
         #expect(try await search("   ") == [])
     }
 
+    @Test func relatedFindsAnyOfTheWordsOutsideSpamAndTrash() async throws {
+        try database.upsert([
+            thread("return", minutesAgo: 1, subject: "Your return was approved"),
+            thread("refund", minutesAgo: 2, subject: "החזר כספי"),
+            thread("lunch", minutesAgo: 3, subject: "Lunch tomorrow?"),
+            thread("spam", minutesAgo: 4, subject: "Return to sender", labels: [SystemLabel.spam]),
+        ])
+        var iterator = database.related(["return", "החזר", "money back"]).makeAsyncIterator()
+        #expect(try await iterator.next(isolation: #isolation)?.map(\.id.threadID) == ["return", "refund"])
+        var none = database.related([]).makeAsyncIterator()
+        #expect(try await none.next(isolation: #isolation) == [])
+    }
+
     @Test func followsChangesToTheThreads() async throws {
         try database.upsert([thread("t", subject: "Draft agenda")])
         try database.upsert([thread("t", subject: "Final agenda")])
