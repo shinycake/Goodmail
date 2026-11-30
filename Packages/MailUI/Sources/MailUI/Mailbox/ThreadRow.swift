@@ -183,9 +183,9 @@ final class ThreadRowContentView: UIView, UIContentView {
         mutedMark.isHidden = !isMuted
         let subjectText = thread.subject.isEmpty ? ThreadRowMetrics.noSubject : thread.subject
         subject.setSubjectText(subjectText)
-        preview.setContentText(thread.snippet)
+        if let gist = thread.gist { preview.setGistText(gist) } else { preview.setContentText(thread.snippet) }
         preview.numberOfLines = current.display.previewLines
-        preview.isHidden = current.display.previewLines == 0 || thread.snippet.isEmpty
+        preview.isHidden = current.display.previewLines == 0 || thread.preview.isEmpty
         avatar.configure(
             name: name, address: thread.sender.address, badge: current.account?.badge(unread: thread.isUnread),
             showingMonogram: current.display.showsAvatars)
@@ -198,7 +198,7 @@ final class ThreadRowContentView: UIView, UIContentView {
                 ? String(localized: "Muted", table: "Mailbox", bundle: .module, comment: "VoiceOver: thread state")
                 : nil,
             current.account?.spokenAccount, name, subjectText, current.dateText,
-            preview.isHidden ? nil : thread.snippet,
+            preview.isHidden ? nil : thread.spokenPreview,
         ].compactMap(\.self).joined(separator: ", ")
         // Voice Control names the row by what it shows first, not by the whole spoken label.
         accessibilityUserInputLabels = [name, subjectText]

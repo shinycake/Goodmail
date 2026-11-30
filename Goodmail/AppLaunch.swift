@@ -163,6 +163,7 @@ struct AppServices {
             TestArrival.scheduleIfRequested(routes: routes)
             SyntheticMailbox.deliverArrivalsIfRequested(to: model.database)
             TestMailTools.runIfRequested(model: model)
+            model.startCannedGistsInSyntheticMailbox()
         #endif
     }
 }

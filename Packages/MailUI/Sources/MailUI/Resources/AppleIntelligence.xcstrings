@@ -34,6 +34,28 @@
         }
       }
     },
+    "Catch Up" : {
+      "comment" : "Setting for the card that sums up new messages in a long conversation",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "השלמת פערים"
+          }
+        }
+      }
+    },
+    "Long newsletters and conversations get a one-line summary in the list, marked with the Apple Intelligence symbol." : {
+      "comment" : "Explains Summaries in the List",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ניוזלטרים ושיחות ארוכים מקבלים ברשימה סיכום של שורה אחת, שמסומן בסמל של Apple Intelligence."
+          }
+        }
+      }
+    },
     "Private Cloud Compute" : {
       "comment" : "Setting that lets requests this device can't answer go to Apple's servers",
       "localizations" : {
@@ -89,6 +111,17 @@
         }
       }
     },
+    "Summaries in the List" : {
+      "comment" : "Setting for one-line summaries of long emails in the mailbox list",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סיכומים ברשימה"
+          }
+        }
+      }
+    },
     "This device can't run Apple Intelligence." : {
       "comment" : "Says the device doesn't support Apple Intelligence",
       "localizations" : {
@@ -129,6 +162,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "כשהוא לא יכול, Private Cloud Compute קורא אותה בשרתים של Apple, שלא שומרים אותה ושגם Apple לא יכולה לראות מה יש בהם."
+          }
+        }
+      }
+    },
+    "When several messages came since you last read a conversation, Catch Up sums them up above the first." : {
+      "comment" : "Explains Catch Up",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כשמאז הקריאה האחרונה הגיעו לשיחה כמה הודעות, השלמת פערים מסכמת אותן מעל הראשונה."
           }
         }
       }

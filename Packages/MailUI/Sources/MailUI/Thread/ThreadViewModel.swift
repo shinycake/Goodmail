@@ -49,7 +49,7 @@ public final class ThreadViewModel {
     @ObservationIgnored private let outgoing: () -> AsyncThrowingStream<[OutgoingMessage], any Error>
     /// The conversation's messages and outgoing queue as last read; `messages` shows them once the transcript is
     /// worked out.
-    @ObservationIgnored private var received: [Message] = []
+    @ObservationIgnored private(set) var received: [Message] = []
     @ObservationIgnored private var queue: [OutgoingMessage] = []
     /// The transcript being worked out, so one worked out for older messages or an older queue never replaces a newer
     /// one.
@@ -72,13 +72,18 @@ public final class ThreadViewModel {
     /// (`WindowNavigation.Event.placed`).
     @ObservationIgnored private let placed: (_ inMailbox: Bool) -> Void
     /// Whether opening still owes the thread its read mark: an unread thread's first observation marks it, once.
-    @ObservationIgnored private var owesReadMark: Bool
+    @ObservationIgnored var owesReadMark: Bool
     @ObservationIgnored private let attachmentsDirectory: URL
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private let imageTrust: ImageTrustRules
     /// The times the latest email suggests for snoozing, read as the conversation opens.
     @ObservationIgnored let smartSnooze: SmartSnooze?
+    /// Says what a long conversation's new messages said, for the catch-up card; `nil` with Catch Up off.
+    @ObservationIgnored let catchUpReader: (any CatchUpReader)?
+    /// Where the catch-up card stands: waiting for the messages that say what came since the reader last read the
+    /// conversation, or decided (`ThreadViewModel+CatchUp`).
+    var catchUpState: CatchUpState
 
     public init(
         thread: ThreadSummary,
@@ -108,11 +113,15 @@ public final class ThreadViewModel {
         calendar: Calendar = .autoupdatingCurrent,
         layout: ConversationLayout = Preferences.conversationLayout,
         imageTrust: ImageTrustRules = ImageTrustRules(),
-        smartSnooze: SmartSnooze? = nil
+        smartSnooze: SmartSnooze? = nil,
+        catchUpReader: (any CatchUpReader)? = nil
     ) {
         self.imageTrust = imageTrust
         self.smartSnooze = smartSnooze
+        self.catchUpReader = catchUpReader
         owesReadMark = thread.isUnread
+        // Only an unread conversation can catch up; reading it waits for the card's decision (`markOpenedIfOwed`).
+        catchUpState = catchUpReader != nil && thread.isUnread ? .waitingForMessages : .decided(.hidden)
         trustRules = imageTrust.all
         self.layout = layout
         transcript = ChatTranscript(messages: [], accountEmail: accountEmail, aliases: accountAliases)
@@ -141,12 +150,11 @@ public final class ThreadViewModel {
     /// thread reads it. Only the window moves the reader: for what the reader asked here (R6–R8), or once the store shows
     /// the thread out of the mailbox it is read in (`placed`).
     public func observe() async {
-        if owesReadMark {
-            owesReadMark = false
-            actions?.markOpened([thread.id])
-        }
+        markOpenedIfOwed()
+        let (catchUpNew, catchUpInput) = AsyncStream.makeStream(
+            of: (CatchUp.NewMessages, [Message]).self, bufferingPolicy: .bufferingNewest(1))
         // Children of the observation, so leaving the thread cancels the fetch and the pins with it.
-        async let loading: Void = load()
+        async let loading: Void = openingLoad(deciding: catchUpInput)
         async let pinning: Void = followPins()
         async let sending: Void = followQueue()
         async let placing: Void = followPlace()
@@ -157,11 +165,13 @@ public final class ThreadViewModel {
         let (chipMessages, chipsInput) = AsyncStream.makeStream(
             of: [Message].self, bufferingPolicy: .bufferingNewest(1))
         async let chipping: Void = followActionChips(chipMessages)
+        async let catchingUp: Void = readCatchUp(catchUpNew)
         do {
             for try await messages in stream() {
                 // Before any transcript is worked out, which a later, already-read emission may overtake.
                 cards.arrived(messages)
                 received = messages
+                decideCatchUp(from: messages, fetched: false, into: catchUpInput)
                 if let email = snoozeEmail(in: messages) { snoozeEmails.yield(email) }
                 await updateTranscript()
                 chipsInput.yield(messages)
@@ -172,12 +182,18 @@ public final class ThreadViewModel {
         }
         snoozeEmails.finish()
         chipsInput.finish()
+        catchUpInput.finish()
+        // Leaving before the card was decided still reads the conversation.
+        if case .waitingForMessages = catchUpState { catchUpState = .decided(.hidden) }
+        if case .waitingAfterFetch = catchUpState { catchUpState = .decided(.hidden) }
+        markOpenedIfOwed()
         await loading
         await pinning
         await sending
         await placing
         await prewarming
         await chipping
+        await catchingUp
     }
 
     /// Tells the window whether the mailbox the thread is read in holds it, by the labels of its row, which sync keeps
@@ -233,7 +249,8 @@ public final class ThreadViewModel {
         let request = transcriptWork.start(copies: Set(pending.copies))
         let replies = pending.replies
         let transcript = await Self.transcript(
-            of: messages, accountEmail: accountEmail, aliases: accountAliases, pending: replies)
+            of: messages, accountEmail: accountEmail, aliases: accountAliases, pending: replies,
+            breakingBefore: catchUp.newMessages?.first)
         guard let copies = transcriptWork.finish(request) else { return }
         cards.open(copies)
         content.received(messages)
@@ -261,18 +278,24 @@ public final class ThreadViewModel {
         } catch {}
     }
 
-    /// Fetches the latest from the service, which the store then brings (`content`).
-    public func load() async {
+    /// Fetches the latest from the service, which the store then brings (`content`). Returns whether it did: `false`
+    /// when it failed or the service hasn't the conversation, `nil` when the reader went away first.
+    @discardableResult
+    public func load() async -> Bool? {
         content.refetching()
         do {
             try await loadAction()
             content.fetched(.done(stored: await stores()))
+            return true
         } catch ProviderError.notFound {
             content.fetched(.notFound)
+            return false
         } catch is CancellationError {
             // The reader went away; what it showed doesn't matter.
+            return nil
         } catch {
             content.fetched(.failed)
+            return false
         }
     }
 
@@ -288,9 +311,12 @@ public final class ThreadViewModel {
     /// Reading the bodies for their new words parses every message, so it stays off the main actor.
     @concurrent
     nonisolated static func transcript(
-        of messages: [Message], accountEmail: String, aliases: [Contact], pending: [PendingReply]
+        of messages: [Message], accountEmail: String, aliases: [Contact], pending: [PendingReply],
+        breakingBefore: Message.ID? = nil
     ) async -> ChatTranscript {
-        ChatTranscript(messages: messages, accountEmail: accountEmail, aliases: aliases, pending: pending)
+        ChatTranscript(
+            messages: messages, accountEmail: accountEmail, aliases: aliases, pending: pending,
+            breakingBefore: breakingBefore)
     }
 
     /// Reads this conversation the other way, without changing the layout others open in.

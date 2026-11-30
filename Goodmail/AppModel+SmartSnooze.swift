@@ -6,13 +6,13 @@ import MailUI
 extension AppModel {
     /// Smart snooze on Apple's models, or, in a debug build launched with `-GoodmailCannedSmartSnooze YES`, on a
     /// canned reading, since the Simulator may have no model: for UI tests and screenshots.
-    static func makeSmartSnooze() -> SmartSnooze {
+    static func makeSmartSnooze(engine: SenseEngine) -> SmartSnooze {
         #if DEBUG
             if UserDefaults.standard.bool(forKey: "GoodmailCannedSmartSnooze") {
                 return SmartSnooze(advisor: SmartSnoozeAdvisor(reader: CannedSnoozeReader()))
             }
         #endif
-        return SmartSnooze(advisor: SmartSnoozeAdvisor(reader: ModelSnoozeReader(engine: SenseEngine())))
+        return SmartSnooze(advisor: SmartSnoozeAdvisor(reader: ModelSnoozeReader(engine: engine)))
     }
 }
 

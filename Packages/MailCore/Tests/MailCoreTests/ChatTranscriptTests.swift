@@ -39,6 +39,13 @@ struct ChatTranscriptTests {
         #expect(runs(chat).first?.sender == dana)
     }
 
+    @Test func aMessageCanStartARunOfItsOwn() {
+        let messages = [message("1", from: dana, minutes: 0), message("2", from: dana, minutes: 2)]
+        let chat = ChatTranscript(
+            messages: messages, accountEmail: "me@example.com", breakingBefore: messages[1].id)
+        #expect(runs(chat).map(\.bubbles.count) == [1, 1])
+    }
+
     @Test func myMessagesAreTheAccountsOwnOrSent() {
         let alias = Contact(name: "Me", address: "me@alias.example.com")
         let chat = transcript([message("1", from: alias, minutes: 0, labels: [SystemLabel.sent])])
