@@ -18,16 +18,16 @@ public final class ThreadViewController: UIViewController {
     /// Whether VoiceOver moves to the subject the next time this reader appears (`announceWhenShown`).
     private(set) var announcesOnAppear = false
     private let metadata = UILabel()
-    private var cards: [Message.ID: MessageCardView] = [:]
+    private(set) var cards: [Message.ID: MessageCardView] = [:]
     /// The classic layout's letters for my replies on their way.
     private var pendingLetters: [Draft.ID: PendingLetterView] = [:]
     /// Where the chat's field began when the undo toast was last placed above it.
     private var placedFloorTop: CGFloat?
     /// How much the undo toast covers above the chat's field, which the chat's end scrolls clear of.
     private var toastHeight: CGFloat = 0
-    private var rows: [Message.ID: TimelineRowView] = [:]
+    private(set) var rows: [Message.ID: TimelineRowView] = [:]
     /// Chat runs by their first bubble, which stays first as later messages join the run.
-    private var runs: [ChatTranscript.Bubble.ID: ChatRunView] = [:]
+    private(set) var runs: [ChatTranscript.Bubble.ID: ChatRunView] = [:]
     private var timestamps: [Date: ChatTimestampView] = [:]
     /// My replies on their way that the chat has shown, so a new one scrolls the chat to it once.
     private var shownReplies: Set<Draft.ID> = []
@@ -67,6 +67,11 @@ public final class ThreadViewController: UIViewController {
     private let unsubscribeOffer: UnsubscribeOffer?
     private lazy var unsubscribeBanner = UnsubscribeBanner()
     lazy var actionChipsRow = ActionChipsRow()
+    lazy var catchUpCard: CatchUpCard = {
+        let card = CatchUpCard()
+        card.onDismiss = { [weak self] in self?.closeCatchUp() }
+        return card
+    }()
     /// The calendar sheet a chip opened, kept while it shows.
     var calendarEditing: CalendarEditing?
     /// The glass pill that shows a hovered link's address, and the find bar under the top bar (desktop windows).
@@ -197,7 +202,7 @@ public final class ThreadViewController: UIViewController {
     /// Fetches the conversation again, as Try Again asks.
     func loadAgain() {
         fetchingAgain?.cancel()
-        fetchingAgain = Task { [viewModel] in await viewModel.load() }
+        fetchingAgain = Task { [viewModel] in _ = await viewModel.load() }
     }
 
     /// Moves VoiceOver to the subject once this reader is on screen, for a reader the window puts in another's
@@ -425,8 +430,9 @@ public final class ThreadViewController: UIViewController {
         let header = stack.arrangedSubviews[0]
         let arranged =
             [header] + actionChipViews() + unsubscribeViews(messages)
-            + (viewModel.layout == .chat
-                ? chatViews(viewModel.transcript) : letterViews(messages) + replyViews(viewModel.replies))
+            + placingCatchUp(
+                viewModel.layout == .chat
+                    ? chatViews(viewModel.transcript) : letterViews(messages) + replyViews(viewModel.replies))
         if arranged != stack.arrangedSubviews {
             let chipsArrive = actionChipsRow.superview == nil && arranged.contains(actionChipsRow)
             for view in stack.arrangedSubviews { view.removeFromSuperview() }
@@ -669,10 +675,11 @@ public final class ThreadViewController: UIViewController {
         return alert
     }
 
-    /// Opens on the first unread message, or the newest, once the messages first arrive in each layout.
+    /// Opens on the catch-up card, the first unread message, or the newest, once the messages first arrive in each
+    /// layout.
     private func scrollToFocusOnce() {
         guard focusedLayout != viewModel.layout, let focus = viewModel.firstFocused, viewModel.messages.count > 1,
-            scroll(to: focus, animated: false)
+            scrollToCatchUp() || scroll(to: focus, animated: false)
         else { return }
         focusedLayout = viewModel.layout
     }
@@ -693,7 +700,7 @@ public final class ThreadViewController: UIViewController {
 
     /// Scrolls `shown`'s top to just under the bar, or as near as the content's end allows, and returns that offset.
     @discardableResult
-    private func scrollToTop(of shown: UIView, animated: Bool) -> CGPoint {
+    func scrollToTop(of shown: UIView, animated: Bool) -> CGPoint {
         let inset = scrollView.adjustedContentInset
         let target = shown.convert(shown.bounds, to: scrollView).minY - inset.top - 8
         let bottom = max(-inset.top, scrollView.contentSize.height + inset.bottom - scrollView.bounds.height)

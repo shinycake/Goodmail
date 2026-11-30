@@ -1,0 +1,133 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%lld new since you last read" : {
+      "comment" : "Catch-up card's title; the argument is how many messages came since the reader last read",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld new since you last read"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld new since you last read"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld חדשות מאז הקריאה האחרונה"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld חדשות מאז הקריאה האחרונה"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld חדשות מאז הקריאה האחרונה"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Catching up on %lld messages…" : {
+      "comment" : "Catch-up card while Apple Intelligence reads the new messages; the argument is how many",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Catching up on %lld message…"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Catching up on %lld messages…"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "מסכם %lld הודעות…"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "מסכם %lld הודעות…"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "מסכם %lld הודעות…"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Close" : {
+      "comment" : "VoiceOver: closes the catch-up card",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סגירה"
+          }
+        }
+      }
+    },
+    "From %@" : {
+      "comment" : "Catch-up card without a summary: who wrote the new messages, as 'From Dana and Avi'",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מאת %@"
+          }
+        }
+      }
+    },
+    "Summarized by Apple Intelligence: %@: %@" : {
+      "comment" : "VoiceOver: one point of the catch-up card that Apple's model wrote; who said it, then what",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סוכם על ידי Apple Intelligence: %1$@: %2$@"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

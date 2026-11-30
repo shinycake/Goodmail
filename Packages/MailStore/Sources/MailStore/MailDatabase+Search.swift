@@ -81,7 +81,7 @@ extension MailFollowing {
     public func search(_ text: String, including ids: [ThreadSummary.ID] = [])
         -> AsyncThrowingStream<[ThreadSummary], any Error>
     {
-        followed.observe(reading: [.thread, .threadLabel, .threadSearch, .message, .messageSearch]) { db in
+        followed.observe(reading: [.thread, .threadGist, .threadLabel, .threadSearch, .message, .messageSearch]) { db in
             guard let query = try MailDatabase.searchQuery(text, including: ids) else { return [] }
             return try MailDatabase.fetchThreads(db, query: query, limit: MailDatabase.searchLimit + ids.count)
         }

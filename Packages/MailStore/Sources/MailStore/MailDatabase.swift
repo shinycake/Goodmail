@@ -445,6 +445,7 @@ public final class MailDatabase: Sendable {
             "v42-counts-and-triggers", foreignKeyChecks: .immediate, migrate: indexCountsAndNarrowTriggers)
         // A new table: foreign keys stay on, rather than every row of every table being checked at the end.
         migrator.registerMigration("v43-reply-watches", foreignKeyChecks: .immediate, migrate: createReplyWatches)
+        migrator.registerMigration("v44-thread-gists", foreignKeyChecks: .immediate, migrate: createThreadGists)
         return migrator
     }
 }

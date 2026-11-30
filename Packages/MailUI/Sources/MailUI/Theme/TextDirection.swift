@@ -42,8 +42,9 @@ extension UILabel {
     /// Sets `text` laid out in its own direction, so punctuation lands on the correct side. With
     /// `alignedToContent`, the paragraph also aligns to where that language starts; otherwise it follows the
     /// interface, for text that sits beside other elements. Text with no letters follows the interface.
-    func setContentText(_ text: String, alignedToContent: Bool = true) {
-        setContentText(text, direction: TextDirection.of(text), alignedToContent: alignedToContent)
+    /// A `leading` image, as a symbol that marks what the text is, goes before it in the text's own direction.
+    func setContentText(_ text: String, leading: UIImage? = nil, alignedToContent: Bool = true) {
+        setContentText(text, direction: TextDirection.of(text), alignedToContent: alignedToContent, leading: leading)
     }
 
     /// `setContentText` for a subject, whose direction ignores reply and forward prefixes.
@@ -51,7 +52,9 @@ extension UILabel {
         setContentText(subject, direction: TextDirection.of(subject: subject), alignedToContent: true)
     }
 
-    private func setContentText(_ text: String, direction: TextDirection?, alignedToContent: Bool) {
+    private func setContentText(
+        _ text: String, direction: TextDirection?, alignedToContent: Bool, leading: UIImage? = nil
+    ) {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
         paragraph.alignment = .natural
@@ -69,9 +72,16 @@ extension UILabel {
             // `.natural` would follow the base direction just set; pin to the interface's leading edge instead.
             paragraph.alignment = effectiveUserInterfaceLayoutDirection == .rightToLeft ? .right : .left
         }
-        attributedText = NSAttributedString(
-            string: text,
-            attributes: [.paragraphStyle: paragraph, .font: font as Any, .foregroundColor: textColor as Any]
-        )
+        let attributes: [NSAttributedString.Key: Any] = [
+            .paragraphStyle: paragraph, .font: font as Any, .foregroundColor: textColor as Any,
+        ]
+        let line = NSMutableAttributedString(string: text, attributes: attributes)
+        if let leading {
+            let mark = NSMutableAttributedString(attachment: NSTextAttachment(image: leading))
+            mark.append(NSAttributedString(string: "\u{00A0}"))
+            mark.addAttributes(attributes, range: NSRange(location: 0, length: mark.length))
+            line.insert(mark, at: 0)
+        }
+        attributedText = line
     }
 }
