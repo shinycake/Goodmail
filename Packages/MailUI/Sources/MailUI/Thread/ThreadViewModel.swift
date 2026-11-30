@@ -153,6 +153,10 @@ public final class ThreadViewModel {
         let (emails, snoozeEmails) = AsyncStream.makeStream(
             of: SnoozeContext.self, bufferingPolicy: .bufferingNewest(1))
         async let prewarming: Void = prewarmSnooze(emails)
+        // The newest messages only: reading them for chips takes a while, and mustn't hold up the transcript.
+        let (chipMessages, chipsInput) = AsyncStream.makeStream(
+            of: [Message].self, bufferingPolicy: .bufferingNewest(1))
+        async let chipping: Void = followActionChips(chipMessages)
         do {
             for try await messages in stream() {
                 // Before any transcript is worked out, which a later, already-read emission may overtake.
@@ -160,18 +164,20 @@ public final class ThreadViewModel {
                 received = messages
                 if let email = snoozeEmail(in: messages) { snoozeEmails.yield(email) }
                 await updateTranscript()
-                await updateActionChips(messages)
+                chipsInput.yield(messages)
             }
         } catch {
             // The store couldn't be read: as a fetch that failed, it says so only with nothing to show.
             content.fetched(.failed)
         }
         snoozeEmails.finish()
+        chipsInput.finish()
         await loading
         await pinning
         await sending
         await placing
         await prewarming
+        await chipping
     }
 
     /// Tells the window whether the mailbox the thread is read in holds it, by the labels of its row, which sync keeps
@@ -236,11 +242,17 @@ public final class ThreadViewModel {
     }
 
     /// Works out the chips off the main actor, only when a message or its body changed.
-    private func updateActionChips(_ messages: [Message]) async {
-        let source = messages.map(ChipsSource.init)
-        guard source != chipsSource else { return }
-        chipsSource = source
-        actionChips = await ActionChips.find(in: messages, timeZone: calendar.timeZone, now: now())
+    /// Works out the chips for each change to the messages or their bodies, until `messages` ends.
+    private func followActionChips(_ messages: AsyncStream<[Message]>) async {
+        for await messages in messages {
+            let source = messages.map(ChipsSource.init)
+            guard source != chipsSource else { continue }
+            let chips = await ActionChips.find(in: messages, timeZone: calendar.timeZone, now: now())
+            // A read cut short by leaving the thread says nothing, and is tried again on the next visit.
+            if Task.isCancelled { return }
+            chipsSource = source
+            actionChips = chips
+        }
     }
 
     private func followPins() async {

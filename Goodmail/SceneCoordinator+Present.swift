@@ -44,7 +44,6 @@ extension SceneCoordinator {
     /// replaces it.
     private func presentLabelPicker(for ids: [ThreadSummary.ID]) {
         pickingLabels?.cancel()
-        let own = ReplyWatch.ownAddresses(model.accounts)
         pickingLabels = Task { [weak self, database = model.database] in
             let read = await Self.labelPicking(ids, in: database)
             guard !Task.isCancelled, let self, let (threads, labels) = read,

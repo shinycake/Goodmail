@@ -15,8 +15,14 @@ extension ActionChip {
                 localized: "Check In", table: "ActionChips", bundle: .module,
                 comment: "Chip: opens the airline's, hotel's or host's online check-in page")
         case .calendar(let entry):
-            // Each part isolated, so a flight's Latin code and a Hebrew date each keep their own order.
-            "\u{2068}\(entry.shortName)\u{2069} · \u{2068}\(entry.when)\u{2069}"
+            // Each part isolated, so a flight's Latin code and a Hebrew date each keep their own order; the Hebrew
+            // pattern starts with a right-to-left mark, since isolates alone don't set the line's direction.
+            String(
+                localized: "\u{2068}\(entry.shortName)\u{2069} · \u{2068}\(entry.when)\u{2069}", table: "ActionChips",
+                bundle: .module,
+                comment:
+                    "Calendar chip: what it is, then when, as 'LY 8 · Thu 09:40'. Keep the invisible marks around each."
+            )
         case .directions(let place):
             place.name.map {
                 String(

@@ -66,6 +66,17 @@
           }
         }
       }
+    },
+    "⁨%@⁩ · ⁨%@⁩" : {
+      "comment" : "Calendar chip: what it is, then when, as 'LY 8 · Thu 09:40'. Keep the invisible marks around each.",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‏⁨%1$@⁩ · ⁨%2$@⁩"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
