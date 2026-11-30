@@ -88,6 +88,7 @@ final class SyncScheduler {
             await BackgroundDatabaseWork.shared.run("Sync") {
                 await withDiscardingTaskGroup { group in
                     group.addTask { await model.prefetchWhenConnectionAllows() }
+                    group.addTask { await model.endReplyWatchesWhenTurnedOff() }
                     while !Task.isCancelled {
                         // Whether the reader is with the app as the round begins, so what it brings counts as seen.
                         let shown = presence.presence.showsMail

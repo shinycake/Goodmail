@@ -224,7 +224,7 @@ public struct MailFacts: Equatable, Sendable {
     }
 
     private static let replyPrefix = SubjectPrefix(["re", "aw", "sv", "תגובה"])
-    private static let forwardPrefix = SubjectPrefix(["fwd", "fw", "wg", "הועבר"])
+    private static let forwardPrefix = SubjectPrefix(["fwd", "fw", "wg", "הועבר", "העבר"])
 }
 
 /// The words a subject starts with to say it answers or forwards another, as "Re:" or "Fwd:".

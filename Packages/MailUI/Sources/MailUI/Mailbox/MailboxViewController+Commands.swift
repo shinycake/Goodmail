@@ -97,7 +97,7 @@ extension MailboxViewController {
                     done()
                 }
             })
-        case .answer, .openInNewWindow:
+        case .answer, .openInNewWindow, .dismissReminder:
             return .unavailable
         }
     }
