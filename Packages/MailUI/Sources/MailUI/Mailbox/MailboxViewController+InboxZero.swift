@@ -84,14 +84,18 @@ extension MailboxViewController {
 
 extension MailboxViewController: UISearchControllerDelegate {
     /// Search results cover the Inbox Zero scene, so its planes stop flying over them, and in a short column take the
-    /// toolbar's room.
+    /// toolbar's room. The large title gives way while they show: the field takes only the top of a bar that keeps
+    /// its large title's height, which left the results starting some 70 points below the field, and moving up as
+    /// the bar collapsed under the first scroll.
     public func willPresentSearchController(_ searchController: UISearchController) {
         lendInboxZero()
         placeToolbar(searching: true, animated: true)
+        navigationItem.largeTitleDisplayMode = .never
     }
 
     public func willDismissSearchController(_ searchController: UISearchController) {
         placeToolbar(searching: false, animated: true)
+        navigationItem.largeTitleDisplayMode = .always
     }
 
     public func didDismissSearchController(_ searchController: UISearchController) {
