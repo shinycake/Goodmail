@@ -117,23 +117,6 @@ public final class SearchResultsController: UIViewController, UISearchResultsUpd
         }
     }
 
-    public override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        fitUnderSearchField()
-    }
-
-    /// While search shows, the navigation bar keeps its large title's height though the search field takes only its
-    /// top, so the safe area ends some 70 points below the field. The suggestions and results start under the field
-    /// instead. Wherever the field sits lower than the safe area's top, as in a toolbar, nothing changes.
-    private func fitUnderSearchField() {
-        guard let bar = searchController?.searchBar, bar.window != nil else { return }
-        let fieldBottom = bar.convert(bar.bounds, to: view).maxY
-        let inherited = view.safeAreaInsets.top - additionalSafeAreaInsets.top
-        let excess = max(0, inherited - fieldBottom)
-        guard additionalSafeAreaInsets.top != -excess else { return }
-        additionalSafeAreaInsets.top = -excess
-    }
-
     public func updateSearchResults(for searchController: UISearchController) {
         self.searchController = searchController
         searchController.searchBar.delegate = self
