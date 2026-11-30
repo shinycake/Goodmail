@@ -408,6 +408,8 @@ final class SceneCoordinator: NSObject {
                 conversationSources: ConversationSources(
                     messages: { try await model.messagesToAnswer(in: $0).map(\.id) },
                     source: { try await model.source(of: $0) }),
+                smartSnooze: ListSmartSnooze(
+                    snooze: model.smartSnooze, messages: { try await model.messagesToAnswer(in: $0) }),
                 interaction: window.interactionStyle,
                 health: model.health
             ),

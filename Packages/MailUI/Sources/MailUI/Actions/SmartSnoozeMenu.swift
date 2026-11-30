@@ -6,16 +6,14 @@ extension UIDeferredMenuElement {
     /// usual times below work at once. Someone opened this menu, so its reading may use Private Cloud Compute.
     static func smartSnooze(_ offer: SmartSnoozeOffer, until: @escaping (Date) -> Void) -> UIDeferredMenuElement {
         .uncached { completion in
-            guard let email = offer.email() else { return completion([]) }
-            if let reading = offer.snooze.keptReading(for: email) {
+            if let reading = offer.readyReading() {
                 return completion(section(for: reading, until: until))
             }
             // The menu's completion owns this task's result. UIKit says nothing when a menu closes, so the wait is
             // bounded instead; giving up leaves a reading the conversation is still reading ahead to go on, and stops
             // one only this menu wanted.
-            let snooze = offer.snooze
             Task {
-                let reading = await snooze.menuReading(for: email, within: SmartSnoozeMenu.longestWait)
+                let reading = await offer.reading(within: SmartSnoozeMenu.longestWait)
                 completion(reading.map { section(for: $0, until: until) } ?? [])
             }
         }

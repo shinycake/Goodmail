@@ -101,11 +101,20 @@ extension UIMenu {
 }
 
 extension UIAlertController {
-    /// The snooze times as a sheet, for a swipe, which has no menu to open. On iPad it points at `source`.
-    static func snooze(from presenter: UIViewController, source: UIView, until: @escaping (Date) -> Void)
-        -> UIAlertController
-    {
+    /// The snooze times as a sheet, for a swipe, which has no menu to open, led by the times the email suggests
+    /// (`suggested`) under their heading. On iPad it points at `source`.
+    static func snooze(
+        from presenter: UIViewController, source: UIView, suggested: SnoozeReading? = nil,
+        until: @escaping (Date) -> Void
+    ) -> UIAlertController {
         let sheet = UIAlertController(title: SnoozeTitle.until, message: nil, preferredStyle: .actionSheet)
+        let smart = suggested.map { SmartSnooze.choices(for: $0) } ?? []
+        if let suggested, !smart.isEmpty {
+            sheet.message = SmartSnoozeMenu.heading(for: suggested.source)
+            for choice in smart {
+                sheet.addAction(UIAlertAction(title: choice.sheetTitle, style: .default) { _ in until(choice.date) })
+            }
+        }
         let choices = LaterTime.snoozeChoices(at: .now)
         for choice in choices {
             sheet.addAction(UIAlertAction(title: choice.title, style: .default) { _ in until(choice.date) })

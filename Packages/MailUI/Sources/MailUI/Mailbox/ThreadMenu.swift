@@ -166,7 +166,9 @@ extension ThreadMenu {
                     if let one { viewModel?.openInNewWindow(one) }
                 }
             case .snooze:
-                let times = UIMenu.snooze(from: presenter) { [weak viewModel] in viewModel?.snooze(ids, until: $0) }
+                let times = UIMenu.snooze(from: presenter, smart: viewModel?.smartSnoozeOffer(for: ids)) {
+                    [weak viewModel] in viewModel?.snooze(ids, until: $0)
+                }
                 return UIMenu(
                     title: String(
                         localized: "Snooze", table: "Mailbox", bundle: .module,

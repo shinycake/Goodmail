@@ -46,6 +46,8 @@ public final class MailboxViewController: UIViewController {
     var listMotion = ListMotion.free
     /// Select All or Empty Trash, waiting for the store to list every thread. Only `whenEveryThread` changes it.
     var everyThreadWait: Task<Void, Never>?
+    /// A swiped row's Snooze, waiting for its suggested times before it asks until when. Only `askToSnooze` changes it.
+    private var snoozeAsk: Task<Void, Never>?
 
     private(set) var browsingToolbarItems: [UIBarButtonItem] = []
     /// The buttons at the ends of the browsing toolbar: the drafts pill, when the window has one, and Compose.
@@ -95,6 +97,7 @@ public final class MailboxViewController: UIViewController {
         observation?.cancel()
         emptyRecheck?.cancel()
         everyThreadWait?.cancel()
+        snoozeAsk?.cancel()
         if case .dissolving(_, let release) = listMotion { release.cancel() }
     }
 
@@ -318,14 +321,19 @@ public final class MailboxViewController: UIViewController {
         }
     }
 
-    /// Asks until when, pointing at the thread's row, then snoozes it.
+    /// Asks until when, pointing at the thread's row, with the times its email suggests first, then snoozes it.
     private func askToSnooze(_ id: ThreadSummary.ID) {
-        guard let indexPath = dataSource.indexPath(for: id), let cell = collectionView.cellForItem(at: indexPath)
-        else { return }
-        let sheet = UIAlertController.snooze(from: self, source: cell) { [weak self] date in
-            self?.viewModel.snooze([id], until: date)
+        snoozeAsk?.cancel()
+        snoozeAsk = Task { [weak self, viewModel] in
+            let suggested = await viewModel.sheetSnoozeReading(for: id)
+            guard let self, !Task.isCancelled, presentedViewController == nil,
+                let indexPath = dataSource.indexPath(for: id), let cell = collectionView.cellForItem(at: indexPath)
+            else { return }
+            let sheet = UIAlertController.snooze(from: self, source: cell, suggested: suggested) { [weak self] date in
+                self?.viewModel.snooze([id], until: date)
+            }
+            present(sheet, animated: true)
         }
-        present(sheet, animated: true)
     }
 
     private func configureDataSource() {

@@ -80,7 +80,11 @@ struct SmartSnoozeTests {
         #expect(reader.keys.map(\.message.messageID) == ["new"])
         // Reading ahead never reaches Private Cloud Compute.
         #expect(reader.reaches == [.onDevice])
-        #expect(model.smartSnoozeOffer?.email()?.key.message.messageID == "new")
+        guard case .shown(let email) = model.smartSnoozeOffer?.email else {
+            Issue.record("An open conversation reads the messages it shows")
+            return
+        }
+        #expect(email()?.key.message.messageID == "new")
     }
 
     @Test(arguments: [Mailbox.spam, .trash])

@@ -54,9 +54,35 @@ public struct SmartSnooze: Sendable {
     }
 }
 
-/// One conversation's smart snooze: what to read, worked out when a menu opens, since its messages may still be on
-/// their way when the menu is made.
+/// One conversation's smart snooze: what to read, worked out when a menu opens.
 struct SmartSnoozeOffer {
+    /// Where the email to read comes from.
+    enum Email {
+        /// The messages an open conversation shows, read as the menu opens, since they may still be on their way when
+        /// the menu is made.
+        case shown(() -> SnoozeContext?)
+        /// The messages a list's row stands for, loaded as the menu opens, since a list holds only summaries.
+        case loaded(@Sendable () async -> SnoozeContext?)
+    }
+
     let snooze: SmartSnooze
-    let email: () -> SnoozeContext?
+    let email: Email
+
+    /// The reading a menu can show at once, without its spinner: one already kept for the email a conversation shows.
+    func readyReading() -> SnoozeReading? {
+        guard case .shown(let email) = email, let context = email() else { return nil }
+        return snooze.keptReading(for: context)
+    }
+
+    /// The reading for a menu someone opened (`SmartSnooze.menuReading`), `nil` when there is no email to read, Smart
+    /// Snooze is off or the caller was cancelled.
+    func reading(within limit: Duration) async -> SnoozeReading? {
+        let context: SnoozeContext? =
+            switch email {
+            case .shown(let email): email()
+            case .loaded(let load): await load()
+            }
+        guard let context else { return nil }
+        return await snooze.menuReading(for: context, within: limit)
+    }
 }
