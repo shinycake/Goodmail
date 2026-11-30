@@ -62,6 +62,16 @@ extension AppModel {
 }
 
 #if DEBUG
+    extension AppModel {
+        /// A synthetic mailbox never syncs, so nothing would start the pass: launched with canned lines, it starts
+        /// at launch. `start()` only sets the maker's own run going, which the maker owns, so nothing waits here.
+        func startCannedGistsInSyntheticMailbox() {
+            guard SyntheticMailbox.requestedCount != nil, UserDefaults.standard.bool(forKey: "GoodmailCannedGists")
+            else { return }
+            Task { [gists] in await gists.start() }
+        }
+    }
+
     /// A line for every long email, as a model writes one.
     nonisolated private struct CannedGistReader: GistReader {
         func gist(of message: Message) async -> Gist.Outcome {

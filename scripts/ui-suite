@@ -179,10 +179,10 @@ for udid in "${simulators[@]}"; do xcrun simctl uninstall "$udid" com.idanbirman
 step "Build the app and its UI tests"
 build_started=$(date +%s)
 strict_xcodebuild build-for-testing -quiet -project Goodmail.xcodeproj -scheme Goodmail \
-    -destination "platform=iOS Simulator,id=${simulators[0]}" -derivedDataPath "$BUILD_DIR/DerivedData" \
+    -destination "platform=iOS Simulator,id=${simulators[0]}" -derivedDataPath "$DERIVED_ROOT/DerivedData" \
     CODE_SIGNING_ALLOWED=NO
 # Xcode names the file after the scheme, SDK and architecture, which change with its version.
-xctestrun=$(ls -t "$BUILD_DIR"/DerivedData/Build/Products/Goodmail_*.xctestrun | head -1)
+xctestrun=$(ls -t "$DERIVED_ROOT"/DerivedData/Build/Products/Goodmail_*.xctestrun | head -1)
 built_in=$(elapsed "$build_started")
 echo "Built in $built_in: $(basename "$xctestrun")"
 

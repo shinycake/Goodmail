@@ -25,7 +25,9 @@ Goodmail work on the Mac leaves three things behind, and before `scripts/cleanup
    `--scratch-path` to `swift build` or `swift test`.
 3. When a task ends (its work landed on main, or the work dropped), run `scripts/cleanup --done` in its worktree, then remove
    the worktree. It shuts down and deletes every simulator named for that worktree, deletes the worktree's build
-   folder, and runs the sweep.
+   folder, and runs the sweep. If something still uses the build folder, such as a running build or a command that
+   names it, `--done` keeps it, names the process and exits 1. Stop that process and run it again. The old root,
+   `Goodmail-build`, is a link to the new one, so the folder goes from both.
 
 ## The sweep
 
@@ -35,7 +37,7 @@ Goodmail work on the Mac leaves three things behind, and before `scripts/cleanup
 | What | When |
 |---|---|
 | A shut-down simulator whose name starts with "Goodmail" | Nobody has booted it for a day, or the worktree in its name is gone |
-| Build output in `Goodmail-build`: DerivedData folders, SwiftPM scratch folders and archives | Untouched for 3 days (`GOODMAIL_CLEANUP_DAYS`), or an hour after its worktree is gone |
+| Build output in `Goodmail-build`: DerivedData folders (an xcslot slot's too, by age only: [mac-builds.md](mac-builds.md)), SwiftPM scratch folders and archives | Untouched for 3 days (`GOODMAIL_CLEANUP_DAYS`), or an hour after its worktree is gone |
 | Check result bundles (`results/*.xcresult`) | All but the newest three in each folder |
 | `xcodebuild-*.log` | An hour old. `scripts/check` deletes its own unless the build failed |
 | SwiftPM `.build` folders inside a worktree, on any disk | Untouched for 3 days |

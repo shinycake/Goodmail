@@ -12,7 +12,9 @@
 strict_xcodebuild() {
     local log="$BUILD_DIR/xcodebuild-$$.log"
     mkdir -p "$BUILD_DIR"
-    xcodebuild "$@" 2>&1 | tee "$log"
+    # Xcode plans a build again when its environment changes, and in an xcslot slot (docs/setup/mac-builds.md) these
+    # two name the worktree that asked, which differs from one check to the next.
+    env -u XCSLOT_WORKTREE -u XCSLOT_DERIVED_DATA xcodebuild "$@" 2>&1 | tee "$log"
     if grep -E '^/.*\.swift:[0-9]+:[0-9]+: warning:' "$log" | grep -v '/SourcePackages/checkouts/'; then
         echo "✘ Swift warnings above. Fix them: every warning is an error (ADR-021)."
         exit 1
