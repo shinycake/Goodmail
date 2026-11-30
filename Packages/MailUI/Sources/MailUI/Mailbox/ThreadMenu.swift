@@ -177,7 +177,7 @@ extension ThreadMenu {
                     title: String(
                         localized: "Dismiss Reminder", table: "Mailbox", bundle: .module,
                         comment: "Context menu item that stops showing a sent question nobody answered"),
-                    image: UIImage(systemName: "bell.slash")
+                    image: UIImage(systemName: "checkmark.circle")
                 ) { [weak viewModel] _ in viewModel?.dismissReminders(ids) }
             case .move:
                 return UIAction(
