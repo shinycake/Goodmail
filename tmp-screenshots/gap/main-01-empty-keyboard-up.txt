@@ -1,0 +1,15 @@
+time 2026-11-30 16:31:13 +0000
+window safeArea {t 62.0 l 0.0 b 34.0 r 0.0}
+SRC.view frame {x 0.0 y 0.0 w 402.0 h 874.0} safeArea {t 177.0 l 0.0 b 86.0 r 0.0} additionalSafeArea {t 0.0 l 0.0 b 0.0 r 0.0}
+suggestions.view frame {x 0.0 y 177.0 w 402.0 h 218.3} hidden false safeArea {t 0.0 l 0.0 b 0.0 r 0.0}
+suggestions.cv frame {x 0.0 y 177.0 w 402.0 h 218.3} contentInset {t 0.0 l 0.0 b 0.0 r 0.0} adjusted {t 0.0 l 0.0 b 0.0 r 0.0} safeArea {t 0.0 l 0.0 b 0.0 r 0.0} behavior 0 offset (0.0, 0.0) contentSize (402.0, 218.33333333333334)
+  section 0 header {y 199.0 h 40.3} items 3
+    first cell {y 239.3 h 52.0} Unread
+searchBar frame {x 334.7 y 57.3 w 265.4 h 53.4} field {x 334.7 y 57.3 w 265.4 h 53.4} text ''
+navBar frame {x 0.0 y 62.0 w 402.0 h 115.0} prefersLarge true
+presenter MailboxViewController view {x 0.0 y 0.0 w 402.0 h 874.0} safeArea {t 177.0 l 0.0 b 86.0 r 0.0}
+presenter MailStackController view {x 0.0 y 0.0 w 402.0 h 874.0} safeArea {t 62.0 l 0.0 b 34.0 r 0.0}
+presenter MailSplitViewController view {x 0.0 y 0.0 w 402.0 h 874.0} safeArea {t 62.0 l 0.0 b 34.0 r 0.0}
+presenter DraftShelfViewController view {x 0.0 y 0.0 w 402.0 h 874.0} safeArea {t 62.0 l 0.0 b 34.0 r 0.0}
+list.view frame {x 0.0 y 395.3 w 402.0 h 478.7} hidden true
+results.cv frame {x 0.0 y 395.3 w 402.0 h 478.7} adjusted {t 0.0 l 0.0 b 86.0 r 0.0} offset (0.0, 0.0)
