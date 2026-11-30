@@ -25,10 +25,15 @@ final class SearchSuggestionsViewController: UIViewController, UICollectionViewD
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        var list = UICollectionLayoutListConfiguration(appearance: .plain)
-        list.headerMode = .supplementary
-        collectionView = UICollectionView(
-            frame: view.bounds, collectionViewLayout: UICollectionViewCompositionalLayout.list(using: list))
+        // Saving the search leads with no header of its own, and no section pads its header's top, so the first row
+        // sits right under the search field.
+        let layout = UICollectionViewCompositionalLayout { [weak self] index, environment in
+            var list = UICollectionLayoutListConfiguration(appearance: .plain)
+            list.headerMode = self?.dataSource.sectionIdentifier(for: index) == .save ? .none : .supplementary
+            list.headerTopPadding = 0
+            return NSCollectionLayoutSection.list(using: list, layoutEnvironment: environment)
+        }
+        collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: layout)
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.keyboardDismissMode = .onDrag
         collectionView.delegate = self
@@ -71,7 +76,6 @@ final class SearchSuggestionsViewController: UIViewController, UICollectionViewD
                     String(
                         localized: "Recent", table: "Search", bundle: .module,
                         comment: "Header above the recent searches")
-                case .save: nil
                 default:
                     String(
                         localized: "Suggestions", table: "Search", bundle: .module,
