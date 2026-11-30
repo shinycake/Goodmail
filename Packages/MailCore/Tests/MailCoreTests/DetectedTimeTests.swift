@@ -69,6 +69,17 @@ struct DetectedTimeTests {
         #expect(DetectedTime.readsAnHourAsADay(day, in: words) == misread)
     }
 
+    @Test(arguments: [
+        // A number with a prefix joined to it: "for two nights", "the third".
+        ("שני", "הזמנתי את הצימר ל", true), ("שלישי", "החלק ה", true),
+        // A day: on its own, after "יום", or "on" joined to it.
+        ("שני", "נפגשים ב", false), ("שני", "ביום ", false), ("שני", "", false), ("יום שני", "נפגשים ב", false),
+        ("Monday", "see you ", false),
+    ])
+    func aHebrewNumberIsNotAWeekday(matched: String, before: String, misread: Bool) {
+        #expect(DetectedTime.readsANumberAsAWeekday(matched, after: before.suffix(1)) == misread)
+    }
+
     @Test(arguments: [("היי, נפגשים ב־19:30?", true), ("Coffee on Thursday?", false), ("Re: שלום", true)])
     func hebrewText(text: String, isHebrew: Bool) {
         #expect(DetectedTime.isMostlyHebrew(text) == isHebrew)

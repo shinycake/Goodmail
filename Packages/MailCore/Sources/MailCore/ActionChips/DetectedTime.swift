@@ -51,6 +51,17 @@ enum DetectedTime {
         return words.matches(of: hours).contains { numbers[String($0.output.1)] == day }
     }
 
+    /// Whether the detectors read a Hebrew number as a weekday. Weekdays are the ordinals ("שני" is Monday and also
+    /// "two"), so the detectors read "לשני לילות" ("for two nights") as Monday. A day is named on its own only after
+    /// "ביום", "יום" or "ב" ("בשני"); any other prefix joined to the word ("לשני", "השלישי") makes it a number.
+    /// `matched` is the detectors' match, `before` the words just before it.
+    static func readsANumberAsAWeekday(_ matched: String, after before: Substring) -> Bool {
+        let days: Set<String> = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי"]
+        guard days.contains(matched.trimmingCharacters(in: .whitespacesAndNewlines)) else { return false }
+        guard let joined = before.last, joined.isLetter else { return false }
+        return joined != "ב"
+    }
+
     /// Whether most of the letters are Hebrew, so the detectors read the words as Hebrew.
     static func isMostlyHebrew(_ text: String) -> Bool {
         var hebrew = 0

@@ -16,7 +16,7 @@ public enum DetectedItem: Hashable, Sendable {
 extension DetectedItem {
     /// What the detectors find in `text`, read as written on `documentDate` in `timeZone`, so "tomorrow" means the day
     /// after the message was sent. A time is checked against the clock time its words write (`DetectedTime`), and
-    /// one with no day, or with Hebrew's spoken hour read as a day, is left out.
+    /// one with no day, or with a Hebrew hour or number read as a day, is left out.
     /// Nothing where the detectors don't exist, as on Linux.
     public static func detect(in text: String, documentDate: Date, timeZone: TimeZone) async -> [DetectedItem] {
         #if canImport(DataDetection)
@@ -39,8 +39,10 @@ extension DetectedItem {
                     // The whole line, since the detectors may match the day and leave out the time beside it.
                     let words = match.range.map { String(text[text.lineRange(for: $0)]) } ?? ""
                     let matched = match.range.map { String(text[$0]) } ?? ""
+                    let before = match.range.map { text[..<$0.lowerBound].suffix(1) } ?? ""
                     guard let detected = event.startDate, !DetectedTime.namesOnlyATime(matched),
-                        !DetectedTime.readsAnHourAsADay(calendar.component(.day, from: detected), in: matched)
+                        !DetectedTime.readsAnHourAsADay(calendar.component(.day, from: detected), in: matched),
+                        !DetectedTime.readsANumberAsAWeekday(matched, after: before)
                     else { continue }
                     // A day has no clock time to check. A moved start moves the end with it.
                     if event.allDay {

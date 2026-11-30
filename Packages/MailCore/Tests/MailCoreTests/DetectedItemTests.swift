@@ -26,6 +26,14 @@
             #expect(await events(in: text).isEmpty)
         }
 
+        @Test func twoNightsIsNotMonday() async {
+            let found = await events(in: "מעולה, הזמנתי את הצימר לשני לילות. נצא ביום שישי בשבע מתל אביב.")
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = israel
+            // Friday 4 December, and not Monday 7 December.
+            #expect(found.map { calendar.component(.day, from: $0) } == [4])
+        }
+
         @Test func hebrewsSpokenHourIsNotTheSeventh() async {
             let found = await events(in: "מעולה, הזמנתי את הצימר. נצא ביום שישי בשבע מתל אביב.")
             var calendar = Calendar(identifier: .gregorian)
