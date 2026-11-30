@@ -39,7 +39,8 @@ public final class SmartSnoozeAdvisor: Sendable {
         }
     }
 
-    /// The final reading of the email at `key` when one is kept, for a sheet or a picker that can't wait.
+    /// The final reading of the email at `key` when one is kept, for a menu that shows it at once instead of its
+    /// spinner.
     public func keptReading(for key: SnoozeContext.Key) -> SnoozeReading? {
         state.withLock { $0.kept[key] }
     }

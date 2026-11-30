@@ -12,6 +12,9 @@ final class ActionChipsRow: UIView {
     private let row = UIStackView()
     private var shown: [ActionChip] = []
     private var tint: UIColor?
+    /// Each chip's width, set to its title's on one line, or the row's when that is wider. A chip's intrinsic size
+    /// wraps its title at the width it was last given, so a chip left to it stays as narrow as it once was squeezed.
+    private var widths: [NSLayoutConstraint] = []
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -41,18 +44,30 @@ final class ActionChipsRow: UIView {
         shown = chips
         self.tint = tint
         for view in row.arrangedSubviews { view.removeFromSuperview() }
-        for chip in chips { row.addArrangedSubview(button(for: chip, tint: tint)) }
+        widths = chips.map { chip in
+            let button = button(for: chip, tint: tint)
+            row.addArrangedSubview(button)
+            let width = button.widthAnchor.constraint(equalToConstant: 0)
+            // Below required, so a row with no width yet can't break it.
+            width.priority = .required - 1
+            width.isActive = true
+            return width
+        }
         setNeedsLayout()
     }
 
-    /// Side by side when every chip fits at its full title, otherwise one above the other.
+    /// Side by side when every chip fits whole on one line, otherwise one above the other, each as wide as its title
+    /// on one line or the row, whichever is narrower.
     override func layoutSubviews() {
-        let chips = row.arrangedSubviews
-        let width =
-            chips.map(\.intrinsicContentSize.width).reduce(0, +) + row.spacing * CGFloat(max(chips.count - 1, 0))
+        let available = layoutMarginsGuide.layoutFrame.width
+        let unbounded = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        let full = row.arrangedSubviews.map { $0.sizeThatFits(unbounded).width }
+        for (width, title) in zip(widths, full) where width.constant != min(title, available) {
+            width.constant = min(title, available)
+        }
         let large = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
-        let axis: NSLayoutConstraint.Axis =
-            large || width > layoutMarginsGuide.layoutFrame.width ? .vertical : .horizontal
+        let sideBySide = full.reduce(0, +) + row.spacing * CGFloat(max(full.count - 1, 0))
+        let axis: NSLayoutConstraint.Axis = large || sideBySide > available ? .vertical : .horizontal
         if row.axis != axis {
             row.axis = axis
             row.alignment = axis == .vertical ? .leading : .center

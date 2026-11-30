@@ -11,14 +11,6 @@ extension ThreadViewModel {
         }
     }
 
-    /// The first time the email suggests, when its reading is ready, for the snooze picker to start at.
-    var firstSuggestedSnooze: Date? {
-        guard let smartSnooze, let email = snoozeEmail(in: messages),
-            let reading = smartSnooze.keptReading(for: email)
-        else { return nil }
-        return SmartSnooze.choices(for: reading).first?.date
-    }
-
     /// What smart snooze reads of `messages`, while the conversation can be snoozed.
     func snoozeEmail(in messages: [Message]) -> SnoozeContext? {
         guard smartSnooze != nil, isSnoozable else { return nil }

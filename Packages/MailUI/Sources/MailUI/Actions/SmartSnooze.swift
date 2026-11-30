@@ -26,7 +26,7 @@ public struct SmartSnooze: Sendable {
         return await advisor.reading(for: email, reach: reach)
     }
 
-    /// The reading of `email` if one is ready, for a sheet that can't wait.
+    /// The reading of `email` if one is ready, for a menu that shows it at once instead of its spinner.
     func keptReading(for email: SnoozeContext) -> SnoozeReading? {
         guard Self.isOn else { return nil }
         return advisor.keptReading(for: email.key)

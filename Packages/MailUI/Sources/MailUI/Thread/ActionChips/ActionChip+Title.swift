@@ -86,7 +86,8 @@ extension CalendarEntry {
         switch source {
         case .booking(.flight(let code)): code
         case .booking(.train(let number?)), .booking(.bus(let number?)): number
-        case .booking, .mentioned: title.count > 24 ? String(title.prefix(23)) + "…" : title
+        case .booking, .mentioned:
+            title.count > 24 ? title.prefix(23).trimmingCharacters(in: .whitespaces) + "…" : title
         }
     }
 

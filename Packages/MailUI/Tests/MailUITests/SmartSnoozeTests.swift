@@ -70,18 +70,24 @@ struct SmartSnoozeTests {
         #expect(model.smartSnoozeOffer == nil)
     }
 
+    @Test func onlyTimesAModelChoseAreMarkedAsAppleIntelligence() {
+        #expect(SmartSnoozeMenu.symbol(for: .onDevice) == "apple.intelligence")
+        #expect(SmartSnoozeMenu.symbol(for: .privateCloud) == "apple.intelligence")
+        #expect(SmartSnoozeMenu.heading(for: .onDevice) == "Suggested by Apple Intelligence")
+        #expect(SmartSnoozeMenu.symbol(for: .detectorOnly) == "sparkles")
+        #expect(SmartSnoozeMenu.heading(for: .detectorOnly) == "Suggested")
+    }
+
     @Test func titlesNameWhatTheTimeIsFor() {
         let event = Date(timeIntervalSince1970: 1_800_000_000)
         let named = SmartSnoozeChoice(
             date: event, relation: .dayBefore, event: event, kind: .travel, name: "flight to Rome")
         #expect(named.title == "Day before flight to Rome")
-        #expect(named.symbol == "airplane")
         let kindOnly = SmartSnoozeChoice(date: event, relation: .after, event: event, kind: .meeting)
         #expect(kindOnly.title == "After the meeting")
         let dateOnly = SmartSnoozeChoice(date: event, relation: .dayBefore, event: event)
         #expect(
             dateOnly.title == "Day before \(event.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))"
         )
-        #expect(dateOnly.symbol == "calendar")
     }
 }

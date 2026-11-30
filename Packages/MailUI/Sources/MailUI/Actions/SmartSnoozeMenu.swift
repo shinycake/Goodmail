@@ -23,26 +23,20 @@ extension UIDeferredMenuElement {
         }
     }
 
+    /// The suggested times as their own section above the usual ones, each marked with Apple Intelligence's symbol
+    /// when its model chose it, or sparkles when the dates alone did, so a suggestion never passes for a usual time.
     private static func section(for reading: SnoozeReading, until: @escaping (Date) -> Void) -> [UIMenuElement] {
         let choices = SmartSnooze.choices(for: reading)
         guard !choices.isEmpty else { return [] }
+        let mark = UIImage(systemName: SmartSnoozeMenu.symbol(for: reading.source))
         let actions = choices.map { choice in
-            let action = UIAction(title: choice.title, image: UIImage(systemName: choice.symbol)) { _ in
-                until(choice.date)
-            }
+            let action = UIAction(title: choice.title, image: mark) { _ in until(choice.date) }
             action.subtitle = ScheduledTime.text(for: choice.date)
             return action
         }
-        // Apple Intelligence's symbol only when its model chose the times, not for the dates alone.
-        let symbol =
-            switch reading.source {
-            case .onDevice, .privateCloud: "apple.intelligence"
-            case .detectorOnly: "calendar.badge.clock"
-            }
         return [
             UIMenu(
-                title: SmartSnoozeMenu.heading, image: UIImage(systemName: symbol), options: .displayInline,
-                children: actions)
+                title: SmartSnoozeMenu.heading(for: reading.source), options: .displayInline, children: actions)
         ]
     }
 }
@@ -51,9 +45,24 @@ enum SmartSnoozeMenu {
     /// How long a menu waits for a reading before it shows the usual times alone.
     nonisolated static let longestWait: Duration = .seconds(10)
 
-    static var heading: String {
-        String(
-            localized: "Suggested", table: "SmartSnooze", bundle: .module,
-            comment: "Heading of the snooze times suggested from the email's content")
+    /// Apple Intelligence's symbol only when its model chose the times, not for the dates alone.
+    static func symbol(for source: SnoozeReading.Source) -> String {
+        switch source {
+        case .onDevice, .privateCloud: "apple.intelligence"
+        case .detectorOnly: "sparkles"
+        }
+    }
+
+    static func heading(for source: SnoozeReading.Source) -> String {
+        switch source {
+        case .onDevice, .privateCloud:
+            String(
+                localized: "Suggested by Apple Intelligence", table: "SmartSnooze", bundle: .module,
+                comment: "Heading of the snooze times Apple Intelligence suggested from the email's content")
+        case .detectorOnly:
+            String(
+                localized: "Suggested", table: "SmartSnooze", bundle: .module,
+                comment: "Heading of the snooze times suggested from the dates in the email")
+        }
     }
 }
