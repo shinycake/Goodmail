@@ -28,14 +28,18 @@ struct SnoozeLabels {
         var kind: Kind
         @Guide(description: "When the person would want the email back: before it to get ready, at it, or after it")
         var moment: Moment
-        @Guide(description: "Two to four words naming what happens, such as \"flight to Rome\" or \"design review\"")
+        @Guide(
+            description:
+                "A short phrase naming what happens, without a date, such as \"flight to Rome\" or \"design review\"")
         var name: String
     }
 
     @Guide(description: "Empty when no date matters", .maximumCount(3))
     var picks: [Pick]
 
-    /// The picks as smart snooze keeps them, without those of dates not on the list.
+    /// The picks as smart snooze keeps them, without those of dates not on the list. A name with a number in it is
+    /// left out: beside a suggested time, a date or time in its name ("deadline: March 1", which an email can talk
+    /// the model into) would say something the time doesn't.
     func snoozePicks(of candidates: [SnoozeCandidate], namesInAppLanguage: Bool) -> [SnoozePick] {
         picks.compactMap { pick in
             let index = pick.date - 1
@@ -43,7 +47,8 @@ struct SnoozeLabels {
             let name = pick.name.trimmingCharacters(in: .whitespacesAndNewlines)
             return SnoozePick(
                 candidate: index, moment: pick.moment.snooze, kind: pick.kind.snooze,
-                name: namesInAppLanguage && !name.isEmpty && name.count <= 40 ? name : nil)
+                name: namesInAppLanguage && !name.isEmpty && name.count <= 40 && !name.contains(where: \.isNumber)
+                    ? name : nil)
         }
     }
 }

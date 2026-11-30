@@ -53,6 +53,15 @@ struct SnoozePromptTests {
             ])
     }
 
+    @Test func aNameWithANumberIsLeftOut() {
+        let labels = SnoozeLabels(
+            picks: [SnoozeLabels.Pick(date: 1, kind: .deadline, moment: .before, name: "deadline: March 1")])
+        #expect(
+            labels.snoozePicks(of: [candidate], namesInAppLanguage: true) == [
+                SnoozePick(candidate: 0, moment: .before, kind: .deadline, name: nil)
+            ])
+    }
+
     @Test func anExcerptIsTheDatesLineAndItsNeighbourhood() {
         let text = "Hello\nDeparts Thursday at 2:30 PM from gate 4.\nThanks"
         let range = text.range(of: "Thursday at 2:30 PM")
