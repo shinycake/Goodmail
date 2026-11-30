@@ -69,6 +69,13 @@ struct StreamTablesTests {
         /// Every public stream. `everyStreamInTheSourcesIsHere` counts them against the sources.
         static let all: [Followed] = [
             Followed(
+                "addedEvents(inThread:)", { $0.addedEvents(inThread: Box.id("h0")) },
+                changedBy: {
+                    try $0.add(
+                        AddedEvent(start: Box.anHourIn, title: "Coffee", isAllDay: false), to: Box.id("h0"),
+                        now: Box.anHourIn)
+                }),
+            Followed(
                 "accountsAndSignatures", { $0.accountsAndSignatures() },
                 changedBy: { _ = try $0.storeSignature("Another", for: Box.home.id) }),
             Followed(

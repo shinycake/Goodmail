@@ -2,7 +2,7 @@ import MailCore
 import UIKit
 
 /// The chips under the subject, and what each does: a page opens outside the app, the calendar sheet shows over the
-/// reader, and Maps finds the place.
+/// reader, an event added from it opens in Calendar, and Maps finds the place.
 extension ThreadViewController {
     func actionChipViews() -> [UIView] {
         let chips = viewModel.actionChips
@@ -32,9 +32,13 @@ extension ThreadViewController {
         case .checkIn(let booking):
             if let page = booking.checkIn { openURL(page) }
         case .calendar(let entry):
-            calendarEditing = CalendarEditing.present(entry, from: self) { [weak self] in
+            calendarEditing = CalendarEditing.present(entry, from: self) { [weak self] outcome in
                 self?.calendarEditing = nil
+                if outcome == .added { self?.viewModel.addedToCalendar(entry) }
             }
+        case .inCalendar(let entry):
+            // Calendar's own link to a day, in seconds since 2001.
+            if let day = URL(string: "calshow:\(Int(entry.start.timeIntervalSinceReferenceDate))") { openURL(day) }
         case .directions(let place):
             var maps = URLComponents(string: "https://maps.apple.com/")
             maps?.queryItems = [URLQueryItem(name: "q", value: place.query)]

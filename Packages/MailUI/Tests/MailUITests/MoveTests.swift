@@ -51,6 +51,7 @@ final class LabelStore: MailCommands.Store, @unchecked Sendable {
     func pruneSnoozes(at date: Date) throws {}
     func pins(among threads: [ThreadSummary.ID]) throws -> Set<ThreadSummary.ID> { [] }
     func setPins(_ pins: [ThreadSummary.ID: Bool]) throws {}
+    func add(_ event: AddedEvent, to thread: ThreadSummary.ID, now: Date) throws {}
 }
 
 // They follow the store's streams, so one that never finishes fails the test instead of hanging the run.

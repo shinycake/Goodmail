@@ -178,3 +178,95 @@ struct SubjectTests {
         #expect(Subject.withoutPrefixes(subject) == topic)
     }
 }
+
+/// An event the reader added from a chip shows as in the calendar, and isn't offered again, while its messages still
+/// name its time.
+struct AddedEventChipsTests {
+    let now = ISO8601DateFormatter().date(from: "2027-03-10T12:00:00Z")!
+    let tuesday = ISO8601DateFormatter().date(from: "2027-03-16T15:00:00Z")!
+
+    func found(times: [Date], isBulk: Bool = false, bookings: [Booking] = []) -> ActionChips.Found {
+        ActionChips.Found(
+            markup: ReservationMarkup(bookings: bookings),
+            detected: times.map { .time(MentionedTime(start: $0, excerpt: "Tuesday")) }, subject: "Coffee",
+            isBulk: isBulk, date: now)
+    }
+
+    var coffee: CalendarEntry {
+        CalendarEntry(
+            source: .mentioned, title: "Coffee with Dana", start: tuesday, end: nil, isAllDay: false, timeZone: nil,
+            location: nil)
+    }
+
+    @Test func anAddedEventShowsInTheCalendarInsteadOfBeingOffered() {
+        let chips = ActionChips.chips(
+            from: [found(times: [tuesday])], mentioned: coffee, added: [AddedEvent(coffee)], now: now)
+        #expect(chips == [.inCalendar(coffee)])
+    }
+
+    @Test func itShowsWithoutAReadingWhileTheMessagesStillNameItsTime() {
+        let added = AddedEvent(coffee)
+        #expect(
+            ActionChips.chips(from: [found(times: [tuesday])], added: [added], now: now) == [.inCalendar(added.entry)])
+        #expect(ActionChips.chips(from: [found(times: [])], added: [added], now: now).isEmpty, "the time is gone")
+        #expect(
+            ActionChips.chips(from: [found(times: [tuesday], isBulk: true)], added: [added], now: now).isEmpty,
+            "a list's time isn't the reader's")
+        #expect(
+            ActionChips.chips(from: [found(times: [tuesday])], added: [added], now: tuesday).isEmpty, "it's over")
+    }
+
+    @Test func aMovedEventIsOfferedAgainAtItsNewTime() {
+        let later = tuesday.addingTimeInterval(3600)
+        let moved = CalendarEntry(
+            source: .mentioned, title: "Coffee with Dana", start: later, end: nil, isAllDay: false, timeZone: nil,
+            location: nil)
+        let chips = ActionChips.chips(
+            from: [found(times: [later])], mentioned: moved, added: [AddedEvent(coffee)], now: now)
+        #expect(chips == [.calendar(moved)])
+    }
+
+    @Test func aNewerEventTheModelFindsTakesTheAddedOnesPlace() {
+        let friday = tuesday.addingTimeInterval(3 * 86400)
+        let dinner = CalendarEntry(
+            source: .mentioned, title: "Dinner", start: friday, end: nil, isAllDay: false, timeZone: nil,
+            location: nil)
+        let chips = ActionChips.chips(
+            from: [found(times: [tuesday, friday])], mentioned: dinner, added: [AddedEvent(coffee)], now: now)
+        #expect(chips == [.calendar(dinner)])
+    }
+
+    @Test func aWholeDaysEventShowsAllThroughItsDay() {
+        let day = AddedEvent(start: tuesday, title: "Offsite", isAllDay: true)
+        let noon = tuesday.addingTimeInterval(12 * 3600)
+        #expect(ActionChips.chips(from: [found(times: [tuesday])], added: [day], now: noon) == [.inCalendar(day.entry)])
+        #expect(ActionChips.chips(from: [found(times: [tuesday])], added: [day], now: noon + 86400).isEmpty)
+    }
+
+    @Test func aSharedEventIsKnownByItsWholeSecondToo() throws {
+        let json = Data(
+            #"{"isAllDay":false,"start":\#(tuesday.timeIntervalSinceReferenceDate + 0.5),"title":"Coffee"}"#.utf8)
+        let shared = try JSONDecoder().decode(AddedEvent.self, from: json)
+        #expect(shared == AddedEvent(start: tuesday, title: "Coffee", isAllDay: false))
+    }
+
+    @Test func anAddedBookingShowsInTheCalendar() throws {
+        let start = try #require(MarkupDate("2027-03-15T20:00:00Z", readerTimeZone: TimeZone(secondsFromGMT: 0)!))
+        let dinner = Booking(kind: .table, name: "Taizu", start: start)
+        let offered = ActionChips.chips(from: [found(times: [], bookings: [dinner])], now: now)
+        guard case .calendar(let entry) = offered.first else {
+            Issue.record("Expected a calendar chip, got \(offered)")
+            return
+        }
+        let added = ActionChips.chips(
+            from: [found(times: [], bookings: [dinner])], added: [AddedEvent(entry)], now: now)
+        #expect(added == [.inCalendar(entry)])
+    }
+
+    @Test func anEventIsKnownByItsStartToTheSecond() {
+        let added = AddedEvent(start: tuesday.addingTimeInterval(0.4), title: "Coffee", isAllDay: false)
+        #expect(added.starts(at: tuesday))
+        #expect(added.starts(at: tuesday.addingTimeInterval(0.9)))
+        #expect(!added.starts(at: tuesday.addingTimeInterval(1)))
+    }
+}

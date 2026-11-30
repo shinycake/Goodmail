@@ -43,9 +43,13 @@ public final class ThreadViewModel {
     public private(set) var actionChips: [ActionChip] = []
     /// The messages, and their bodies, `actionChips` was worked out from.
     @ObservationIgnored private var chipsSource: [ChipsSource] = []
+    /// What `actionChips` is worked out from.
+    @ObservationIgnored private var chipReading = ChipReading()
 
     @ObservationIgnored private let stream: () -> AsyncThrowingStream<[Message], any Error>
     @ObservationIgnored private let pins: () -> AsyncThrowingStream<Set<ThreadSummary.ID>, any Error>
+    /// The events the reader added to their calendar from this conversation's chips.
+    @ObservationIgnored private let addedEvents: () -> AsyncThrowingStream<[AddedEvent], any Error>
     @ObservationIgnored private let outgoing: () -> AsyncThrowingStream<[OutgoingMessage], any Error>
     /// The conversation's messages and outgoing queue as last read; `messages` shows them once the transcript is
     /// worked out.
@@ -100,6 +104,9 @@ public final class ThreadViewModel {
         outgoing: @escaping () -> AsyncThrowingStream<[OutgoingMessage], any Error> = {
             AsyncThrowingStream { $0.finish() }
         },
+        addedEvents: @escaping () -> AsyncThrowingStream<[AddedEvent], any Error> = {
+            AsyncThrowingStream { $0.finish() }
+        },
         load: @escaping () async throws -> Void,
         attachmentData: @escaping (Attachment, Message.ID) async throws -> Data,
         source: @escaping (Message.ID) async throws -> Data,
@@ -143,6 +150,7 @@ public final class ThreadViewModel {
         stream = messages
         self.pins = pins
         self.outgoing = outgoing
+        self.addedEvents = addedEvents
         loadAction = load
         self.attachmentData = attachmentData
         self.source = source
@@ -169,6 +177,7 @@ public final class ThreadViewModel {
         let (chipMessages, chipsInput) = AsyncStream.makeStream(
             of: [Message].self, bufferingPolicy: .bufferingNewest(1))
         async let chipping: Void = followActionChips(chipMessages)
+        async let adding: Void = followAddedEvents()
         async let catchingUp: Void = readCatchUp(catchUpNew)
         do {
             for try await messages in stream() {
@@ -197,6 +206,7 @@ public final class ThreadViewModel {
         await placing
         await prewarming
         await chipping
+        await adding
         await catchingUp
     }
 
@@ -267,7 +277,6 @@ public final class ThreadViewModel {
     /// `eventReader` has said it is an event, which the model takes a moment to. Meanwhile the event shown before
     /// stays if its time is still in the messages, so a body loading doesn't blink it away.
     private func followActionChips(_ messages: AsyncStream<[Message]>) async {
-        var shown: CalendarEntry?
         for await messages in messages {
             let source = ChipsSource.of(messages)
             guard source != chipsSource else { continue }
@@ -275,13 +284,34 @@ public final class ThreadViewModel {
             // A read cut short by leaving the thread says nothing, and is tried again on the next visit.
             if Task.isCancelled { return }
             chipsSource = source
-            let now = now()
-            let kept = shown.flatMap { entry in ActionChips.names(entry.start, in: found) ? entry : nil }
-            actionChips = ActionChips.chips(from: found, mentioned: kept, now: now)
-            shown = await ActionChips.mentioned(in: found, reader: eventReader, now: now)
+            chipReading.read(found)
+            showChips()
+            let mentioned = await ActionChips.mentioned(in: found, reader: eventReader, now: now())
             if Task.isCancelled { return }
-            if shown != kept { actionChips = ActionChips.chips(from: found, mentioned: shown, now: now) }
+            if chipReading.read(mentioned: mentioned) { showChips() }
         }
+    }
+
+    /// Keeps the chips up to date with the events the reader added to their calendar, here or on another device, so
+    /// an added event's chip shows it's there as soon as the calendar's sheet closes.
+    private func followAddedEvents() async {
+        do {
+            for try await events in addedEvents() {
+                chipReading.added = events
+                showChips()
+            }
+        } catch {
+            // The store couldn't be read: the chips go on offering what they did.
+        }
+    }
+
+    private func showChips() {
+        actionChips = chipReading.chips(now: now())
+    }
+
+    /// Keeps that the reader added `entry` to their calendar from its chip, which then shows it's there.
+    public func addedToCalendar(_ entry: CalendarEntry) {
+        actions?.added(AddedEvent(entry), to: thread.id)
     }
 
     private func followPins() async {

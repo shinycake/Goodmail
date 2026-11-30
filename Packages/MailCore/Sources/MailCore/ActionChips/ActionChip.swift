@@ -7,6 +7,9 @@ public enum ActionChip: Hashable, Sendable {
     /// The airline's or host's check-in page, named by what it's for.
     case checkIn(Booking)
     case calendar(CalendarEntry)
+    /// An event the reader already added from this conversation (`AddedEvent`): it shows the event is there, and
+    /// opens the calendar on its day.
+    case inCalendar(CalendarEntry)
     case directions(Place)
 }
 

@@ -1,13 +1,16 @@
 public import Foundation
 public import MailCore
 
-/// The mail state the database keeps that follows the reader to their other devices (ADR-037): pins, snoozes and
-/// mutes kept on the device, one group each. Each thread is an element named by `ThreadSummary.ID.syncedElement`,
+/// The mail state the database keeps that follows the reader to their other devices (ADR-037): pins, snoozes, mutes
+/// kept on the device and events added to the calendar (ADR-056), one group each. Each thread is an element named by `ThreadSummary.ID.syncedElement`,
 /// and a device leaves alone the threads of accounts it doesn't have.
 extension OffMainDatabase {
     /// The families read and write on the settings sync's actor, so they take the blocking database.
     public var syncedMailState: [any SettingsFamily] {
-        [SyncedPins(database: blocking), SyncedSnoozes(database: blocking), SyncedMutes(database: blocking)]
+        [
+            SyncedPins(database: blocking), SyncedSnoozes(database: blocking), SyncedMutes(database: blocking),
+            SyncedAddedEvents(database: blocking),
+        ]
     }
 }
 
@@ -17,6 +20,7 @@ extension MailDatabase {
         public static let pins = "pins"
         public static let snoozes = "snoozes"
         public static let mutes = "deviceMutes"
+        public static let addedEvents = "addedEvents"
     }
 }
 

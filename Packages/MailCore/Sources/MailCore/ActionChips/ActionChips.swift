@@ -69,17 +69,26 @@ public enum ActionChips {
 
     /// Whether a personal message among `found` still names `start`, so an event offered for it still stands.
     public static func names(_ start: Date, in found: [Found]) -> Bool {
+        names(in: found) { $0 == start }
+    }
+
+    /// Whether a personal message among `found` names a time that starts when `starts` says.
+    private static func names(in found: [Found], _ starts: (Date) -> Bool) -> Bool {
         found.contains { message in
             !message.isBulk
                 && message.detected.contains { item in
-                    if case .time(let time) = item { time.start == start } else { false }
+                    if case .time(let time) = item { starts(time.start) } else { false }
                 }
         }
     }
 
     /// The chips, newest message first: tracking, check-in, calendar, then directions, each offered once.
-    /// `mentioned` is the event `mentioned(in:reader:now:)` found, offered when no booking offers the calendar.
-    public static func chips(from found: [Found], mentioned: CalendarEntry? = nil, now: Date) -> [ActionChip] {
+    /// `mentioned` is the event `mentioned(in:reader:now:)` found, offered when no booking offers the calendar; without
+    /// one, an event the reader added whose time the messages still name shows in its place. An event among `added`
+    /// shows as in the calendar rather than offered again.
+    public static func chips(
+        from found: [Found], mentioned: CalendarEntry? = nil, added: [AddedEvent] = [], now: Date
+    ) -> [ActionChip] {
         let bookings = bookings(in: found, now: now)
         let shipping = found.filter { now.timeIntervalSince($0.date) < parcelLasts }
         var parcels = shipping.flatMap(\.markup.parcels)
@@ -96,14 +105,24 @@ public enum ActionChips {
             add(.track(parcel))
         }
         for booking in bookings where booking.checkIn != nil { add(.checkIn(booking)) }
-        for booking in bookings {
-            if let entry = entry(for: booking) { add(.calendar(entry)) }
+        func addCalendar(_ entry: CalendarEntry) {
+            add(added.contains { $0.starts(at: entry.start) } ? .inCalendar(entry) : .calendar(entry))
         }
-        if bookings.isEmpty, let mentioned { add(.calendar(mentioned)) }
+        for booking in bookings {
+            if let entry = entry(for: booking) { addCalendar(entry) }
+        }
+        if bookings.isEmpty, let entry = mentioned ?? stillNamed(added, in: found, now: now) { addCalendar(entry) }
         for booking in bookings {
             if let place = booking.place, place.query != nil, booking.kind.isPlace { add(.directions(place)) }
         }
         return Array(chips.prefix(limit))
+    }
+
+    /// The soonest of `added` still to come whose time a personal message among `found` still names, as an entry.
+    /// Its chip needs no reading: the reader said it's their event by adding it.
+    static func stillNamed(_ added: [AddedEvent], in found: [Found], now: Date) -> CalendarEntry? {
+        added.filter { event in !event.isOver(at: now) && names(in: found, event.starts(at:)) }
+            .min { $0.start < $1.start }?.entry
     }
 
     /// The furthest ahead anything is offered.

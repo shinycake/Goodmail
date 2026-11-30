@@ -81,4 +81,5 @@ final class NoStore: MailCommands.Store, @unchecked Sendable {
     func pruneSnoozes(at date: Date) throws {}
     func pins(among threads: [ThreadSummary.ID]) throws -> Set<ThreadSummary.ID> { [] }
     func setPins(_ pins: [ThreadSummary.ID: Bool]) throws {}
+    func add(_ event: AddedEvent, to thread: ThreadSummary.ID, now: Date) throws {}
 }

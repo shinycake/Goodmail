@@ -335,6 +335,7 @@ final class SceneCoordinator: NSObject {
             messages: { model.database.messages(inThread: id) },
             pins: { model.database.pinnedThreads() },
             outgoing: { model.database.outgoingMessages(inThread: id) },
+            addedEvents: { model.database.addedEvents(inThread: id) },
             load: { try await model.open(id) },
             attachmentData: { try await model.attachmentData($0, in: $1) },
             source: { try await model.source(of: $0) },
