@@ -30,7 +30,7 @@ public struct Message: Identifiable, Equatable, Codable, Sendable {
     /// The RFC 5322 `Message-ID` and `References`, which replies thread on.
     public var internetMessageID: String?
     public var references: [String]
-    /// How to leave the mailing list the message came from, when it says.
+    /// How to leave the mailing list the message came from, when its list headers or its footer's link say.
     public var unsubscribe: Unsubscribe?
 
     public var isUnread: Bool { labelIDs.contains("UNREAD") }
