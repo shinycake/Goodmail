@@ -24,6 +24,9 @@ public struct ThreadSummary: Identifiable, Equatable, Sendable {
     public var messageCount: Int
     /// Provider label or folder identifiers, such as Gmail's `INBOX` or `CATEGORY_SOCIAL`.
     public var labelIDs: Set<String>
+    /// A plain line on what the latest message is about, for a long newsletter or conversation, which the list shows
+    /// in place of the snippet (`Gist`). `nil` for most mail.
+    public var gist: String?
 
     public init(
         id: ID,
@@ -33,7 +36,8 @@ public struct ThreadSummary: Identifiable, Equatable, Sendable {
         date: Date,
         isUnread: Bool,
         messageCount: Int,
-        labelIDs: Set<String>
+        labelIDs: Set<String>,
+        gist: String? = nil
     ) {
         self.id = id
         self.subject = subject
@@ -43,6 +47,7 @@ public struct ThreadSummary: Identifiable, Equatable, Sendable {
         self.isUnread = isUnread
         self.messageCount = messageCount
         self.labelIDs = labelIDs
+        self.gist = gist
     }
 }
 

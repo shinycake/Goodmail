@@ -82,7 +82,10 @@ struct ThreadSelection {
         """
         SELECT thread.*,
             (SELECT group_concat(labelID, char(31)) FROM threadLabel AS all_labels
-             WHERE all_labels.accountID = thread.accountID AND all_labels.threadID = thread.id) AS labelIDs
+             WHERE all_labels.accountID = thread.accountID AND all_labels.threadID = thread.id) AS labelIDs,
+            (SELECT line FROM threadGist AS gist
+             WHERE gist.accountID = thread.accountID AND gist.threadID = thread.id AND gist.threadDate = thread.date)
+                AS gist
         \(selection)
         \(orderBy)
         """
@@ -123,8 +126,10 @@ extension MailDatabase {
         return try Array(
             rows.map { row in
                 let labels: String = row["labelIDs"] ?? ""
-                return try ThreadRecord(row: row).summary(
+                var summary = try ThreadRecord(row: row).summary(
                     labelIDs: Set(labels.split(separator: "\u{1F}").map(String.init)))
+                summary.gist = row["gist"]
+                return summary
             }
         )
     }
@@ -132,6 +137,6 @@ extension MailDatabase {
 
 extension Set<StoredTable> {
     /// What reading a mailbox's threads reads (`MailDatabase.threadSelection(in:)` and `fetchThreads`): the threads,
-    /// their labels, and the accounts the Focus shows.
-    static let mailbox: Set<StoredTable> = [.account, .thread, .threadLabel]
+    /// their labels and gists, and the accounts the Focus shows.
+    static let mailbox: Set<StoredTable> = [.account, .thread, .threadGist, .threadLabel]
 }
