@@ -68,9 +68,14 @@ extension SceneCoordinator {
         let account = MoveViewModel.account(of: ids)
         pickingLabels = Task { [weak self, database = model.database] in
             var labels: [MailLabel] = []
+            var suggested: [String] = []
             if let account {
                 do {
-                    labels = try await database.offMain { try $0.labels(for: account) }
+                    (labels, suggested) = try await database.offMain { database in
+                        let labels = try database.labels(for: account)
+                        let offered = labels.filter { $0.kind == .user && !$0.isHidden }.map(\.id)
+                        return (labels, try database.filingSuggestions(for: ids, offered: offered))
+                    }
                 } catch {
                     Logger.windows.error("Couldn't read the labels to move to: \(error, privacy: .private)")
                 }
@@ -78,7 +83,7 @@ extension SceneCoordinator {
             guard !Task.isCancelled, let self, let presenter = topViewController() else { return }
             let picker = MoveViewController(
                 viewModel: MoveViewModel(
-                    threads: ids, from: mailbox, labels: labels,
+                    threads: ids, from: mailbox, labels: labels, suggested: suggested,
                     editor: { [model] in model.labelEditor(for: $0) }, actions: actions))
             let navigation = UINavigationController(rootViewController: picker)
             navigation.sheetPresentationController?.detents = [.medium(), .large()]
