@@ -11,6 +11,8 @@ public struct ReplyWatch: Hashable, Sendable {
         case due
         /// Someone else wrote in the conversation after it.
         case answered
+        /// The reader wrote in the conversation again, from anywhere, so the newer message is what counts.
+        case replaced
         /// The reader cleared the reminder.
         case dismissed
     }
@@ -43,16 +45,20 @@ public struct ReplyWatch: Hashable, Sendable {
     }
 
     /// The watch as of `now`, given the conversation as the list shows it: answered once someone else wrote its latest
-    /// message after the watched one, due once its time comes. Answered and dismissed stay as they are.
+    /// message after the watched one, replaced once the reader did, due once its time comes. An ended watch stays as
+    /// it is.
     public func updated(latest: ThreadSummary, own: Set<String>, now: Date) -> ReplyWatch {
-        let answered = latest.date > sentAt && !own.contains(latest.sender.address.lowercased())
+        let newer = latest.date > sentAt
+        let mine = own.contains(latest.sender.address.lowercased())
         let next: State
         switch state {
-        case .answered, .dismissed:
+        case .answered, .replaced, .dismissed:
             return self
         case .waiting, .due:
-            if answered {
+            if newer && !mine {
                 next = .answered
+            } else if newer {
+                next = .replaced
             } else if case .waiting(let due) = state, due <= now {
                 next = .due
             } else {

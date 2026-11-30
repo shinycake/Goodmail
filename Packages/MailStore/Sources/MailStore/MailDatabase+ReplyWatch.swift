@@ -3,7 +3,7 @@ import GRDB
 public import MailCore
 
 /// The sent messages watched for an answer (`ReplyWatch`). A row is a watch still open, waiting or due; one that's
-/// answered or dismissed has nothing left to do and goes, since only a new message the reader sends starts another.
+/// answered, replaced or dismissed has nothing left to do and goes, since only a new message the reader sends starts another.
 extension MailDatabase {
     static func createReplyWatches(_ db: Database) throws {
         try db.create(table: "replyWatch") { table in
@@ -73,7 +73,7 @@ extension MailDatabase {
         switch watch?.state {
         case .waiting(let due)?: dueAt = due
         case .due?: dueAt = nil
-        case .answered?, .dismissed?, nil:
+        case .answered?, .replaced?, .dismissed?, nil:
             try db.execute(sql: "DELETE FROM replyWatch WHERE accountID = ? AND threadID = ?", arguments: key)
             return
         }
