@@ -13,14 +13,20 @@ struct ActionChipsRowTests {
         start: .now.addingTimeInterval(2 * 24 * 3600), end: nil, isAllDay: false, timeZone: nil, location: nil)
 
     private func laidOut(_ chips: [ActionChip], width: CGFloat) -> [UIView] {
-        let row = ActionChipsRow(frame: CGRect(x: 0, y: 0, width: width, height: 200))
+        let row = ActionChipsRow(frame: CGRect(x: 0, y: 0, width: width, height: 0))
         row.configure(chips, tint: .systemRed)
-        // Twice, as the reader lays it out again once the row's height changes: a chip squeezed by the first pass
-        // must not then measure as fitting.
-        for _ in 0..<2 {
+        // As the reader does: lay it out, give it the height it then asks for, and lay it out again, so a chip
+        // squeezed by an earlier pass must not then measure as fitting.
+        for _ in 0..<3 {
             row.setNeedsLayout()
             row.layoutIfNeeded()
+            row.frame.size.height =
+                row.systemLayoutSizeFitting(
+                    CGSize(width: width, height: 0), withHorizontalFittingPriority: .required,
+                    verticalFittingPriority: .fittingSizeLevel
+                ).height
         }
+        row.layoutIfNeeded()
         let stack = row.subviews.compactMap { $0 as? UIStackView }.first
         return stack?.arrangedSubviews ?? []
     }
