@@ -1,8 +1,9 @@
 import XCTest
 
-/// The reader's Share menu offers the conversation as a PDF, plain text, `.eml` files and an `.mbox` archive, and
-/// Print, in English and in Hebrew. Nothing is printed or sent: the sheets are only opened. Synthetic mailboxes
-/// have no provider to fetch raw sources from, so `.eml` and `.mbox` are only checked to be on offer.
+/// The reader's Share menu offers the conversation as a PDF, plain text, `.eml` files, an `.mbox` archive and all of
+/// them in a `.zip`, and Print, in English and in Hebrew. Nothing is printed or sent: the sheets are only opened.
+/// Synthetic mailboxes have no provider to fetch raw sources from, so `.eml`, `.mbox` and `.zip` are only checked to
+/// be on offer.
 final class PrintTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -14,7 +15,7 @@ final class PrintTests: XCTestCase {
         open("Review → Thursday?", in: app)
         openShareMenu(in: app)
         XCTAssertTrue(app.buttons["Print…"].waitForExistence(timeout: 5), "the Share menu offers Print")
-        for format in ["PDF", "Plain Text", "Email File (.eml)", "Mailbox Archive (.mbox)"] {
+        for format in ["PDF", "Plain Text", "Email File (.eml)", "Mailbox Archive (.mbox)", "All Formats (.zip)"] {
             XCTAssertTrue(app.buttons[format].exists, "the Share menu offers \(format)")
         }
         attach(app, "share-menu-en")
@@ -56,7 +57,11 @@ final class PrintTests: XCTestCase {
         open("Review → Thursday?", in: app)
         openShareMenu(in: app)
         XCTAssertTrue(app.buttons["הדפסה…"].waitForExistence(timeout: 5))
-        for format in ["PDF", "טקסט פשוט", "קובץ דוא״ל (\u{200E}.eml)", "ארכיון תיבת דואר (\u{200E}.mbox)"] {
+        let formats = [
+            "PDF", "טקסט פשוט", "קובץ דוא״ל (\u{200E}.eml)", "ארכיון תיבת דואר (\u{200E}.mbox)",
+            "כל הפורמטים (\u{200E}.zip)",
+        ]
+        for format in formats {
             XCTAssertTrue(app.buttons[format].exists, "the Share menu offers \(format)")
         }
         attach(app, "share-menu-he")

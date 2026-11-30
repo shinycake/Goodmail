@@ -1,9 +1,9 @@
 import MailCore
 import UIKit
 
-/// The reader's Share menu: the conversation as a PDF, plain text, `.eml` files or an `.mbox` archive through the
-/// share sheet, or printed. One export at a time: it owns the task that makes the files, and cancels it when the
-/// reader leaves.
+/// The reader's Share menu: the conversation as a PDF, plain text, `.eml` files, an `.mbox` archive or all of them
+/// in one `.zip` through the share sheet, or printed. One export at a time: it owns the task that makes the files,
+/// and cancels it when the reader leaves.
 final class ConversationExporter {
     enum Destination {
         case print
@@ -24,7 +24,7 @@ final class ConversationExporter {
     }
 
     /// One file an export makes, under the name the share sheet shows.
-    private struct File {
+    private nonisolated struct File {
         let name: String
         let data: Data
     }
@@ -79,7 +79,9 @@ final class ConversationExporter {
                     self?.printPDF(try await Self.pdf(of: conversation), named: conversation.subject, anchor: anchor)
                 case .share(let format):
                     let files = try await Self.files(of: conversation, as: format)
-                    try self?.share(files, anchor: anchor)
+                    guard let directory = self?.directory else { return }
+                    let urls = try await Self.written(files, to: directory)
+                    self?.share(urls, anchor: anchor)
                 }
             } catch is CancellationError {
             } catch {
@@ -92,24 +94,51 @@ final class ConversationExporter {
     private static func files(of conversation: Conversation, as format: ExportFormat) async throws -> [File] {
         let fallback = String(
             localized: "Conversation", table: "Print", bundle: .module, comment: "Exported file name, no subject")
-        let name = ExportFilename.name(for: conversation.subject, fallback: fallback, extension: format.fileExtension)
-        switch format {
-        case .pdf:
-            return [File(name: name, data: try await pdf(of: conversation))]
-        case .text:
-            return [File(name: name, data: Data(text(of: conversation).utf8))]
-        case .message:
-            let sources = try await sources(of: conversation)
+        func name(_ format: ExportFormat) -> String {
+            ExportFilename.name(for: conversation.subject, fallback: fallback, extension: format.fileExtension)
+        }
+        func messageFiles(_ sources: [Data]) -> [File] {
             let names = ExportFilename.names(
-                for: conversation.subject, count: sources.count, fallback: fallback, extension: format.fileExtension)
+                for: conversation.subject, count: sources.count, fallback: fallback,
+                extension: ExportFormat.message.fileExtension)
             return zip(names, sources).map(File.init)
-        case .archive:
-            let sources = try await sources(of: conversation)
+        }
+        func archiveFile(_ sources: [Data]) async -> File {
             let entries = zip(conversation.messages, sources).map { message, source in
                 MboxArchive.Entry(source: source, sender: message.from.address, date: message.date)
             }
-            return [File(name: name, data: MboxArchive.data(for: entries))]
+            return await mbox(entries, named: name(.archive))
         }
+        switch format {
+        case .pdf:
+            return [File(name: name(.pdf), data: try await pdf(of: conversation))]
+        case .text:
+            return [File(name: name(.text), data: Data(text(of: conversation).utf8))]
+        case .message:
+            return messageFiles(try await sources(of: conversation))
+        case .archive:
+            return [await archiveFile(try await sources(of: conversation))]
+        case .zip:
+            // The other formats' files, each made once: the sources feed both the `.eml` files and the `.mbox`.
+            let sources = try await sources(of: conversation)
+            let files =
+                [
+                    File(name: name(.pdf), data: try await pdf(of: conversation)),
+                    File(name: name(.text), data: Data(text(of: conversation).utf8)),
+                ] + messageFiles(sources) + [await archiveFile(sources)]
+            return [try await zipped(files, named: name(.zip))]
+        }
+    }
+
+    /// The `.mbox` made away from the main actor, since a long thread's sources run to megabytes.
+    @concurrent private static func mbox(_ entries: [MboxArchive.Entry], named name: String) async -> File {
+        File(name: name, data: MboxArchive.data(for: entries))
+    }
+
+    /// The files in one `.zip`, made away from the main actor, since a PDF and every source run to megabytes.
+    @concurrent private static func zipped(_ files: [File], named name: String) async throws -> File {
+        let entries = files.map { ZipArchive.Entry(name: $0.name, data: $0.data) }
+        return File(name: name, data: try ZipArchive.data(for: entries, modified: .now))
     }
 
     private static func pdf(of conversation: Conversation) async throws -> Data {
@@ -151,15 +180,19 @@ final class ConversationExporter {
         controller.present(from: anchor, animated: true)
     }
 
-    /// Writes the files where the share sheet can offer them to save or send, then shows it.
-    private func share(_ files: [File], anchor: UIBarButtonItem) throws {
-        guard let presenter else { return }
+    /// Writes the files where the share sheet can offer them to save or send, away from the main actor.
+    @concurrent private static func written(_ files: [File], to directory: URL) async throws -> [URL] {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let urls = try files.map { file in
+        return try files.map { file in
             let url = directory.appending(path: file.name)
             try file.data.write(to: url, options: .atomic)
             return url
         }
+    }
+
+    /// Offers the written files to save or send.
+    private func share(_ urls: [URL], anchor: UIBarButtonItem) {
+        guard let presenter else { return }
         let sheet = UIActivityViewController(activityItems: urls, applicationActivities: nil)
         sheet.popoverPresentationController?.sourceItem = anchor
         presenter.present(sheet, animated: true)
