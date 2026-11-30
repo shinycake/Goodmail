@@ -67,7 +67,9 @@ extension ThreadViewController {
     }
 
     private func snoozeItem() -> UIBarButtonItem {
-        let item = UIBarButtonItem.snooze(from: self) { [weak self] in self?.viewModel.snooze(until: $0) }
+        let item = UIBarButtonItem.snooze(from: self, smart: viewModel.smartSnoozeOffer) { [weak self] in
+            self?.viewModel.snooze(until: $0)
+        }
         BarToolTips.set(item, MailCommand.snooze.toolTip)
         return item
     }

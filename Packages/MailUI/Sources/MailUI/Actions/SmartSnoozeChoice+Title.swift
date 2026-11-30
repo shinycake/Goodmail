@@ -1,0 +1,84 @@
+import Foundation
+import MailCore
+
+extension SmartSnoozeChoice {
+    /// What the time is for: "Day before flight to Rome" with a name the model gave, "Day before the trip" with only
+    /// its kind, "Day before Thu, Dec 3" with only the date. Each subject is a definite noun phrase, so the frames
+    /// read right in Hebrew as in English.
+    var title: String {
+        let subject = name ?? kind?.subject ?? eventDate
+        return switch relation {
+        case .dayBefore:
+            String(
+                localized: "Day before \(subject)", table: "SmartSnooze", bundle: .module,
+                comment: "Suggested snooze time the morning before something in the email, such as a flight")
+        case .hoursBefore:
+            String(
+                localized: "Before \(subject)", table: "SmartSnooze", bundle: .module,
+                comment: "Suggested snooze time a couple of hours before something in the email, such as a meeting")
+        case .at:
+            String(
+                localized: "At the start of \(subject)", table: "SmartSnooze", bundle: .module,
+                comment: "Suggested snooze time when something in the email starts")
+        case .after:
+            String(
+                localized: "After \(subject)", table: "SmartSnooze", bundle: .module,
+                comment: "Suggested snooze time an hour after something in the email ends")
+        case .dayAfter:
+            String(
+                localized: "Morning after \(subject)", table: "SmartSnooze", bundle: .module,
+                comment: "Suggested snooze time the morning after an all-day date in the email")
+        }
+    }
+
+    /// The date in the email, for a time without a name or kind: the weekday and day, with the time for a time of day.
+    private var eventDate: String {
+        relation == .hoursBefore
+            ? event.formatted(date: .omitted, time: .shortened)
+            : event.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+    }
+
+    var symbol: String {
+        switch kind {
+        case .travel: "airplane"
+        case .meeting: "person.2"
+        case .appointment: "calendar.badge.clock"
+        case .deadline: "flag"
+        case .delivery: "shippingbox"
+        case .event: "ticket"
+        case nil: "calendar"
+        }
+    }
+}
+
+extension SnoozePick.Kind {
+    /// The kind as the subject of a title, for a time whose model wrote no name in the app's language.
+    var subject: String {
+        switch self {
+        case .travel:
+            String(
+                localized: "the trip", table: "SmartSnooze", bundle: .module,
+                comment: "Subject of a suggested snooze time: travel in the email")
+        case .meeting:
+            String(
+                localized: "the meeting", table: "SmartSnooze", bundle: .module,
+                comment: "Subject of a suggested snooze time: a meeting in the email")
+        case .appointment:
+            String(
+                localized: "the appointment", table: "SmartSnooze", bundle: .module,
+                comment: "Subject of a suggested snooze time: an appointment in the email")
+        case .deadline:
+            String(
+                localized: "the deadline", table: "SmartSnooze", bundle: .module,
+                comment: "Subject of a suggested snooze time: a deadline in the email")
+        case .delivery:
+            String(
+                localized: "the delivery", table: "SmartSnooze", bundle: .module,
+                comment: "Subject of a suggested snooze time: a delivery in the email")
+        case .event:
+            String(
+                localized: "the event", table: "SmartSnooze", bundle: .module,
+                comment: "Subject of a suggested snooze time: an event in the email")
+        }
+    }
+}

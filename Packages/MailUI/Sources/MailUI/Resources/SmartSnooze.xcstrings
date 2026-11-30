@@ -1,0 +1,138 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "After %@" : {
+      "comment" : "Suggested snooze time an hour after something in the email ends",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אחרי %@"
+          }
+        }
+      }
+    },
+    "At the start of %@" : {
+      "comment" : "Suggested snooze time when something in the email starts",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בתחילת %@"
+          }
+        }
+      }
+    },
+    "Before %@" : {
+      "comment" : "Suggested snooze time a couple of hours before something in the email, such as a meeting",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לפני %@"
+          }
+        }
+      }
+    },
+    "Day before %@" : {
+      "comment" : "Suggested snooze time the morning before something in the email, such as a flight",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "יום לפני %@"
+          }
+        }
+      }
+    },
+    "Morning after %@" : {
+      "comment" : "Suggested snooze time the morning after an all-day date in the email",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בבוקר שאחרי %@"
+          }
+        }
+      }
+    },
+    "Suggested" : {
+      "comment" : "Heading of the snooze times suggested from the email's content",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הצעות"
+          }
+        }
+      }
+    },
+    "the appointment" : {
+      "comment" : "Subject of a suggested snooze time: an appointment in the email",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "התור"
+          }
+        }
+      }
+    },
+    "the deadline" : {
+      "comment" : "Subject of a suggested snooze time: a deadline in the email",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "המועד האחרון"
+          }
+        }
+      }
+    },
+    "the delivery" : {
+      "comment" : "Subject of a suggested snooze time: a delivery in the email",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "המשלוח"
+          }
+        }
+      }
+    },
+    "the event" : {
+      "comment" : "Subject of a suggested snooze time: an event in the email",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "האירוע"
+          }
+        }
+      }
+    },
+    "the meeting" : {
+      "comment" : "Subject of a suggested snooze time: a meeting in the email",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הפגישה"
+          }
+        }
+      }
+    },
+    "the trip" : {
+      "comment" : "Subject of a suggested snooze time: travel in the email",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הנסיעה"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -133,6 +133,8 @@ struct SettingsView: View {
 
             RemoteImagesSection()
 
+            AppleIntelligenceSection()
+
             if let rules = model.rules { RulesSection(service: rules) }
 
             if let storage = model.storage { StorageSection(model: storage) }

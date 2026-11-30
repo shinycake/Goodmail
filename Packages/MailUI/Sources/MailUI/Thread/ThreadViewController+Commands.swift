@@ -30,7 +30,7 @@ extension ThreadViewController: CommandScreen {
             return .ready(perform: { [weak self] in
                 guard let self else { return }
                 LaterPickerViewController.presentSnooze(
-                    from: self, initial: LaterTime.snoozeChoices(at: .now).first?.date
+                    from: self, initial: model.firstSuggestedSnooze ?? LaterTime.snoozeChoices(at: .now).first?.date
                 ) { model.snooze(until: $0) }
             })
         case .markRead:
