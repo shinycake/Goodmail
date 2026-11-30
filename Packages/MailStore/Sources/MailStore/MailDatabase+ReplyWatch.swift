@@ -86,15 +86,15 @@ extension MailDatabase {
     /// The account's threads whose latest message is from `since` on, where a message the reader just sent landed.
     public func threads(of account: AccountID, since: Date) throws -> [ThreadSummary] {
         let query = ThreadSelection(
-            sql: "FROM thread WHERE thread.accountID = ? AND thread.date >= ?", arguments: [account.rawValue, since],
+            condition: "thread.accountID = ? AND thread.date >= ?", arguments: [account.rawValue, since],
             order: .thread)
         return try read { db in try Self.fetchThreads(db, query: query) }
     }
 
     /// The watched conversations still stored and outside Trash and Spam.
     private static let watchedThreads = ThreadSelection(
-        sql: """
-            FROM thread WHERE (thread.accountID, thread.id) IN (SELECT accountID, threadID FROM replyWatch)
+        condition: """
+            (thread.accountID, thread.id) IN (SELECT accountID, threadID FROM replyWatch)
             AND \(outsideTrashAndSpam)
             """,
         arguments: [SystemLabel.trash, SystemLabel.spam], order: .thread)
@@ -136,9 +136,8 @@ extension MailFollowing {
     /// Trash and Spam: they lead its Inbox, wherever else their messages are. Emits now and after every change.
     public func unansweredThreads(in mailbox: Mailbox) -> AsyncThrowingStream<[ThreadSummary], any Error> {
         let due = ThreadSelection(
-            sql: """
-                FROM thread WHERE (thread.accountID, thread.id) IN (
-                    SELECT accountID, threadID FROM replyWatch WHERE dueAt IS NULL)
+            condition: """
+                (thread.accountID, thread.id) IN (SELECT accountID, threadID FROM replyWatch WHERE dueAt IS NULL)
                 AND \(MailDatabase.outsideTrashAndSpam)
                 """,
             arguments: [SystemLabel.trash, SystemLabel.spam], order: .thread)
@@ -149,7 +148,7 @@ extension MailFollowing {
             } else {
                 due.filtered("thread.accountID IN (SELECT id FROM account WHERE inFocus)")
             }
-        return followed.observe { db in
+        return followed.observe(reading: .mailbox.union([.replyWatch])) { db in
             try MailDatabase.fetchThreads(db, sql: selection.sortedListing, arguments: selection.arguments)
         }
     }

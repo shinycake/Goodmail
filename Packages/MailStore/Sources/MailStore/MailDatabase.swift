@@ -443,7 +443,8 @@ public final class MailDatabase: Sendable {
         // are turned off for the migration and every row of every table that has one is checked at its end.
         migrator.registerMigration(
             "v42-counts-and-triggers", foreignKeyChecks: .immediate, migrate: indexCountsAndNarrowTriggers)
-        migrator.registerMigration("v43-reply-watches", migrate: createReplyWatches)
+        // A new table: foreign keys stay on, rather than every row of every table being checked at the end.
+        migrator.registerMigration("v43-reply-watches", foreignKeyChecks: .immediate, migrate: createReplyWatches)
         return migrator
     }
 }
