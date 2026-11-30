@@ -8,6 +8,10 @@ extension ThreadViewController {
         let chips = viewModel.actionChips
         guard !chips.isEmpty else { return [] }
         actionChipsRow.configure(chips, tint: viewModel.accountColor.uiColor)
+        // In line with the subject's text in letters; the chat has no header, and starts at the bubbles' edge.
+        let inset: CGFloat = viewModel.layout == .classic ? 4 : 0
+        actionChipsRow.directionalLayoutMargins = NSDirectionalEdgeInsets(
+            top: 0, leading: inset, bottom: 0, trailing: inset)
         actionChipsRow.onTap = { [weak self] chip in self?.perform(chip) }
         return [actionChipsRow]
     }

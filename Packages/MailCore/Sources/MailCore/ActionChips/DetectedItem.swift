@@ -15,12 +15,13 @@ public enum DetectedItem: Hashable, Sendable {
 
 extension DetectedItem {
     /// What the detectors find in `text`, read as written on `documentDate` in `timeZone`, so "tomorrow" means the day
-    /// after the message was sent. Nothing where the detectors don't exist, as on Linux.
+    /// after the message was sent. A time is checked against the clock time its words write (`DetectedTime`). Nothing where the detectors don't exist, as on Linux.
     public static func detect(in text: String, documentDate: Date, timeZone: TimeZone) async -> [DetectedItem] {
         #if canImport(DataDetection)
             var options = DataDetector.Options()
             options.documentDate = documentDate
             options.documentTimeZone = timeZone
+            if DetectedTime.isMostlyHebrew(text) { options.documentLanguageCode = Locale.LanguageCode("he") }
             var found: [DetectedItem] = []
             for await match in text.dataDetectorMatches([.calendarEvent, .shipmentTrackingNumber], options: options) {
                 switch match.details {
@@ -31,7 +32,11 @@ extension DetectedItem {
                             Parcel(carrier: tracking.carrier, trackingNumber: tracking.trackingNumber, trackingURL: url)
                         ))
                 case .calendarEvent(let event):
-                    guard let start = event.startDate else { continue }
+                    // The whole line, since the detectors may match the day and leave out the time beside it.
+                    let words = match.range.map { String(text[text.lineRange(for: $0)]) } ?? ""
+                    guard let detected = event.startDate,
+                        let start = DetectedTime.checked(detected, against: words, in: timeZone)
+                    else { continue }
                     found.append(.event(start: start, end: event.endDate, isAllDay: event.allDay))
                 default:
                     continue
