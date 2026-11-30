@@ -30,11 +30,17 @@ extension ThreadViewController {
         SystemAccessibility.post(.layoutChanged, argument: first)
     }
 
-    /// Scrolls the catch-up card to the top when it shows, so the reader sees it before the messages it's about.
+    /// Scrolls the catch-up card to the top when it shows, so the reader sees it before the messages it's about. A
+    /// card already in full view from the top, as in a short conversation, leaves the conversation at its top, so the
+    /// subject stays in view rather than sliding under the bar.
     func scrollToCatchUp() -> Bool {
         guard catchUpCard.isDescendant(of: scrollView) else { return false }
         view.layoutIfNeeded()
-        scrollToTop(of: catchUpCard, animated: false)
+        let inset = scrollView.adjustedContentInset
+        let shownFromTheTop = scrollView.bounds.height - inset.top - inset.bottom
+        if catchUpCard.convert(catchUpCard.bounds, to: scrollView).maxY > shownFromTheTop {
+            scrollToTop(of: catchUpCard, animated: false)
+        }
         return true
     }
 }
