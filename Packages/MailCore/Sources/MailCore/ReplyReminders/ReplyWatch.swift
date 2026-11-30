@@ -1,6 +1,6 @@
 public import Foundation
 
-/// A message the reader sent that asks for an answer, watched until someone answers: after `ReplyWatch.defaultWait`
+/// A message the reader sent that asks for an answer, watched until someone answers: after the wait the reader picked
 /// without one, the conversation comes back to the reader. The one place a watch moves between its states is
 /// `updated`; a newer message the reader sends in the conversation replaces it.
 public struct ReplyWatch: Hashable, Sendable {
@@ -26,9 +26,6 @@ public struct ReplyWatch: Hashable, Sendable {
         self.sentAt = sentAt
         self.state = state
     }
-
-    /// Three days, which Settings changes.
-    public static let defaultWait: Duration = .seconds(3 * 24 * 3600)
 
     /// What a sent message starts in `thread`: a watch, or `nil` when it doesn't ask for an answer or goes to nobody
     /// who could give one, as only the reader's own addresses or a no-reply address.

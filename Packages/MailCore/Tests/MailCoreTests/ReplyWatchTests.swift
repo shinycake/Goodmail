@@ -24,7 +24,7 @@ struct ReplyWatchTests {
 
     var watch: ReplyWatch {
         ReplyWatch.started(
-            by: draft(), in: thread, at: sentAt, expectation: .expected, own: own, wait: ReplyWatch.defaultWait)!
+            by: draft(), in: thread, at: sentAt, expectation: .expected, own: own, wait: .seconds(3 * 24 * 3600))!
     }
 
     @Test func aQuestionIsWatchedForThreeDays() {

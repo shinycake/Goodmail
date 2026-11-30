@@ -12,8 +12,9 @@ extension AppModel {
     private static let sentLanded: TimeInterval = 15 * 60
 
     /// Watches each of `sent`, just synced, in the conversation it landed in, replacing what was watched there: the
-    /// reader wrote again. One whose conversation isn't found yet isn't watched.
+    /// reader wrote again. One whose conversation isn't found yet isn't watched, and none is with reminders off.
     func watchForReplies(to sent: [Draft], from id: AccountID) async {
+        guard let wait = ReplyReminderChoices.wait else { return }
         let own = ReplyWatch.ownAddresses(accounts)
         let since = Date.now.addingTimeInterval(-Self.sentLanded)
         do {
@@ -25,7 +26,7 @@ extension AppModel {
                     watches[thread.id] = ReplyWatch.started(
                         by: draft, in: thread.id, at: thread.date,
                         expectation: ReplyExpectation(newWords: draft.body.text), own: own,
-                        wait: ReplyWatch.defaultWait)
+                        wait: wait)
                 }
                 try database.setReplyWatches(watches)
             }
