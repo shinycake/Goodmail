@@ -1,0 +1,149 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Apple Intelligence" : {
+      "comment" : "Heading of the settings for features that use Apple's models",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence"
+          }
+        }
+      }
+    },
+    "Apple Intelligence is getting ready." : {
+      "comment" : "Says Apple's model is still downloading",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence בהכנה."
+          }
+        }
+      }
+    },
+    "Apple's model reads the email on this device." : {
+      "comment" : "Says where Apple's model reads an email",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "המודל של Apple קורא את ההודעה במכשיר הזה."
+          }
+        }
+      }
+    },
+    "Private Cloud Compute" : {
+      "comment" : "Setting that lets requests this device can't answer go to Apple's servers",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Private Cloud Compute"
+          }
+        }
+      }
+    },
+    "Private Cloud Compute requests are used up for today." : {
+      "comment" : "Says the day's Private Cloud Compute requests are used up",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הבקשות ל-Private Cloud Compute נגמרו להיום."
+          }
+        }
+      }
+    },
+    "Private Cloud Compute requests are used up until %@." : {
+      "comment" : "Says the day's Private Cloud Compute requests are used up, and when they return",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הבקשות ל-Private Cloud Compute נגמרו עד %@."
+          }
+        }
+      }
+    },
+    "Smart Snooze" : {
+      "comment" : "Setting for snooze times suggested from an email's content",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נודניק חכם"
+          }
+        }
+      }
+    },
+    "Smart Snooze suggests times from the dates in an email, such as the day before a flight. Suggestions can be wrong." : {
+      "comment" : "Explains Smart Snooze",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נודניק חכם מציע זמנים לפי התאריכים שבהודעה, למשל יום לפני טיסה. ההצעות עלולות לטעות."
+          }
+        }
+      }
+    },
+    "This device can't run Apple Intelligence." : {
+      "comment" : "Says the device doesn't support Apple Intelligence",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "המכשיר הזה לא תומך ב-Apple Intelligence."
+          }
+        }
+      }
+    },
+    "Turn on Apple Intelligence in the Settings app to use it here." : {
+      "comment" : "Says Apple Intelligence is off in the system's Settings",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כדי להשתמש בו כאן, יש להפעיל את Apple Intelligence באפליקציית ״הגדרות״."
+          }
+        }
+      }
+    },
+    "Use Apple Intelligence" : {
+      "comment" : "Setting that lets Goodmail use Apple's models",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שימוש ב-Apple Intelligence"
+          }
+        }
+      }
+    },
+    "When it can't, Private Cloud Compute reads it on Apple's servers, which don't keep it and which Apple can't see into." : {
+      "comment" : "Explains Private Cloud Compute",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כשהוא לא יכול, Private Cloud Compute קורא אותה בשרתים של Apple, שלא שומרים אותה ושגם Apple לא יכולה לראות מה יש בהם."
+          }
+        }
+      }
+    },
+    "With Apple Intelligence off, the times come from the dates alone." : {
+      "comment" : "Explains Smart Snooze without Apple Intelligence",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כש-Apple Intelligence כבוי, הזמנים נקבעים לפי התאריכים בלבד."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

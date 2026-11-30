@@ -46,6 +46,10 @@
     },
     {
       "kind": "local",
+      "path": "Packages/MailSense",
+    },
+    {
+      "kind": "local",
       "path": "Packages/MailWrist",
     },
     {
@@ -197,6 +201,9 @@
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "product-name": "MailNotifications",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "MailSense",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "product-name": "MailUI",

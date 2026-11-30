@@ -24,11 +24,12 @@ let package = Package(
     products: [.library(name: "MailUI", targets: ["MailUI"])],
     dependencies: [
         .package(path: "../MailCore"), .package(path: "../PlaneGame"), .package(path: "../FieldDiagnostics"),
+        .package(path: "../MailSense"),
     ],
     targets: [
         .target(
             name: "MailUI",
-            dependencies: ["MailCore", "PlaneGame", "FieldDiagnostics"],
+            dependencies: ["MailCore", "PlaneGame", "FieldDiagnostics", "MailSense"],
             resources: [.process("Resources")],
             swiftSettings: strictSwift + [.defaultIsolation(MainActor.self)]
         ),

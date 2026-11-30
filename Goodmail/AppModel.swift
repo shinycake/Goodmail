@@ -50,6 +50,8 @@ final class AppModel {
     let senderPictures: SenderPictures
     /// The messages minimized in each window, kept for the next launch.
     let minimizedDrafts: MinimizedDrafts
+    /// The snooze times each conversation's email suggests, read once for every window.
+    let smartSnooze = AppModel.makeSmartSnooze()
     /// Apply Rules, Block Sender and VIPs, for every window (ADR-038).
     private(set) lazy var senderRules = SenderRules(service: senderRulesService())
     /// How Settings reads and stores the rules: one for the app, so every Settings window's reads and saves run in

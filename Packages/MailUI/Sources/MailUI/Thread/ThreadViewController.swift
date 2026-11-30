@@ -343,7 +343,8 @@ public final class ThreadViewController: UIViewController {
         editDraftItem.visibilityPriority = .high
         toolbarItems = [
             item(.archive), viewModel.isInTrash ? deleteForeverItem() : item(.trash),
-            .snooze(from: self) { [weak self] in self?.viewModel.snooze(until: $0) }, .flexibleSpace(),
+            .snooze(from: self, smart: viewModel.smartSnoozeOffer) { [weak self] in self?.viewModel.snooze(until: $0) },
+            .flexibleSpace(),
             item(.markRead(false)), starItem,
             .organize(
                 move: { [weak self] in self?.viewModel.move() },
