@@ -45,11 +45,15 @@ final class ActionChipsRow: UIView {
         setNeedsLayout()
     }
 
-    /// Side by side when every chip fits at its full title, otherwise one above the other.
+    /// Side by side when every chip fits at its full title, otherwise one above the other. Each is measured on one
+    /// line: a chip's intrinsic size wraps its title at the width it was last given, so once squeezed side by side
+    /// it would measure as fitting and stay squeezed, wrapped onto two lines.
     override func layoutSubviews() {
         let chips = row.arrangedSubviews
+        let unbounded = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
         let width =
-            chips.map(\.intrinsicContentSize.width).reduce(0, +) + row.spacing * CGFloat(max(chips.count - 1, 0))
+            chips.map { $0.sizeThatFits(unbounded).width }.reduce(0, +)
+            + row.spacing * CGFloat(max(chips.count - 1, 0))
         let large = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
         let axis: NSLayoutConstraint.Axis =
             large || width > layoutMarginsGuide.layoutFrame.width ? .vertical : .horizontal

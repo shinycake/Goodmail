@@ -18,52 +18,55 @@ public enum SmartSnoozeRules {
     static let apart: TimeInterval = 3600
 
     /// The times for `reading` at `now`, soonest first: the picks it wants most whose times are still ahead and
-    /// not within an hour of `fixed` (the usual times the menu offers) or of each other.
+    /// not within an hour of `fixed` (the usual times the menu offers) or of each other. A pick whose best time is
+    /// taken falls back to its next: the morning before Wednesday evening's concert is Tomorrow on a Monday, which
+    /// the menu already offers, so it comes back a couple of hours before instead.
     public static func choices(
         from reading: SnoozeReading, avoiding fixed: [Date], at now: Date, calendar: Calendar = .current
     ) -> [SmartSnoozeChoice] {
         var taken = fixed
         var choices: [SmartSnoozeChoice] = []
         for pick in reading.picks where choices.count < most {
-            guard reading.candidates.indices.contains(pick.candidate),
-                let choice = choice(for: pick, of: reading.candidates[pick.candidate], at: now, calendar: calendar),
-                !taken.contains(where: { abs($0.timeIntervalSince(choice.date)) < apart })
-            else { continue }
-            taken.append(choice.date)
-            choices.append(choice)
+            guard reading.candidates.indices.contains(pick.candidate) else { continue }
+            let candidate = reading.candidates[pick.candidate]
+            let free = times(for: pick.moment, of: candidate, at: now, calendar: calendar).first { date, _ in
+                date.timeIntervalSince(now) >= nearest && date.timeIntervalSince(now) <= furthest
+                    && !taken.contains { abs($0.timeIntervalSince(date)) < apart }
+            }
+            guard let (date, relation) = free else { continue }
+            taken.append(date)
+            choices.append(
+                SmartSnoozeChoice(
+                    date: date, relation: relation, event: candidate.start, kind: pick.kind, name: pick.name))
         }
         return choices.sorted { $0.date < $1.date }
     }
 
-    private static func choice(
-        for pick: SnoozePick, of candidate: SnoozeCandidate, at now: Date, calendar: Calendar
-    ) -> SmartSnoozeChoice? {
-        guard let (date, relation) = time(for: pick.moment, of: candidate, at: now, calendar: calendar),
-            date.timeIntervalSince(now) >= nearest, date.timeIntervalSince(now) <= furthest
-        else { return nil }
-        return SmartSnoozeChoice(
-            date: date, relation: relation, event: candidate.start, kind: pick.kind, name: pick.name)
-    }
-
-    private static func time(
+    /// The times `moment` may mean for `candidate`, best first.
+    private static func times(
         for moment: SnoozePick.Moment, of candidate: SnoozeCandidate, at now: Date, calendar: Calendar
-    ) -> (Date, SmartSnoozeChoice.Relation)? {
+    ) -> [(Date, SmartSnoozeChoice.Relation)] {
         let start = candidate.start
         switch moment {
         case .before:
-            if candidate.isAllDay || start.timeIntervalSince(now) >= soon {
-                return morning(of: start, days: -1, calendar: calendar).map { ($0, .dayBefore) }
+            let hoursAhead = (start.addingTimeInterval(-hoursBefore), SmartSnoozeChoice.Relation.hoursBefore)
+            if candidate.isAllDay {
+                return morning(of: start, days: -1, calendar: calendar).map { [($0, .dayBefore)] } ?? []
             }
-            return (start.addingTimeInterval(-hoursBefore), .hoursBefore)
+            if start.timeIntervalSince(now) >= soon {
+                return (morning(of: start, days: -1, calendar: calendar).map { [($0, .dayBefore)] } ?? [])
+                    + [hoursAhead]
+            }
+            return [hoursAhead]
         case .at:
-            if candidate.isAllDay { return morning(of: start, days: 0, calendar: calendar).map { ($0, .at) } }
-            return (start, .at)
+            if candidate.isAllDay { return morning(of: start, days: 0, calendar: calendar).map { [($0, .at)] } ?? [] }
+            return [(start, .at)]
         case .after:
             if candidate.isAllDay {
                 return morning(of: lastDay(of: candidate, calendar: calendar), days: 1, calendar: calendar)
-                    .map { ($0, .dayAfter) }
+                    .map { [($0, .dayAfter)] } ?? []
             }
-            return ((candidate.end ?? start).addingTimeInterval(hourAfter), .after)
+            return [((candidate.end ?? start).addingTimeInterval(hourAfter), .after)]
         }
     }
 

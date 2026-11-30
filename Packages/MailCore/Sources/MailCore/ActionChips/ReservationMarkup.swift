@@ -86,6 +86,8 @@ private struct Node {
         string("reservationStatus")?.hasSuffix("Cancelled") == true
     }
 
+    /// The value as text. Some senders HTML-escape their JSON-LD's strings, as FareHarbor writes "Mozart&#x27;s",
+    /// though nothing reads a script's text as HTML, so character references are decoded.
     func string(_ key: String) -> String? {
         let value = object[key]
         let text: String? =
@@ -95,7 +97,7 @@ private struct Node {
             case let array as [Any]: array.first as? String
             default: nil
             }
-        let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = text.map(HTMLEntities.decode)?.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed?.isEmpty == false ? trimmed : nil
     }
 

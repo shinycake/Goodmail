@@ -84,6 +84,14 @@ struct ReservationMarkupTests {
         #expect(found.bookings[0].place?.address == "Menachem Begin 23, Tel Aviv")
     }
 
+    @Test func htmlEscapedStringsReadAsTheirCharacters() {
+        let found = markup(
+            #"{"@type": "EventReservation", "reservationFor": {"@type": "Event", "name": "Festival &amp; Lights", "startDate": "2027-06-01T21:00:00+03:00", "location": {"@type": "Place", "name": "Mozart&#x27;s", "address": "3825 Lake Austin Blvd"}}}"#
+        )
+        #expect(found.bookings.map(\.name) == ["Festival & Lights"])
+        #expect(found.bookings.first?.place == Place(name: "Mozart's", address: "3825 Lake Austin Blvd"))
+    }
+
     @Test func aDeliveryNeedsItsTrackingPage() {
         let found = markup(
             """

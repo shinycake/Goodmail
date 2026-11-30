@@ -105,6 +105,23 @@ struct SmartSnoozeRulesTests {
         #expect(result.map(\.date) == [date(12, 1, 18, 30)])
     }
 
+    @Test func theMorningBeforeThatIsAlreadyAUsualTimeFallsBackToHoursBefore() {
+        // On Monday at noon, Tomorrow is Tuesday at 8 AM: the morning before Wednesday evening's concert.
+        let concert = event(date(12, 2, 20, 30), end: date(12, 2, 23))
+        let pick = SnoozePick(candidate: 0, moment: .before, kind: .event)
+        let result = choices([concert], [pick], avoiding: [date(12, 1, 8)], at: date(11, 30, 12))
+        #expect(result.map(\.date) == [date(12, 2, 18, 30)])
+        #expect(result.map(\.relation) == [.hoursBefore])
+    }
+
+    @Test func anAllDayDateHasNoHoursBeforeToFallBackTo() {
+        let holiday = event(date(12, 2, 0), end: date(12, 3, 0), allDay: true)
+        let result = choices(
+            [holiday], [SnoozePick(candidate: 0, moment: .before)], avoiding: [date(12, 1, 8)],
+            at: date(11, 30, 12))
+        #expect(result.isEmpty)
+    }
+
     @Test func atMostTwoAreOfferedInTheOrderPickedThenShownSoonestFirst() {
         let candidates = [event(date(12, 9, 9)), event(date(12, 3, 9)), event(date(12, 5, 9))]
         let picks = [0, 1, 2].map { SnoozePick(candidate: $0, moment: .at) }

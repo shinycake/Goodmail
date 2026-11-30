@@ -31,22 +31,16 @@ extension SmartSnoozeChoice {
         }
     }
 
-    /// The date in the email, for a time without a name or kind: the weekday and day, with the time for a time of day.
+    /// The date in the email, for a time without a name or kind: the weekday and day, or for a couple of hours before,
+    /// the time, with its weekday unless it is today.
     private var eventDate: String {
-        relation == .hoursBefore
-            ? event.formatted(date: .omitted, time: .shortened)
-            : event.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
-    }
-
-    var symbol: String {
-        switch kind {
-        case .travel: "airplane"
-        case .meeting: "person.2"
-        case .appointment: "calendar.badge.clock"
-        case .deadline: "flag"
-        case .delivery: "shippingbox"
-        case .event: "ticket"
-        case nil: "calendar"
+        switch relation {
+        case .hoursBefore where Calendar.current.isDateInToday(event):
+            event.formatted(date: .omitted, time: .shortened)
+        case .hoursBefore:
+            event.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+        case .dayBefore, .at, .after, .dayAfter:
+            event.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
         }
     }
 }

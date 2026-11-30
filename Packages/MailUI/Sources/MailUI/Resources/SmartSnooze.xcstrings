@@ -57,12 +57,23 @@
       }
     },
     "Suggested" : {
-      "comment" : "Heading of the snooze times suggested from the email's content",
+      "comment" : "Heading of the snooze times suggested from the dates in the email",
       "localizations" : {
         "he" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "הצעות"
+          }
+        }
+      }
+    },
+    "Suggested by Apple Intelligence" : {
+      "comment" : "Heading of the snooze times Apple Intelligence suggested from the email's content",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הצעות של Apple Intelligence"
           }
         }
       }
