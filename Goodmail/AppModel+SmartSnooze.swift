@@ -19,6 +19,10 @@ extension AppModel {
 #if DEBUG
     /// The same reading for every email: a flight two days from now and a review the day after, as a model reads them.
     nonisolated private struct CannedSnoozeReader: SnoozeReader {
+        func detected(_ email: SnoozeContext) async -> SnoozeReading {
+            await read(email, reach: .onDevice).map { SnoozeReading.detected($0.reading.candidates) } ?? .empty
+        }
+
         func read(_ email: SnoozeContext, reach: SnoozeReach) async -> SnoozeReaderResult? {
             let calendar = Calendar.current
             let today = calendar.startOfDay(for: .now)

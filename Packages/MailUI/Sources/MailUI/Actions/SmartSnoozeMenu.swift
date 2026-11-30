@@ -15,10 +15,8 @@ extension UIDeferredMenuElement {
             // one only this menu wanted.
             let snooze = offer.snooze
             Task {
-                let reading = await Deadline.run(within: SmartSnoozeMenu.longestWait) {
-                    await snooze.reading(for: email, reach: .anyModel)
-                }
-                completion(reading.flatMap { $0 }.map { section(for: $0, until: until) } ?? [])
+                let reading = await snooze.menuReading(for: email, within: SmartSnoozeMenu.longestWait)
+                completion(reading.map { section(for: $0, until: until) } ?? [])
             }
         }
     }
@@ -42,7 +40,7 @@ extension UIDeferredMenuElement {
 }
 
 enum SmartSnoozeMenu {
-    /// How long a menu waits for a reading before it shows the usual times alone.
+    /// How long a menu waits for the model's reading before it shows the email's dates alone.
     nonisolated static let longestWait: Duration = .seconds(10)
 
     /// Apple Intelligence's symbol only when its model chose the times, not for the dates alone.
