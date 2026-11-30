@@ -5,11 +5,13 @@ public import UIKit
 /// moves them and closes the sheet.
 public final class MoveViewController: UIViewController {
     nonisolated private enum Section {
-        case places, labels, newLabel
+        case suggested, places, labels, newLabel
     }
 
     nonisolated private enum Row: Hashable {
         case destination(MoveDestination)
+        /// A suggested label, also listed among the labels, so it needs a row of its own.
+        case suggestion(MoveDestination)
         case newLabel
     }
 
@@ -33,11 +35,11 @@ public final class MoveViewController: UIViewController {
         super.viewDidLoad()
         navigationItem.leftBarButtonItem = UIBarButtonItem(
             systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
-        // The places and New Label need no heading; the labels do.
+        // The places and New Label need no heading; the suggestions and the labels do.
         let layout = UICollectionViewCompositionalLayout { [weak self] section, environment in
             var list = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
-            let isLabels = self?.dataSource.sectionIdentifier(for: section) == .labels
-            list.headerMode = isLabels ? .supplementary : .none
+            let kind = self?.dataSource.sectionIdentifier(for: section)
+            list.headerMode = kind == .labels || kind == .suggested ? .supplementary : .none
             return .list(using: list, layoutEnvironment: environment)
         }
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: layout)
@@ -63,17 +65,22 @@ public final class MoveViewController: UIViewController {
         }
         let header = UICollectionView.SupplementaryRegistration<UICollectionViewListCell>(
             elementKind: UICollectionView.elementKindSectionHeader
-        ) { cell, _, _ in
+        ) { [weak self] cell, _, path in
             var content = cell.defaultContentConfiguration()
-            content.text = String(
-                localized: "Labels", table: "Move", bundle: .module,
-                comment: "Section of user labels in the mailbox list")
+            content.text =
+                self?.dataSource.sectionIdentifier(for: path.section) == .suggested
+                ? String(
+                    localized: "Suggested", table: "Move", bundle: .module,
+                    comment: "Section of the labels where the reader filed earlier mail from the same people")
+                : String(
+                    localized: "Labels", table: "Move", bundle: .module,
+                    comment: "Section of user labels in the mailbox list")
             cell.contentConfiguration = content
         }
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) {
             [weak self] view, path, item in
             switch item {
-            case .destination(let id):
+            case .destination(let id), .suggestion(let id):
                 guard let choice = self?.choice(id) else { return nil }
                 return view.dequeueConfiguredReusableCell(using: row, for: path, item: choice)
             case .newLabel:
@@ -84,6 +91,10 @@ public final class MoveViewController: UIViewController {
             view.dequeueConfiguredReusableSupplementary(using: header, for: path)
         }
         var snapshot = NSDiffableDataSourceSnapshot<Section, Row>()
+        if !viewModel.suggested.isEmpty {
+            snapshot.appendSections([.suggested])
+            snapshot.appendItems(viewModel.suggested.map { .suggestion($0.id) })
+        }
         snapshot.appendSections([.places])
         snapshot.appendItems(viewModel.places.map { .destination($0.id) })
         if !viewModel.labels.isEmpty {
@@ -105,7 +116,7 @@ public final class MoveViewController: UIViewController {
 extension MoveViewController: UICollectionViewDelegate {
     public func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         switch dataSource.itemIdentifier(for: indexPath) {
-        case .destination(let id):
+        case .destination(let id), .suggestion(let id):
             guard let choice = choice(id) else { return }
             viewModel.move(to: choice)
             dismiss(animated: true)
