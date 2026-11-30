@@ -15,7 +15,8 @@ public enum DetectedItem: Hashable, Sendable {
 
 extension DetectedItem {
     /// What the detectors find in `text`, read as written on `documentDate` in `timeZone`, so "tomorrow" means the day
-    /// after the message was sent. A time is checked against the clock time its words write (`DetectedTime`).
+    /// after the message was sent. A time is checked against the clock time its words write (`DetectedTime`), and
+    /// one with no day, or with Hebrew's spoken hour read as a day, is left out.
     /// Nothing where the detectors don't exist, as on Linux.
     public static func detect(in text: String, documentDate: Date, timeZone: TimeZone) async -> [DetectedItem] {
         #if canImport(DataDetection)
@@ -23,6 +24,8 @@ extension DetectedItem {
             options.documentDate = documentDate
             options.documentTimeZone = timeZone
             if DetectedTime.isMostlyHebrew(text) { options.documentLanguageCode = Locale.LanguageCode("he") }
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = timeZone
             var found: [DetectedItem] = []
             for await match in text.dataDetectorMatches([.calendarEvent, .shipmentTrackingNumber], options: options) {
                 switch match.details {
@@ -35,7 +38,10 @@ extension DetectedItem {
                 case .calendarEvent(let event):
                     // The whole line, since the detectors may match the day and leave out the time beside it.
                     let words = match.range.map { String(text[text.lineRange(for: $0)]) } ?? ""
-                    guard let detected = event.startDate else { continue }
+                    let matched = match.range.map { String(text[$0]) } ?? ""
+                    guard let detected = event.startDate, !DetectedTime.namesOnlyATime(matched),
+                        !DetectedTime.readsAnHourAsADay(calendar.component(.day, from: detected), in: matched)
+                    else { continue }
                     // A day has no clock time to check. A moved start moves the end with it.
                     if event.allDay {
                         found.append(.event(start: detected, end: event.endDate, isAllDay: true))
