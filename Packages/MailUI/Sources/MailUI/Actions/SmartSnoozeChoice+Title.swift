@@ -31,6 +31,18 @@ extension SmartSnoozeChoice {
         }
     }
 
+    /// The title with when the time is, for a sheet, which has neither subtitles nor images: "✨ Before the event,
+    /// Tomorrow at 18:30". The sparkles mark it as suggested, so it never passes for one of the usual times.
+    var sheetTitle: String {
+        let time = ScheduledTime.text(for: date)
+        return "✨ "
+            + String(
+                localized: "\(title), \(time)", table: "SmartSnooze", bundle: .module,
+                comment:
+                    "Suggested snooze time in a sheet: what it is for, then when, such as Before the event, Tomorrow at 18:30"
+            )
+    }
+
     /// The date in the email, for a time without a name or kind: the weekday and day, or for a couple of hours before,
     /// the time, after its weekday in the coming week or its date beyond, unless it is today.
     private var eventDate: String {

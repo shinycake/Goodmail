@@ -5,10 +5,11 @@ extension ThreadViewModel {
     /// The conversation's smart snooze for its Snooze menus, while it can be snoozed.
     var smartSnoozeOffer: SmartSnoozeOffer? {
         guard let smartSnooze, isSnoozable else { return nil }
-        return SmartSnoozeOffer(snooze: smartSnooze) { [weak self] in
-            guard let self else { return nil }
-            return snoozeEmail(in: messages)
-        }
+        return SmartSnoozeOffer(
+            source: .shown(smartSnooze) { [weak self] in
+                guard let self else { return nil }
+                return snoozeEmail(in: messages)
+            })
     }
 
     /// What smart snooze reads of `messages`, while the conversation can be snoozed.

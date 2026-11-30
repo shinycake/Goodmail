@@ -88,6 +88,8 @@ public final class MailboxViewModel {
     let senders: SenderRules?
     /// Where a dragged conversation's files come from, in a desktop window; `nil` where none are made.
     let conversationSources: ConversationSources?
+    /// Suggests snooze times for a conversation snoozed from its row; `nil` where the list has none.
+    let smartSnooze: ListSmartSnooze?
     public let mailbox: Mailbox
     /// Whether this is a Trash, of every account or of one, which Delete Forever can empty.
     var isTrash: Bool { mailbox.labelID == SystemLabel.trash }
@@ -178,6 +180,7 @@ public final class MailboxViewModel {
         actions: MailActions? = nil,
         senders: SenderRules? = nil,
         conversationSources: ConversationSources? = nil,
+        smartSnooze: ListSmartSnooze? = nil,
         interaction: InteractionStyle = .touch,
         health: AccountHealthBoard = AccountHealthBoard(),
         combinedTheme: CombinedTheme = Preferences.combinedTheme,
@@ -187,6 +190,7 @@ public final class MailboxViewModel {
         self.actions = actions
         self.senders = senders
         self.conversationSources = conversationSources
+        self.smartSnooze = smartSnooze
         self.interaction = interaction
         self.mailbox = mailbox
         self.title = title ?? mailbox.listTitle(labels: [], accounts: accounts)
