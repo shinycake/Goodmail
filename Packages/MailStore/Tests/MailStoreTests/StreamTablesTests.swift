@@ -5,7 +5,7 @@ import Testing
 
 @testable import MailStore
 
-/// Every stream of `MailFollowing`, held to the tables it names (ADR-047). A stream is read again only when a write
+/// Every stream of `MailFollowing`, held to the tables it names (ADR-048). A stream is read again only when a write
 /// touches a table it named, so one it reads without naming would leave a screen stale, and nothing else would say
 /// so. Here each stream is followed under the audit, over a mailbox in every state its query branches on, and a
 /// write that changes its answer has to reach it.

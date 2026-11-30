@@ -1,7 +1,7 @@
 import GRDB
 import Synchronization
 
-/// Holds each stream to the tables it names (ADR-047), in tests. A stream that reads a table it didn't name would
+/// Holds each stream to the tables it names (ADR-048), in tests. A stream that reads a table it didn't name would
 /// miss that table's writes, and nothing else would say so. So a test sets an audit for its task: every stream
 /// started under it also has its query run under GRDB's recording of what a query reads, when it starts and again
 /// each time the test asks, as after a write that leads the query down another branch. A read outside the named

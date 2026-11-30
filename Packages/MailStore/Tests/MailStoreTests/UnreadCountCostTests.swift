@@ -5,7 +5,7 @@ import Testing
 
 @testable import MailStore
 
-/// What the unread counts cost, and what keeping them costs a write, on three mailboxes (ADR-048). It prints its
+/// What the unread counts cost, and what keeping them costs a write, on three mailboxes (ADR-049). It prints its
 /// timings and holds them to nothing: they vary too much from one machine and one run to the next. The plans that
 /// make them so are held by `UnreadCountTests`.
 ///

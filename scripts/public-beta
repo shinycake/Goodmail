@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
-# Put a TestFlight build on the public beta, the external "Apple Review" group behind
-# https://testflight.apple.com/join/JQPaJxgK. scripts/testflight runs this after every upload, so the
-# public link always offers the newest build. It waits for App Store Connect to finish processing,
-# adds the build to the group, sets its What to Test notes and submits it for Beta App Review.
+# Put a TestFlight build on the public beta: the external groups behind its public links, "Beta"
+# (https://testflight.apple.com/join/71W8nYnp) and "Apple Review" (https://testflight.apple.com/join/JQPaJxgK).
+# scripts/testflight runs this after every upload, so both links always offer the newest build. It waits for
+# App Store Connect to finish processing, adds the build to both groups, sets its What to Test notes and
+# submits it for Beta App Review.
 #
 # Usage: scripts/public-beta [BUILD_NUMBER] [IOS|MAC_OS]   (default: the newest uploaded iOS build)
 #
-# Safe to rerun: a build already in the group or already submitted is left as it is. If Apple refuses
-# the submission while an older build is still in review, the script says so and exits 3. Run it
-# again once that review clears (with no arguments it catches up to the newest build).
+# Safe to rerun: a build already in a group or already submitted is left as it is. If Apple refuses
+# the submission while an older build is still in review, the script waits for that review to clear
+# and submits again. If it still hasn't cleared after two hours, it says so and exits 3. Run it again
+# once that review clears (with no arguments it catches up to the newest build).
 # Needs `asc` authenticated, like scripts/testflight.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 APP=6834185190 # Goodmail's App Store Connect app ID; publish needs the numeric ID, not the bundle ID.
-GROUP="Apple Review"
-GROUP_ID=fb09d0a3-8c6e-442c-8bbf-743967cb3836 # its ID, so a slow group list can't make it "not found"
+# The groups by ID, so a slow group list can't make one "not found". Apple has no setting that gives an
+# external group every build, so each build is added here.
+GROUP_NAMES='"Beta" and "Apple Review"'
+GROUP_IDS=0e49be9b-de1d-4d48-ac6e-53d1b3e89356,fb09d0a3-8c6e-442c-8bbf-743967cb3836
+REVIEW_WAIT_MINUTES=120 # how long to wait for an older build's review before giving up with exit 3
 NOTES_LIMIT=3900 # Apple allows 4000 characters of What to Test.
 
 latest_build_number() {
@@ -47,23 +52,41 @@ if ((${#notes} > NOTES_LIMIT)); then
     notes="${notes:0:NOTES_LIMIT}"$'\n…'
 fi
 
+# The builds of this platform, other than this one, that Apple is reviewing now. Apple takes one submission
+# at a time, so while there is one it refuses this build's.
+older_builds_in_review() {
+    asc builds list --app "$APP" --platform "$PLATFORM" --beta-review-state WAITING_FOR_REVIEW,IN_REVIEW --output json |
+        python3 -c 'import json, sys
+versions = (b["attributes"]["version"] for b in json.load(sys.stdin)["data"])
+print(" ".join(v for v in versions if v != sys.argv[1]))' "$build" || true
+}
+
+publish() {
+    asc publish testflight --app "$APP" --platform "$PLATFORM" --build-number "$build" --group "$GROUP_IDS" \
+        --test-notes "$notes" --locale en-US --submit --confirm --timeout 90m --output table
+}
+
 # App Store Connect sometimes times out or answers a list with nothing (build 24's first run reported the
 # group as "not found"), so a failed publish is retried before the script gives up.
 export ASC_TIMEOUT="${ASC_TIMEOUT:-90s}"
-for attempt in 1 2 3; do
-    echo "Putting $PLATFORM build $build on the public beta ($GROUP), attempt $attempt"
-    if asc publish testflight --app "$APP" --platform "$PLATFORM" --build-number "$build" --group "$GROUP_ID" \
-        --test-notes "$notes" --locale en-US --submit --confirm --timeout 90m --output table; then
-        exit 0
+failures=0
+waited=0
+while true; do
+    echo "Putting $PLATFORM build $build on the public beta ($GROUP_NAMES)"
+    publish && exit 0
+    pending="$(older_builds_in_review)"
+    if [[ -n "$pending" ]]; then
+        # Waiting on Apple isn't a failure, so it doesn't use up a retry.
+        if ((waited >= REVIEW_WAIT_MINUTES)); then
+            echo "Build $build is in $GROUP_NAMES, but Apple is still reviewing build $pending." >&2
+            echo "Run scripts/public-beta again once that review clears (scripts/public-beta $build $PLATFORM)." >&2
+            exit 3
+        fi
+        echo "Apple is still reviewing build $pending. Submitting build $build once that clears." >&2
+        sleep 300
+        waited=$((waited + 5))
+        continue
     fi
-    pending="$(asc builds list --app "$APP" --platform "$PLATFORM" --beta-review-state WAITING_FOR_REVIEW,IN_REVIEW --output json |
-        python3 -c 'import json, sys; print(" ".join(b["attributes"]["version"] for b in json.load(sys.stdin)["data"]))' ||
-        true)"
-    if [[ -n "$pending" && " $pending " != *" $build "* ]]; then
-        echo "Build $build is in the $GROUP group, but Apple is still reviewing build $pending." >&2
-        echo "Run scripts/public-beta again once that review clears (scripts/public-beta $build $PLATFORM)." >&2
-        exit 3
-    fi
-    ((attempt < 3)) && sleep $((attempt * 60))
+    ((++failures < 3)) || exit 1
+    sleep $((failures * 60))
 done
-exit 1

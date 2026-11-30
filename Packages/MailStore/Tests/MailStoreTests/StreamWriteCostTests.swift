@@ -4,7 +4,7 @@ import Testing
 
 @testable import MailStore
 
-/// What a write costs while the screens' streams are followed, on a mailbox of the `Corpus`'s size (ADR-047). It
+/// What a write costs while the screens' streams are followed, on a mailbox of the `Corpus`'s size (ADR-048). It
 /// prints its timings and holds them to nothing: they vary too much from one machine and one run to the next.
 ///
 /// It runs only with `GOODMAIL_PERF` set, as the app's performance tests do, and alone

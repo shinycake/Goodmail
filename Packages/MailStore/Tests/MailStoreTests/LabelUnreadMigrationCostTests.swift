@@ -4,7 +4,7 @@ import Testing
 
 @testable import MailStore
 
-/// What v42 costs a database from before it, by how many label rows it holds (ADR-048): the time the first process to
+/// What v42 costs a database from before it, by how many label rows it holds (ADR-049): the time the first process to
 /// open the store after the update spends migrating, which any other process opening it meanwhile waits out, and
 /// how much the write-ahead log grows. It prints its numbers and holds them to nothing.
 ///

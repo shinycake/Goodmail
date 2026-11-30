@@ -1,0 +1,87 @@
+import Foundation
+import MailCore
+import Synchronization
+import Testing
+
+@testable import MailUI
+
+/// Opening a conversation reads its latest email for smart snooze ahead of the menu, and the menu titles its times.
+@MainActor
+@Suite(.timeLimit(.minutes(1)))
+struct SmartSnoozeTests {
+    /// Records what it was asked to read, and reads every email the same way.
+    private final class RecordingReader: SnoozeReader {
+        private let asked = Mutex<[(key: SnoozeContext.Key, reach: SnoozeReach)]>([])
+        var keys: [SnoozeContext.Key] { asked.withLock { $0.map(\.key) } }
+        var reaches: [SnoozeReach] { asked.withLock { $0.map(\.reach) } }
+
+        func read(_ email: SnoozeContext, reach: SnoozeReach) async -> SnoozeReaderResult? {
+            asked.withLock { $0.append((email.key, reach)) }
+            return .final(.empty)
+        }
+    }
+
+    private let account = AccountID(rawValue: "a1")
+
+    private func message(_ id: String, minutes: Double) -> Message {
+        Message(
+            id: Message.ID(accountID: account, messageID: id), threadID: "t",
+            from: Contact(name: "Dana", address: "dana@example.com"), subject: "Trip",
+            date: Date(timeIntervalSince1970: 1_800_000_000 + minutes * 60), body: MessageBody(plain: "Thursday 3 PM"))
+    }
+
+    /// A conversation whose messages come once and then stay, as an open conversation's do.
+    private func model(in mailbox: Mailbox, reader: RecordingReader, messages: [Message]) -> ThreadViewModel {
+        ThreadViewModel(
+            thread: ThreadSummary(
+                id: .init(accountID: account, threadID: "t"), subject: "Trip", snippet: "",
+                sender: messages[0].from, date: .now, isUnread: false, messageCount: messages.count, labelIDs: []),
+            mailbox: mailbox, accountEmail: "me@example.com", accountColor: .blue,
+            messages: {
+                AsyncThrowingStream { $0.yield(messages) }
+            },
+            load: {}, attachmentData: { _, _ in Data() }, source: { _ in Data() },
+            smartSnooze: SmartSnooze(advisor: SmartSnoozeAdvisor(reader: reader)))
+    }
+
+    @Test func openingAConversationReadsItsLatestEmail() async {
+        let reader = RecordingReader()
+        let messages = [message("old", minutes: 1), message("new", minutes: 2)]
+        let model = model(in: .inbox, reader: reader, messages: messages)
+        let observing = Task { await model.observe() }
+        while reader.keys.isEmpty { await Task.yield() }
+        observing.cancel()
+        await observing.value
+        #expect(reader.keys.map(\.message.messageID) == ["new"])
+        // Reading ahead never reaches Private Cloud Compute.
+        #expect(reader.reaches == [.onDevice])
+        #expect(model.smartSnoozeOffer?.email()?.key.message.messageID == "new")
+    }
+
+    @Test(arguments: [Mailbox.spam, .trash])
+    func aConversationThatCantBeSnoozedIsntRead(mailbox: Mailbox) async {
+        let reader = RecordingReader()
+        let model = model(in: mailbox, reader: reader, messages: [message("m", minutes: 1)])
+        let observing = Task { await model.observe() }
+        while model.messages.isEmpty { await Task.yield() }
+        observing.cancel()
+        await observing.value
+        #expect(reader.keys.isEmpty)
+        #expect(model.smartSnoozeOffer == nil)
+    }
+
+    @Test func titlesNameWhatTheTimeIsFor() {
+        let event = Date(timeIntervalSince1970: 1_800_000_000)
+        let named = SmartSnoozeChoice(
+            date: event, relation: .dayBefore, event: event, kind: .travel, name: "flight to Rome")
+        #expect(named.title == "Day before flight to Rome")
+        #expect(named.symbol == "airplane")
+        let kindOnly = SmartSnoozeChoice(date: event, relation: .after, event: event, kind: .meeting)
+        #expect(kindOnly.title == "After the meeting")
+        let dateOnly = SmartSnoozeChoice(date: event, relation: .dayBefore, event: event)
+        #expect(
+            dateOnly.title == "Day before \(event.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))"
+        )
+        #expect(dateOnly.symbol == "calendar")
+    }
+}

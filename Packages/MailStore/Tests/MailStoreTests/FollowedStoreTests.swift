@@ -6,7 +6,7 @@ import Testing
 
 @testable import MailStore
 
-/// How a followed query is read (ADR-047), and the audit that holds a stream to the tables it names.
+/// How a followed query is read (ADR-048), and the audit that holds a stream to the tables it names.
 ///
 /// No test here waits for a value that may never come: whether a write reached a stream is known as the write
 /// returns (`StreamAudit.writesHeard`), and a value is waited for only once it is known to be on its way.

@@ -2,7 +2,7 @@ import Testing
 
 @testable import MailStore
 
-/// Holds every stream a test starts to the tables it names (`StreamAudit`, ADR-047): a stream whose query reads a
+/// Holds every stream a test starts to the tables it names (`StreamAudit`, ADR-048): a stream whose query reads a
 /// table it didn't name, as it starts or over the data the test leaves, fails the test.
 struct StreamAuditing: TestTrait, SuiteTrait, TestScoping {
     let isRecursive = true

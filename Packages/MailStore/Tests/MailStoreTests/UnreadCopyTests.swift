@@ -6,7 +6,7 @@ import Testing
 @testable import MailStore
 
 /// A label's mailbox counts its unread threads from the copy of the thread's unread flag on each label row
-/// (ADR-048), so the copy has to follow the thread through every write that marks it or files it, and a database
+/// (ADR-049), so the copy has to follow the thread through every write that marks it or files it, and a database
 /// from before the copy gets one.
 struct UnreadCopyTests {
     private let url = FileManager.default.temporaryDirectory

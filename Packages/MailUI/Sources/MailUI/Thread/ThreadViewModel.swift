@@ -73,6 +73,8 @@ public final class ThreadViewModel {
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private let imageTrust: ImageTrustRules
+    /// The times the latest email suggests for snoozing, read as the conversation opens.
+    @ObservationIgnored let smartSnooze: SmartSnooze?
 
     public init(
         thread: ThreadSummary,
@@ -101,9 +103,11 @@ public final class ThreadViewModel {
         now: @escaping () -> Date = Date.init,
         calendar: Calendar = .autoupdatingCurrent,
         layout: ConversationLayout = Preferences.conversationLayout,
-        imageTrust: ImageTrustRules = ImageTrustRules()
+        imageTrust: ImageTrustRules = ImageTrustRules(),
+        smartSnooze: SmartSnooze? = nil
     ) {
         self.imageTrust = imageTrust
+        self.smartSnooze = smartSnooze
         owesReadMark = thread.isUnread
         trustRules = imageTrust.all
         self.layout = layout
@@ -142,21 +146,27 @@ public final class ThreadViewModel {
         async let pinning: Void = followPins()
         async let sending: Void = followQueue()
         async let placing: Void = followPlace()
+        let (emails, snoozeEmails) = AsyncStream.makeStream(
+            of: SnoozeContext.self, bufferingPolicy: .bufferingNewest(1))
+        async let prewarming: Void = prewarmSnooze(emails)
         do {
             for try await messages in stream() {
                 // Before any transcript is worked out, which a later, already-read emission may overtake.
                 cards.arrived(messages)
                 received = messages
+                if let email = snoozeEmail(in: messages) { snoozeEmails.yield(email) }
                 await updateTranscript()
             }
         } catch {
             // The store couldn't be read: as a fetch that failed, it says so only with nothing to show.
             content.fetched(.failed)
         }
+        snoozeEmails.finish()
         await loading
         await pinning
         await sending
         await placing
+        await prewarming
     }
 
     /// Tells the window whether the mailbox the thread is read in holds it, by the labels of its row, which sync keeps

@@ -20,15 +20,16 @@ let strictSwift: [SwiftSetting] = [
 let package = Package(
     name: "MailUI",
     defaultLocalization: "en",
-    platforms: [.iOS("27.2"), .macCatalyst("27.2")],
+    platforms: [.iOS("27.0"), .macCatalyst("27.0")],
     products: [.library(name: "MailUI", targets: ["MailUI"])],
     dependencies: [
         .package(path: "../MailCore"), .package(path: "../PlaneGame"), .package(path: "../FieldDiagnostics"),
+        .package(path: "../MailSense"),
     ],
     targets: [
         .target(
             name: "MailUI",
-            dependencies: ["MailCore", "PlaneGame", "FieldDiagnostics"],
+            dependencies: ["MailCore", "PlaneGame", "FieldDiagnostics", "MailSense"],
             resources: [.process("Resources")],
             swiftSettings: strictSwift + [.defaultIsolation(MainActor.self)]
         ),

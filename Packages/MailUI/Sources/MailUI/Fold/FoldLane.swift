@@ -37,7 +37,21 @@ extension UIView {
     var foldLane: CGRect {
         let area = bounds.inset(
             by: UIEdgeInsets(top: 0, left: safeAreaInsets.left, bottom: 0, right: safeAreaInsets.right))
-        let folds = reservedRegions(kind: .division).filter(\.isActive).map(\.frame)
-        return FoldLane.lane(in: area, across: bounds, folds: folds)
+        return FoldLane.lane(in: area, across: bounds, folds: activeFolds)
+    }
+
+    /// The frames of the folds across this view right now. Folds came with iPhone Duo in 27.1, so before it
+    /// there are none.
+    private var activeFolds: [CGRect] {
+        guard #available(iOS 27.1, *) else { return [] }
+        return reservedRegions(kind: .division).filter(\.isActive).map(\.frame)
+    }
+}
+
+extension UITraitCollection {
+    /// Whether the bars run down one side of the screen, as on iPhone Duo's outer display, which came in 27.1.
+    var barsRunDownTheSide: Bool {
+        guard #available(iOS 27.1, *) else { return false }
+        return verticalBarEdge != .unspecified
     }
 }

@@ -28,7 +28,7 @@ public struct FollowedStore: Sendable {
     ///
     /// `tables` is every table `fetch` can ever read (`StoredTable`). They never change, so GRDB reads the query
     /// again on a reader connection, after the write that touched one of them returned, and reads once for a burst of
-    /// writes (ADR-047). A query left to find its own tables is read on the writer's queue inside every such write,
+    /// writes (ADR-048). A query left to find its own tables is read on the writer's queue inside every such write,
     /// which then waits for each stream in turn. The query never runs on the main thread.
     func observe<Value: Equatable & Sendable>(
         reading tables: Set<StoredTable>, _ fetch: @escaping @Sendable (Database) throws -> Value

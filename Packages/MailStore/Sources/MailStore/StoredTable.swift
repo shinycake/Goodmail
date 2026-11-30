@@ -1,6 +1,6 @@
 import GRDB
 
-/// A table of the store that a stream reads (ADR-047). Each stream of `MailFollowing` names every table its query can
+/// A table of the store that a stream reads (ADR-048). Each stream of `MailFollowing` names every table its query can
 /// ever read, on any branch and through every helper it calls, and is read again when a write touches one of them. A
 /// table too many costs a read that changes nothing; a table too few is a screen that stays stale, so when in doubt
 /// it is named. `StreamAudit` holds each stream to what it names, in the tests.

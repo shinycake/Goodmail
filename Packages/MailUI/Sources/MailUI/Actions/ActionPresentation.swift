@@ -62,21 +62,26 @@ extension UIBarButtonItem {
 }
 
 extension UIBarButtonItem {
-    /// Snooze, with the times on offer when it opens, then a picker for any other.
-    static func snooze(from presenter: UIViewController, until: @escaping (Date) -> Void) -> UIBarButtonItem {
+    /// Snooze, with the times on offer when it opens, then a picker for any other. One conversation's leads with the
+    /// times its email suggests (`smart`).
+    static func snooze(
+        from presenter: UIViewController, smart: SmartSnoozeOffer? = nil, until: @escaping (Date) -> Void
+    ) -> UIBarButtonItem {
         UIBarButtonItem(
             title: String(
                 localized: "Snooze", table: "Actions", bundle: .module, comment: "Hides threads until a later time"),
             image: UIImage(systemName: "clock"),
-            menu: .snooze(from: presenter, until: until))
+            menu: .snooze(from: presenter, smart: smart, until: until))
     }
 }
 
 extension UIMenu {
-    static func snooze(from presenter: UIViewController, until: @escaping (Date) -> Void) -> UIMenu {
+    static func snooze(
+        from presenter: UIViewController, smart: SmartSnoozeOffer? = nil, until: @escaping (Date) -> Void
+    ) -> UIMenu {
         UIMenu(
             title: SnoozeTitle.until,
-            children: [
+            children: (smart.map { [UIDeferredMenuElement.smartSnooze($0, until: until)] } ?? []) + [
                 UIDeferredMenuElement.uncached { [weak presenter] completion in
                     let choices = LaterTime.snoozeChoices(at: .now)
                     let times: [UIMenuElement] = choices.map { choice in

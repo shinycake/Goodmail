@@ -19,7 +19,7 @@ let strictSwift: [SwiftSetting] = [
 
 let package = Package(
     name: "GmailProvider",
-    platforms: [.iOS("27.2"), .watchOS("27.2"), .macCatalyst("27.2")],
+    platforms: [.iOS("27.0"), .watchOS("27.0"), .macCatalyst("27.0")],
     products: [.library(name: "GmailProvider", targets: ["GmailProvider"])],
     dependencies: [.package(path: "../MailCore")],
     targets: [
