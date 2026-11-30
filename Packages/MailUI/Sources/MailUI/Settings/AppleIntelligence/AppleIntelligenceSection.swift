@@ -11,6 +11,7 @@ struct AppleIntelligenceSection: View {
     @AppStorage(SenseChoices.allowsPrivateCloudKey) private var allowsPrivateCloud = true
     @AppStorage(SmartSnooze.isOnKey) private var smartSnooze = true
     @State private var status: SenseStatus?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Section {
@@ -48,7 +49,15 @@ struct AppleIntelligenceSection: View {
         } footer: {
             Text(footer)
         }
-        .task(id: [isOn, allowsPrivateCloud]) { status = SenseStatus.current() }
+        // Again on coming back from the Settings app, where Apple Intelligence is turned on, and every few seconds
+        // while the model downloads, so the note goes when it's ready.
+        .task(id: [isOn, allowsPrivateCloud, scenePhase == .active]) {
+            while !Task.isCancelled {
+                status = SenseStatus.current()
+                guard case .on(.unavailable(.notReady), _) = status else { return }
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
     }
 
     private var footer: String {
@@ -66,7 +75,10 @@ struct AppleIntelligenceSection: View {
         let onDevice = String(
             localized: "Apple's model reads the email on this device.", table: "AppleIntelligence", bundle: .module,
             comment: "Says where Apple's model reads an email")
-        guard SenseChoices.isPrivateCloudEntitled, allowsPrivateCloud else { return snooze + " " + onDevice }
+        let canRunHere = status != .on(onDevice: .unavailable(.deviceNotEligible), privateCloud: nil)
+        guard SenseChoices.isPrivateCloudEntitled, allowsPrivateCloud else {
+            return canRunHere ? snooze + " " + onDevice : snooze
+        }
         return snooze + " " + onDevice + " "
             + String(
                 localized:

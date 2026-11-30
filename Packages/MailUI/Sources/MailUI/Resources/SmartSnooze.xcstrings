@@ -12,13 +12,13 @@
         }
       }
     },
-    "At the time of %@" : {
+    "At the start of %@" : {
       "comment" : "Suggested snooze time when something in the email starts",
       "localizations" : {
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "בזמן %@"
+            "value" : "בתחילת %@"
           }
         }
       }

@@ -1,9 +1,10 @@
 import Synchronization
 
-/// Keeps smart snooze's readings of emails, so an email is read once however many ways ask: the reader prewarming
-/// it as the conversation opens, then its Snooze menu. A reading under way is shared by everyone waiting for it, and
-/// stopped when the last of them stops waiting. The latest readings are kept in memory only, since they come from the
-/// mail's words, and a newer message makes a new key, so none outlives the words it read.
+/// Keeps smart snooze's readings of emails, so an email is read once however many ways ask: the reader reading ahead
+/// as the conversation opens, then its Snooze menu. A reading under way is shared by everyone waiting for it with the
+/// same reach, and stopped when the last of them stops waiting. Final readings are kept in memory only, since they
+/// come from the mail's words, and a newer message makes a new key, so none outlives the words it read. A provisional
+/// one is handed to its waiters and not kept, so the next ask tries the model again.
 public final class SmartSnoozeAdvisor: Sendable {
     /// How many readings are kept, the oldest forgotten first.
     public static let kept = 64
@@ -15,102 +16,111 @@ public final class SmartSnoozeAdvisor: Sendable {
         self.reader = reader
     }
 
-    /// The reading of `email`, at once when it was read before. `nil` when the caller was cancelled.
-    public func reading(for email: SnoozeContext) async -> SnoozeReading? {
-        let waiter = state.withLock { $0.newWaiter() }
+    /// The reading of `email`, at once when a final one is kept. `nil` when the caller was cancelled.
+    public func reading(for email: SnoozeContext, reach: SnoozeReach) async -> SnoozeReading? {
+        let run = Run(key: email.key, reach: reach)
+        let waiter = state.withLock { $0.newID() }
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 // Under the lock a reading's end and a cancellation take, so neither is missed.
                 let answer = state.withLock { state -> SnoozeReading?? in
-                    if case .read(let reading) = state.entries[email.key] { return .some(reading) }
+                    if let reading = state.kept[email.key] { return .some(reading) }
                     if Task.isCancelled { return .some(nil) }
-                    state.wait(waiter, continuation, for: email, starting: { self.start(email, run: $0) })
+                    state.wait(waiter, continuation, on: run) { self.start(email, as: $0, of: run) }
                     return nil
                 }
                 if let answer { continuation.resume(returning: answer) }
             }
         } onCancel: {
-            let left = state.withLock { $0.leave(waiter, from: email.key) }
+            let (left, stopped) = state.withLock { $0.leave(waiter, from: run) }
+            // Outside the lock: cancelling runs the reader's own cancellation handlers.
+            stopped?.cancel()
             left?.resume(returning: nil)
         }
     }
 
-    /// The reading of the email at `key` when one is kept, for a sheet that can't wait.
+    /// The final reading of the email at `key` when one is kept, for a sheet or a picker that can't wait.
     public func keptReading(for key: SnoozeContext.Key) -> SnoozeReading? {
+        state.withLock { $0.kept[key] }
+    }
+
+    /// How many callers wait for the reading of `key` with `reach`, for tests to know they've all joined.
+    public func waiting(for key: SnoozeContext.Key, reach: SnoozeReach) -> Int {
         state.withLock { state in
-            guard case .read(let reading) = state.entries[key] else { return nil }
-            return reading
+            guard case .some(let reading) = state.runs[Run(key: key, reach: reach)] else { return 0 }
+            return reading.waiters.count
         }
     }
 
-    /// Reads `email` as run `run`, then hands the reading to everyone waiting for that run.
-    private func start(_ email: SnoozeContext, run: Int) -> Task<Void, Never> {
+    /// Reads `email` as run `id`, then hands the reading to everyone waiting for that run.
+    private func start(_ email: SnoozeContext, as id: Int, of run: Run) -> Task<Void, Never> {
         Task {
-            let reading = await reader.read(email)
-            let waiting = state.withLock { $0.finish(run, of: email.key, with: reading) }
-            for continuation in waiting { continuation.resume(returning: reading) }
+            let result = await reader.read(email, reach: run.reach)
+            let waiting = state.withLock { $0.finish(id, of: run, with: result) }
+            for continuation in waiting { continuation.resume(returning: result?.reading) }
         }
     }
 
-    /// Every email's reading, under one lock.
-    private struct State: ~Copyable {
-        enum Entry {
-            /// Being read as run `run`, for the callers waiting.
-            case reading(run: Int, task: Task<Void, Never>, waiters: [Int: CheckedContinuation<SnoozeReading?, Never>])
-            case read(SnoozeReading)
-        }
+    /// One email read with one reach.
+    private struct Run: Hashable {
+        var key: SnoozeContext.Key
+        var reach: SnoozeReach
+    }
 
-        var entries: [SnoozeContext.Key: Entry] = [:]
-        /// The keys read, oldest first.
-        var kept: [SnoozeContext.Key] = []
+    /// A reading under way, and the callers waiting for it.
+    private struct Reading {
+        var id: Int
+        var task: Task<Void, Never>
+        var waiters: [Int: CheckedContinuation<SnoozeReading?, Never>]
+    }
+
+    /// Every email's readings, under one lock.
+    private struct State: ~Copyable {
+        var runs: [Run: Reading] = [:]
+        var kept: [SnoozeContext.Key: SnoozeReading] = [:]
+        /// The keys kept, oldest first.
+        private var order: [SnoozeContext.Key] = []
         private var nextID = 0
 
-        mutating func newWaiter() -> Int {
+        mutating func newID() -> Int {
             defer { nextID += 1 }
             return nextID
         }
 
-        /// Adds a waiter to the email's reading, starting one when none is under way.
+        /// Adds a waiter to the run, starting it when it isn't under way.
         mutating func wait(
-            _ waiter: Int, _ continuation: CheckedContinuation<SnoozeReading?, Never>, for email: SnoozeContext,
+            _ waiter: Int, _ continuation: CheckedContinuation<SnoozeReading?, Never>, on run: Run,
             starting start: (Int) -> Task<Void, Never>
         ) {
-            if case .reading(let run, let task, var waiters) = entries[email.key] {
-                waiters[waiter] = continuation
-                entries[email.key] = .reading(run: run, task: task, waiters: waiters)
+            if runs[run] != nil {
+                runs[run]?.waiters[waiter] = continuation
                 return
             }
-            let run = newWaiter()
-            entries[email.key] = .reading(run: run, task: start(run), waiters: [waiter: continuation])
+            let id = newID()
+            runs[run] = Reading(id: id, task: start(id), waiters: [waiter: continuation])
         }
 
-        /// Takes a cancelled waiter off its reading, stopping the reading when nobody else waits.
-        mutating func leave(_ waiter: Int, from key: SnoozeContext.Key) -> CheckedContinuation<SnoozeReading?, Never>? {
-            guard case .reading(let run, let task, var waiters) = entries[key],
-                let continuation = waiters.removeValue(forKey: waiter)
-            else { return nil }
-            if waiters.isEmpty {
-                task.cancel()
-                entries[key] = nil
-            } else {
-                entries[key] = .reading(run: run, task: task, waiters: waiters)
-            }
-            return continuation
+        /// Takes a cancelled waiter off its run, and returns the run's task to stop when nobody else waits.
+        mutating func leave(
+            _ waiter: Int, from run: Run
+        ) -> (CheckedContinuation<SnoozeReading?, Never>?, Task<Void, Never>?) {
+            guard let continuation = runs[run]?.waiters.removeValue(forKey: waiter) else { return (nil, nil) }
+            guard let reading = runs[run], reading.waiters.isEmpty else { return (continuation, nil) }
+            runs[run] = nil
+            return (continuation, reading.task)
         }
 
-        /// Keeps the reading `run` made, unless that run was stopped, and returns who waited for it.
+        /// Ends run `id`, keeping a final reading, unless the run was stopped; returns who waited for it.
         mutating func finish(
-            _ run: Int, of key: SnoozeContext.Key, with reading: SnoozeReading?
+            _ id: Int, of run: Run, with result: SnoozeReaderResult?
         ) -> [CheckedContinuation<SnoozeReading?, Never>] {
-            guard case .reading(run, _, let waiters) = entries[key] else { return [] }
-            if let reading {
-                entries[key] = .read(reading)
-                kept.append(key)
-                if kept.count > SmartSnoozeAdvisor.kept { entries[kept.removeFirst()] = nil }
-            } else {
-                entries[key] = nil
+            guard let reading = runs[run], reading.id == id else { return [] }
+            runs[run] = nil
+            if case .final(let final) = result, kept.updateValue(final, forKey: run.key) == nil {
+                order.append(run.key)
+                if order.count > SmartSnoozeAdvisor.kept { kept[order.removeFirst()] = nil }
             }
-            return Array(waiters.values)
+            return Array(reading.waiters.values)
         }
     }
 }

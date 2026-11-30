@@ -34,9 +34,34 @@ public struct SnoozeReading: Equatable, Sendable {
     public static let empty = SnoozeReading(candidates: [], picks: [], source: .detectorOnly)
 }
 
+/// Which of Apple's models may read an email for smart snooze.
+public enum SnoozeReach: Hashable, Sendable {
+    /// Only the on-device model, for reading ahead as a conversation opens, which mustn't spend the person's daily
+    /// Private Cloud Compute requests on mail nobody snoozes.
+    case onDevice
+    /// Private Cloud Compute too, when the device can't and the person allows it, for a menu someone opened.
+    case anyModel
+}
+
+/// A reading, and whether it is the email's for good.
+public enum SnoozeReaderResult: Equatable, Sendable {
+    /// What the email holds: a model's reading, or the detector's when no model ever will (a declined email, or a
+    /// language no model it may use reads).
+    case final(SnoozeReading)
+    /// The detector's reading for now, because a model couldn't answer this time (still loading, limited, timed out,
+    /// out of reach) and may next time. It is shown but not kept.
+    case provisional(SnoozeReading)
+
+    public var reading: SnoozeReading {
+        switch self {
+        case .final(let reading), .provisional(let reading): reading
+        }
+    }
+}
+
 /// Reads an email for smart snooze. MailSense implements it with Apple's data detector and Foundation Models; it
 /// never fails, because every way a model can't help ends in the detector's reading or an empty one.
 public protocol SnoozeReader: Sendable {
     /// `nil` only when the caller was cancelled.
-    func read(_ email: SnoozeContext) async -> SnoozeReading?
+    func read(_ email: SnoozeContext, reach: SnoozeReach) async -> SnoozeReaderResult?
 }

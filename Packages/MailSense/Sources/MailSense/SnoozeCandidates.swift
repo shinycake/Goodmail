@@ -19,7 +19,7 @@ enum SnoozeCandidates {
             for await match in text.dataDetectorMatches(.calendarEvent, options: options) {
                 guard case .calendarEvent(let event) = match.details, let start = event.startDate else { continue }
                 let candidate = SnoozeCandidate(
-                    start: start, end: event.endDate, isAllDay: event.allDay,
+                    start: start, end: event.endDate.map { end(at: $0, allDay: event.allDay) }, isAllDay: event.allDay,
                     excerpt: excerpt(of: text, around: match.range))
                 if !candidates.contains(where: { $0.start == candidate.start && $0.end == candidate.end }) {
                     candidates.append(candidate)
@@ -30,7 +30,15 @@ enum SnoozeCandidates {
         return candidates
     }
 
-    /// The words around `range` on its line, trimmed to `around` characters each side.
+    /// An all-day event's end as the day after its last day begins, as `SnoozeCandidate` keeps it, when the detector
+    /// gives the last day's final moment instead.
+    static func end(at end: Date, allDay: Bool, calendar: Calendar = .current) -> Date {
+        let day = calendar.startOfDay(for: end)
+        guard allDay, end != day else { return end }
+        return calendar.date(byAdding: .day, value: 1, to: day) ?? end
+    }
+
+    /// The words around `range`, trimmed to `around` characters each side, with the lines they span joined into one.
     static func excerpt(of text: String, around range: Range<String.Index>?) -> String {
         guard let range else { return "" }
         let start = text.index(range.lowerBound, offsetBy: -around, limitedBy: text.startIndex) ?? text.startIndex

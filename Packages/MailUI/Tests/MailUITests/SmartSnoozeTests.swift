@@ -11,12 +11,13 @@ import Testing
 struct SmartSnoozeTests {
     /// Records what it was asked to read, and reads every email the same way.
     private final class RecordingReader: SnoozeReader {
-        private let asked = Mutex<[SnoozeContext.Key]>([])
-        var keys: [SnoozeContext.Key] { asked.withLock { $0 } }
+        private let asked = Mutex<[(key: SnoozeContext.Key, reach: SnoozeReach)]>([])
+        var keys: [SnoozeContext.Key] { asked.withLock { $0.map(\.key) } }
+        var reaches: [SnoozeReach] { asked.withLock { $0.map(\.reach) } }
 
-        func read(_ email: SnoozeContext) async -> SnoozeReading? {
-            asked.withLock { $0.append(email.key) }
-            return .empty
+        func read(_ email: SnoozeContext, reach: SnoozeReach) async -> SnoozeReaderResult? {
+            asked.withLock { $0.append((email.key, reach)) }
+            return .final(.empty)
         }
     }
 
@@ -29,6 +30,7 @@ struct SmartSnoozeTests {
             date: Date(timeIntervalSince1970: 1_800_000_000 + minutes * 60), body: MessageBody(plain: "Thursday 3 PM"))
     }
 
+    /// A conversation whose messages come once and then stay, as an open conversation's do.
     private func model(in mailbox: Mailbox, reader: RecordingReader, messages: [Message]) -> ThreadViewModel {
         ThreadViewModel(
             thread: ThreadSummary(
@@ -36,10 +38,7 @@ struct SmartSnoozeTests {
                 sender: messages[0].from, date: .now, isUnread: false, messageCount: messages.count, labelIDs: []),
             mailbox: mailbox, accountEmail: "me@example.com", accountColor: .blue,
             messages: {
-                AsyncThrowingStream {
-                    $0.yield(messages)
-                    $0.finish()
-                }
+                AsyncThrowingStream { $0.yield(messages) }
             },
             load: {}, attachmentData: { _, _ in Data() }, source: { _ in Data() },
             smartSnooze: SmartSnooze(advisor: SmartSnoozeAdvisor(reader: reader)))
@@ -49,8 +48,13 @@ struct SmartSnoozeTests {
         let reader = RecordingReader()
         let messages = [message("old", minutes: 1), message("new", minutes: 2)]
         let model = model(in: .inbox, reader: reader, messages: messages)
-        await model.observe()
+        let observing = Task { await model.observe() }
+        while reader.keys.isEmpty { await Task.yield() }
+        observing.cancel()
+        await observing.value
         #expect(reader.keys.map(\.message.messageID) == ["new"])
+        // Reading ahead never reaches Private Cloud Compute.
+        #expect(reader.reaches == [.onDevice])
         #expect(model.smartSnoozeOffer?.email()?.key.message.messageID == "new")
     }
 
@@ -58,7 +62,10 @@ struct SmartSnoozeTests {
     func aConversationThatCantBeSnoozedIsntRead(mailbox: Mailbox) async {
         let reader = RecordingReader()
         let model = model(in: mailbox, reader: reader, messages: [message("m", minutes: 1)])
-        await model.observe()
+        let observing = Task { await model.observe() }
+        while model.messages.isEmpty { await Task.yield() }
+        observing.cancel()
+        await observing.value
         #expect(reader.keys.isEmpty)
         #expect(model.smartSnoozeOffer == nil)
     }

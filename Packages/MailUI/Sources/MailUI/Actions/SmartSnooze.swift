@@ -19,10 +19,11 @@ public struct SmartSnooze: Sendable {
 
     nonisolated static let isOnKey = "smartSnooze.on"
 
-    /// The reading of `email`, `nil` when Smart Snooze is off or the caller was cancelled.
-    func reading(for email: SnoozeContext) async -> SnoozeReading? {
+    /// The reading of `email` by the models `reach` allows, `nil` when Smart Snooze is off or the caller was
+    /// cancelled.
+    func reading(for email: SnoozeContext, reach: SnoozeReach) async -> SnoozeReading? {
         guard Self.isOn else { return nil }
-        return await advisor.reading(for: email)
+        return await advisor.reading(for: email, reach: reach)
     }
 
     /// The reading of `email` if one is ready, for a sheet that can't wait.

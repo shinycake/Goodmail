@@ -83,7 +83,7 @@ struct SnoozeEvaluationTests {
                     message: Message.ID(accountID: account, messageID: "\(index)")),
                 subject: sample.subject, sender: "Sender", text: sample.text, sent: Self.sent)
             let started = ContinuousClock.now
-            guard let reading = await reader.read(email) else {
+            guard let reading = await reader.read(email, reach: .anyModel)?.reading else {
                 Issue.record("cancelled")
                 return
             }

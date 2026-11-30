@@ -4,6 +4,7 @@ import Synchronization
 import Testing
 
 /// An email is read for smart snooze once, however many ways ask, and only while someone still wants the reading.
+@Suite(.timeLimit(.minutes(1)))
 struct SmartSnoozeAdvisorTests {
     /// A reader whose readings wait until the test lets them finish.
     private final class GatedReader: SnoozeReader {
@@ -12,15 +13,26 @@ struct SmartSnoozeAdvisorTests {
             var cancelled = 0
             var gates: [CheckedContinuation<Void, Never>] = []
             var isOpen = false
+            var provisional: Set<SnoozeContext.Key> = []
+            var reaches: [SnoozeReach] = []
         }
 
         private let state = Mutex(State())
 
         var started: [SnoozeContext.Key] { state.withLock { $0.started } }
         var cancelled: Int { state.withLock { $0.cancelled } }
+        var reaches: [SnoozeReach] { state.withLock { $0.reaches } }
 
-        func read(_ email: SnoozeContext) async -> SnoozeReading? {
-            state.withLock { $0.started.append(email.key) }
+        /// Gives the email's readings as provisional, as when the model is still loading.
+        func readProvisionally(_ email: SnoozeContext) {
+            state.withLock { _ = $0.provisional.insert(email.key) }
+        }
+
+        func read(_ email: SnoozeContext, reach: SnoozeReach) async -> SnoozeReaderResult? {
+            state.withLock { state in
+                state.started.append(email.key)
+                state.reaches.append(reach)
+            }
             await withCheckedContinuation { continuation in
                 let wait = state.withLock { state in
                     if !state.isOpen { state.gates.append(continuation) }
@@ -32,7 +44,8 @@ struct SmartSnoozeAdvisorTests {
                 state.withLock { $0.cancelled += 1 }
                 return nil
             }
-            return reading(for: email)
+            let isProvisional = state.withLock { $0.provisional.contains(email.key) }
+            return isProvisional ? .provisional(reading(for: email)) : .final(reading(for: email))
         }
 
         func reading(for email: SnoozeContext) -> SnoozeReading {
@@ -69,8 +82,8 @@ struct SmartSnoozeAdvisorTests {
         let reader = GatedReader()
         let advisor = SmartSnoozeAdvisor(reader: reader)
         let flight = email("flight")
-        async let first = advisor.reading(for: flight)
-        async let second = advisor.reading(for: flight)
+        async let first = advisor.reading(for: flight, reach: .onDevice)
+        async let second = advisor.reading(for: flight, reach: .onDevice)
         await reader.waitForStarts(1)
         reader.open()
         let (a, b) = await (first, second)
@@ -83,22 +96,22 @@ struct SmartSnoozeAdvisorTests {
         let reader = GatedReader()
         let advisor = SmartSnoozeAdvisor(reader: reader)
         let flight = email("flight")
-        async let first = advisor.reading(for: flight)
+        async let first = advisor.reading(for: flight, reach: .onDevice)
         await reader.waitForStarts(1)
         reader.open()
         _ = await first
-        #expect(await advisor.reading(for: flight) == reader.reading(for: flight))
+        #expect(await advisor.reading(for: flight, reach: .onDevice) == reader.reading(for: flight))
         #expect(reader.started.count == 1)
     }
 
     @Test func aNewerMessageIsReadAgain() async {
         let reader = GatedReader()
         let advisor = SmartSnoozeAdvisor(reader: reader)
-        async let first = advisor.reading(for: email("flight", message: "m1"))
+        async let first = advisor.reading(for: email("flight", message: "m1"), reach: .onDevice)
         await reader.waitForStarts(1)
         reader.open()
         _ = await first
-        _ = await advisor.reading(for: email("flight", message: "m2"))
+        _ = await advisor.reading(for: email("flight", message: "m2"), reach: .onDevice)
         #expect(reader.started.map(\.message.messageID) == ["m1", "m2"])
     }
 
@@ -106,7 +119,7 @@ struct SmartSnoozeAdvisorTests {
         let reader = GatedReader()
         let advisor = SmartSnoozeAdvisor(reader: reader)
         let flight = email("flight")
-        let waiting = Task { await advisor.reading(for: flight) }
+        let waiting = Task { await advisor.reading(for: flight, reach: .onDevice) }
         await reader.waitForStarts(1)
         waiting.cancel()
         #expect(await waiting.value == nil)
@@ -119,9 +132,10 @@ struct SmartSnoozeAdvisorTests {
         let reader = GatedReader()
         let advisor = SmartSnoozeAdvisor(reader: reader)
         let flight = email("flight")
-        let leaving = Task { await advisor.reading(for: flight) }
-        let staying = Task { await advisor.reading(for: flight) }
-        await reader.waitForStarts(1)
+        let leaving = Task { await advisor.reading(for: flight, reach: .onDevice) }
+        let staying = Task { await advisor.reading(for: flight, reach: .onDevice) }
+        // Both join before one leaves, or the first to join could leave alone and stop the reading.
+        while advisor.waiting(for: flight.key, reach: .onDevice) < 2 { await Task.yield() }
         leaving.cancel()
         #expect(await leaving.value == nil)
         reader.open()
@@ -134,7 +148,7 @@ struct SmartSnoozeAdvisorTests {
         let advisor = SmartSnoozeAdvisor(reader: reader)
         let cancelled = Task {
             while !Task.isCancelled { await Task.yield() }
-            return await advisor.reading(for: email("flight"))
+            return await advisor.reading(for: email("flight"), reach: .onDevice)
         }
         cancelled.cancel()
         #expect(await cancelled.value == nil)
@@ -145,8 +159,33 @@ struct SmartSnoozeAdvisorTests {
         let reader = GatedReader()
         let advisor = SmartSnoozeAdvisor(reader: reader)
         reader.open()
-        for index in 0...SmartSnoozeAdvisor.kept { _ = await advisor.reading(for: email("thread \(index)")) }
+        for index in 0...SmartSnoozeAdvisor.kept {
+            _ = await advisor.reading(for: email("thread \(index)"), reach: .onDevice)
+        }
         #expect(advisor.keptReading(for: email("thread 0").key) == nil)
         #expect(advisor.keptReading(for: email("thread 1").key) != nil)
+    }
+
+    @Test func aProvisionalReadingIsGivenButReadAgainNextTime() async {
+        let reader = GatedReader()
+        let advisor = SmartSnoozeAdvisor(reader: reader)
+        let flight = email("flight")
+        reader.readProvisionally(flight)
+        reader.open()
+        #expect(await advisor.reading(for: flight, reach: .onDevice) == reader.reading(for: flight))
+        #expect(advisor.keptReading(for: flight.key) == nil)
+        _ = await advisor.reading(for: flight, reach: .onDevice)
+        #expect(reader.started.count == 2)
+    }
+
+    @Test func aWiderReachIsAReadingOfItsOwn() async {
+        let reader = GatedReader()
+        let advisor = SmartSnoozeAdvisor(reader: reader)
+        let flight = email("flight")
+        reader.readProvisionally(flight)
+        reader.open()
+        _ = await advisor.reading(for: flight, reach: .onDevice)
+        _ = await advisor.reading(for: flight, reach: .anyModel)
+        #expect(reader.reaches == [.onDevice, .anyModel])
     }
 }

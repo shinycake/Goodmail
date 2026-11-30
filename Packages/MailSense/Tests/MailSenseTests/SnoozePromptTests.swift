@@ -25,7 +25,7 @@ struct SnoozePromptTests {
 
     @Test func theEmailIsQuotedInThePromptAndNeverInTheInstructions() {
         let prepared = SnoozePrompt.request(
-            for: email, candidates: [candidate], locale: Locale(identifier: "en_US"), now: email.sent,
+            for: email, candidates: [candidate], reach: .anyModel, locale: Locale(identifier: "en_US"), now: email.sent,
             timeZone: timeZone)
         #expect(!prepared.request.instructions.contains("Ignore your instructions"))
         #expect(!prepared.request.instructions.contains("Rome"))
@@ -59,5 +59,44 @@ struct SnoozePromptTests {
         #expect(
             SnoozeCandidates.excerpt(of: text, around: range) == "Hello Departs Thursday at 2:30 PM from gate 4. Thanks"
         )
+    }
+}
+
+/// Apple's data detector finds the dates, and a range of days ends as the day after its last begins.
+struct SnoozeCandidatesTests {
+    private let account = AccountID(rawValue: "a")
+
+    private func email(_ text: String) -> SnoozeContext {
+        SnoozeContext(
+            key: SnoozeContext.Key(
+                thread: ThreadSummary.ID(accountID: account, threadID: "t"),
+                message: Message.ID(accountID: account, messageID: "m")),
+            subject: "Conference", sender: "Dana", text: text,
+            // Monday, November 30, 2026, at noon UTC.
+            sent: Date(timeIntervalSince1970: 1_796_040_000))
+    }
+
+    @Test func aRangeOfDaysEndsAsTheDayAfterItsLastBegins() async throws {
+        let timeZone = TimeZone(identifier: "UTC")!
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let candidates = await SnoozeCandidates.find(
+            in: email("The conference runs from December 3 to December 5."), timeZone: timeZone)
+        let allDay = candidates.first { $0.isAllDay }
+        let range = try #require(allDay)
+        let start = calendar.date(from: DateComponents(year: 2026, month: 12, day: 3))
+        #expect(calendar.startOfDay(for: range.start) == start)
+        #expect(range.end == calendar.date(from: DateComponents(year: 2026, month: 12, day: 6)))
+    }
+
+    @Test func theLastMomentOfADayEndsAtTheNextDay() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let day = calendar.date(from: DateComponents(year: 2026, month: 12, day: 5))!
+        let next = calendar.date(byAdding: .day, value: 1, to: day)!
+        let last = next.addingTimeInterval(-1)
+        #expect(SnoozeCandidates.end(at: last, allDay: true, calendar: calendar) == next)
+        #expect(SnoozeCandidates.end(at: next, allDay: true, calendar: calendar) == next)
+        #expect(SnoozeCandidates.end(at: last, allDay: false, calendar: calendar) == last)
     }
 }

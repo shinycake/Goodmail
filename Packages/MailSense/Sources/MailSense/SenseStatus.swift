@@ -24,7 +24,9 @@ public enum SenseStatus: Equatable, Sendable {
     public static func current(_ permissions: SenseEngine.Permissions = .chosen) -> SenseStatus {
         guard permissions.isOn() else { return .off }
         let onDevice = onDevice(SystemLanguageModel.default.availability)
-        guard permissions.allowsPrivateCloud() else { return .on(onDevice: onDevice, privateCloud: nil) }
+        guard SenseChoices.isPrivateCloudEntitled, permissions.allowsPrivateCloud() else {
+            return .on(onDevice: onDevice, privateCloud: nil)
+        }
         return .on(onDevice: onDevice, privateCloud: privateCloud(PrivateCloudComputeLanguageModel()))
     }
 

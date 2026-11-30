@@ -3,6 +3,7 @@ import Synchronization
 import Testing
 
 /// Background requests to Apple's models go one at a time and wait for interactive ones; interactive ones never wait.
+@Suite(.timeLimit(.minutes(1)))
 struct SenseLanesTests {
     /// Work that runs until the test lets it end.
     private final class Gate: Sendable {

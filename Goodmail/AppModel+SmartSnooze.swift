@@ -19,7 +19,7 @@ extension AppModel {
 #if DEBUG
     /// The same reading for every email: a flight two days from now and a review the day after, as a model reads them.
     nonisolated private struct CannedSnoozeReader: SnoozeReader {
-        func read(_ email: SnoozeContext) async -> SnoozeReading? {
+        func read(_ email: SnoozeContext, reach: SnoozeReach) async -> SnoozeReaderResult? {
             let calendar = Calendar.current
             let today = calendar.startOfDay(for: .now)
             func day(_ days: Int, at hour: Int, _ minute: Int = 0) -> Date {
@@ -27,13 +27,14 @@ extension AppModel {
             }
             let flight = SnoozeCandidate(start: day(2, at: 14, 30), excerpt: "Your flight departs")
             let review = SnoozeCandidate(start: day(3, at: 15), end: day(3, at: 16), excerpt: "Design review")
-            return SnoozeReading(
-                candidates: [flight, review],
-                picks: [
-                    SnoozePick(candidate: 0, moment: .before, kind: .travel, name: "flight to Rome"),
-                    SnoozePick(candidate: 1, moment: .after, kind: .meeting, name: "the design review"),
-                ],
-                source: .onDevice)
+            return .final(
+                SnoozeReading(
+                    candidates: [flight, review],
+                    picks: [
+                        SnoozePick(candidate: 0, moment: .before, kind: .travel, name: "flight to Rome"),
+                        SnoozePick(candidate: 1, moment: .after, kind: .meeting, name: "the design review"),
+                    ],
+                    source: .onDevice))
         }
     }
 #endif
