@@ -48,11 +48,13 @@ public enum ActionChips {
     public static func chips(from found: [Found], now: Date) -> [ActionChip] {
         let horizon = now.addingTimeInterval(365 * 24 * 3600)
         func upcoming(_ booking: Booking) -> Bool {
-            guard let start = booking.start?.date else { return false }
-            let over = booking.end?.date ?? start
-            return over > now && start < horizon
+            guard let start = booking.start else { return false }
+            let last = booking.end ?? start
+            // A day without a time lasts all of it.
+            let over = last.isAllDay ? last.date.addingTimeInterval(24 * 3600) : last.date
+            return over > now && start.date < horizon
         }
-        let bookings = found.flatMap(\.markup.bookings).filter(upcoming)
+        let bookings = latest(found.map(\.markup)).filter(upcoming)
         var parcels = found.flatMap(\.markup.parcels)
         for case .parcel(let parcel) in found.flatMap(\.detected) { parcels.append(parcel) }
 
@@ -77,6 +79,20 @@ public enum ActionChips {
             if let place = booking.place, place.query != nil, booking.kind.isPlace { add(.directions(place)) }
         }
         return Array(chips.prefix(limit))
+    }
+
+    /// Each booking as its newest message describes it, newest first, leaving out what a newer message cancelled:
+    /// a changed flight's old time isn't offered beside its new one.
+    static func latest(_ markups: [ReservationMarkup]) -> [Booking] {
+        var settled: Set<Booking.Identity> = []
+        var bookings: [Booking] = []
+        for markup in markups {
+            let described = markup.bookings.filter { !settled.contains($0.identity) }
+            bookings += described
+            settled.formUnion(described.map(\.identity))
+            settled.formUnion(markup.cancelled)
+        }
+        return bookings
     }
 
     private static func entry(for booking: Booking) -> CalendarEntry? {

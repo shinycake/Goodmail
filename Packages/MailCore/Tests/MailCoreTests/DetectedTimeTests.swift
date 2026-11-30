@@ -19,6 +19,12 @@ struct DetectedTimeTests {
         ("2026-12-02T16:00:00Z", "Wed 7.30", "2026-12-02T17:30:00Z"),
         // No clock time written: as read.
         ("2026-12-03T14:00:00Z", "Thursday at 4 PM", "2026-12-03T14:00:00Z"),
+        // Dates written with dots or slashes aren't times.
+        ("2026-12-05T10:00:00Z", "נתראה ב־5.12", "2026-12-05T10:00:00Z"),
+        ("2026-12-05T10:00:00Z", "Saturday 5.12.2026 at noon", "2026-12-05T10:00:00Z"),
+        ("2026-12-05T10:00:00Z", "on 05/12/26", "2026-12-05T10:00:00Z"),
+        // A date and a time together: the time counts.
+        ("2026-12-05T10:00:00Z", "ב־5.12 בשעה 20:00", "2026-12-05T18:00:00Z"),
     ])
     func readsTheWrittenTime(read: String, words: String, checked: String) {
         #expect(DetectedTime.checked(at(read), against: words, in: israel) == at(checked))

@@ -7,16 +7,22 @@ enum DetectedTime {
     /// time becomes the written one on the same day, in the afternoon when the detectors read one. With several clock
     /// times none of which agrees there's no telling which is meant, and a wrong time in the calendar is worse than
     /// none: `nil`. Words that write no clock time, as "Thursday at 4 PM", leave `start` as it is.
+    ///
+    /// A date written with dots, as "5.12" or "5.12.2026", isn't a time: a pair that's part of a longer run of dotted
+    /// or slashed numbers, or that names `start`'s own day and month, is left out.
     static func checked(_ start: Date, against words: String, in timeZone: TimeZone) -> Date? {
-        let written = words.matches(of: /(?:^|\D)(\d{1,2})[:.](\d{2})(?!\d)/).compactMap { match -> (Int, Int)? in
-            guard let hour = Int(match.output.1), let minute = Int(match.output.2), hour < 24, minute < 60 else {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let day = calendar.dateComponents([.day, .month], from: start)
+        let pattern = /(?:^|[^\d.\/])(\d{1,2})([:.])(\d{2})(?![\d]|[.\/]\d)/
+        let written = words.matches(of: pattern).compactMap { match -> (Int, Int)? in
+            guard let hour = Int(match.output.1), let minute = Int(match.output.3), hour < 24, minute < 60 else {
                 return nil
             }
+            if match.output.2 == ".", hour == day.day, minute == day.month { return nil }
             return (hour, minute)
         }
         guard !written.isEmpty else { return start }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
         let read = calendar.dateComponents([.hour, .minute], from: start)
         guard let readHour = read.hour, let readMinute = read.minute else { return nil }
         if written.contains(where: { $0.1 == readMinute && ($0.0 == readHour || $0.0 + 12 == readHour) }) {

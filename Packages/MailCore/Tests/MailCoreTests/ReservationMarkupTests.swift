@@ -110,6 +110,17 @@ struct ReservationMarkupTests {
         #expect(markup(json).isEmpty)
     }
 
+    @Test func aCancellationNamesWhatItCancels() {
+        let cancelled = markup(
+            #"{"@type": "LodgingReservation", "reservationNumber": "H42", "reservationStatus": "ReservationCancelled", "reservationFor": {"name": "Hotel"}, "checkinDate": "2027-03-14"}"#
+        )
+        #expect(cancelled.cancelled == [.reference("H42", .stay)])
+        let booked = markup(
+            #"{"@type": "LodgingReservation", "reservationNumber": "H42", "reservationFor": {"name": "Hotel"}, "checkinDate": "2027-03-14"}"#
+        )
+        #expect(booked.bookings.map(\.identity) == [.reference("H42", .stay)])
+    }
+
     @Test func htmlWithoutMarkupHasNone() {
         let found = ReservationMarkup(
             html: "<script type=\"text/javascript\">{\"@type\": \"FlightReservation\"}</script>", readerTimeZone: rome)

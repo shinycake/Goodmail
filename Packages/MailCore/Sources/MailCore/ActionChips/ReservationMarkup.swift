@@ -2,14 +2,18 @@ public import Foundation
 
 /// The bookings and deliveries a message's schema.org markup describes, as airlines, hotels, restaurants, ticket sellers
 /// and shops write it into their mail for Apple Mail and Gmail: JSON-LD in `<script type="application/ld+json">`.
-/// Microdata isn't read; senders that write it write JSON-LD too. A cancelled reservation describes nothing to do.
+/// Microdata isn't read; senders that write it write JSON-LD too. A cancelled reservation describes nothing to do,
+/// and undoes what an earlier message booked under it.
 public struct ReservationMarkup: Hashable, Sendable {
     public let bookings: [Booking]
     public let parcels: [Parcel]
+    /// The bookings it cancels.
+    public let cancelled: Set<Booking.Identity>
 
-    public init(bookings: [Booking] = [], parcels: [Parcel] = []) {
+    public init(bookings: [Booking] = [], parcels: [Parcel] = [], cancelled: Set<Booking.Identity> = []) {
         self.bookings = bookings
         self.parcels = parcels
+        self.cancelled = cancelled
     }
 
     public var isEmpty: Bool { bookings.isEmpty && parcels.isEmpty }
@@ -19,18 +23,24 @@ public struct ReservationMarkup: Hashable, Sendable {
     public init(html: String, readerTimeZone: TimeZone) {
         var bookings: [Booking] = []
         var parcels: [Parcel] = []
+        var cancelled: Set<Booking.Identity> = []
         for node in Self.blocks(in: html).flatMap(Self.nodes) {
             let reader = Node(node, timeZone: readerTimeZone)
             switch reader.type {
             case "ParcelDelivery":
                 parcels += reader.parcel.map { [$0] } ?? []
-            case let type? where !reader.isCancelled:
-                bookings += reader.bookings(of: type)
-            default:
+            case let type?:
+                let described = reader.bookings(of: type).map { $0.with(reference: reader.string("reservationNumber")) }
+                if reader.isCancelled {
+                    cancelled.formUnion(described.map(\.identity))
+                } else {
+                    bookings += described
+                }
+            case nil:
                 continue
             }
         }
-        self.init(bookings: bookings, parcels: parcels)
+        self.init(bookings: bookings, parcels: parcels, cancelled: cancelled)
     }
 
     /// The text of each `application/ld+json` script.

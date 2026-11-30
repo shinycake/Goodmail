@@ -24,9 +24,12 @@ public struct Booking: Hashable, Sendable {
     public let place: Place?
     /// The airline's or host's online check-in page.
     public let checkIn: URL?
+    /// The sender's booking reference, as "RXJ34P", which a later change or cancellation names again.
+    public let reference: String?
 
     public init(
-        kind: Kind, name: String, start: MarkupDate?, end: MarkupDate? = nil, place: Place? = nil, checkIn: URL? = nil
+        kind: Kind, name: String, start: MarkupDate?, end: MarkupDate? = nil, place: Place? = nil, checkIn: URL? = nil,
+        reference: String? = nil
     ) {
         self.kind = kind
         self.name = name
@@ -34,6 +37,23 @@ public struct Booking: Hashable, Sendable {
         self.end = end
         self.place = place
         self.checkIn = checkIn
+        self.reference = reference
+    }
+
+    /// What a later message about the same booking shares with this one: its reference and kind, since one
+    /// reference covers each flight of a trip, or else its kind and name.
+    public enum Identity: Hashable, Sendable {
+        case reference(String, Kind)
+        case described(Kind, String)
+    }
+
+    public var identity: Identity {
+        reference.map { .reference($0, kind) } ?? .described(kind, name)
+    }
+
+    func with(reference: String?) -> Booking {
+        Booking(
+            kind: kind, name: name, start: start, end: end, place: place, checkIn: checkIn, reference: reference)
     }
 }
 

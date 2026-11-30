@@ -73,6 +73,30 @@ struct ActionChipsTests {
         #expect(ActionChips.chips(from: [found(bookings: [stay])], now: now).count == 1)
     }
 
+    @Test func anAllDayBookingLastsItsWholeDay() {
+        let concert = Booking(kind: .event, name: "Concert", start: date("2027-03-10"))
+        #expect(ActionChips.chips(from: [found(bookings: [concert])], now: now).count == 1)
+    }
+
+    @Test func theNewestMessageAboutABookingWins() {
+        let booked = Booking(
+            kind: .flight("LY 8"), name: "TLV – FCO", start: date("2027-03-14T07:40:00Z"), reference: "RXJ34P")
+        let moved = Booking(
+            kind: .flight("LY 8"), name: "TLV – FCO", start: date("2027-03-14T09:10:00Z"), reference: "RXJ34P")
+        let chips = ActionChips.chips(from: [found(bookings: [moved]), found(bookings: [booked])], now: now)
+        #expect(chips.count == 1)
+        #expect(
+            chips.first.flatMap { if case .calendar(let entry) = $0 { entry.start } else { nil } } == moved.start?.date)
+    }
+
+    @Test func aCancellationUndoesTheEarlierBooking() {
+        let cancellation = ActionChips.Found(
+            markup: ReservationMarkup(cancelled: [flight.identity]), detected: [], subject: "Cancelled", isBulk: false)
+        #expect(ActionChips.chips(from: [cancellation, found(bookings: [flight])], now: now).isEmpty)
+        let rebooked = ActionChips.chips(from: [found(bookings: [flight]), cancellation], now: now)
+        #expect(!rebooked.isEmpty, "booked again after the cancellation")
+    }
+
     @Test func aTimeInPersonalMailIsOfferedOnceUnderItsSubject() {
         let tuesday = ISO8601DateFormatter().date(from: "2027-03-16T15:00:00Z")!
         let wednesday = ISO8601DateFormatter().date(from: "2027-03-17T15:00:00Z")!
