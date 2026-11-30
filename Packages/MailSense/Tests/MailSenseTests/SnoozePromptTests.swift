@@ -85,12 +85,10 @@ struct SnoozeCandidatesTests {
             sent: Date(timeIntervalSince1970: 1_796_040_000))
     }
 
+    /// In the device's time zone, which the detector reads days in.
     @Test func aRangeOfDaysEndsAsTheDayAfterItsLastBegins() async throws {
-        let timeZone = TimeZone(identifier: "UTC")!
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        let candidates = await SnoozeCandidates.find(
-            in: email("The conference runs from December 3 to December 5."), timeZone: timeZone)
+        let calendar = Calendar.current
+        let candidates = await SnoozeCandidates.find(in: email("The conference runs from December 3 to December 5."))
         let allDay = candidates.first { $0.isAllDay }
         let range = try #require(allDay)
         let start = calendar.date(from: DateComponents(year: 2026, month: 12, day: 3))

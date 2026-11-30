@@ -48,9 +48,7 @@ enum SnoozePrompt {
         Choose none when no date matters.
         For each date, say what it is, whether they would want the email back before it to get ready, when it \
         starts, or after it to follow up, and name it in a short phrase in \(language).
-        For example, for an email about a flight on date 2 and a call on date 4 to discuss it afterwards, choose date \
-        2, travel, before, "flight to Rome", then date 4, meeting, after, "call with Dana".
-        Today is \(spelled(now, allDay: true, timeZone: timeZone)).
+        Today is \(day(of: now, timeZone: timeZone)).
         """
     }
 
@@ -72,6 +70,15 @@ enum SnoozePrompt {
             \(email.text)
             </email>
             """
+    }
+
+    /// The day of `date` written out in English, with the weekday.
+    static func day(of date: Date, timeZone: TimeZone) -> String {
+        var style = Date.FormatStyle(
+            date: .complete, time: .omitted, locale: Locale(identifier: "en_US_POSIX"),
+            calendar: Calendar(identifier: .gregorian), timeZone: timeZone)
+        style.capitalizationContext = .standalone
+        return date.formatted(style)
     }
 
     /// A date the way the model reads dates best: written out in English, with the weekday.
