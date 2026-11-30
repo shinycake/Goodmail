@@ -47,10 +47,12 @@ struct SmartSnoozeRulesTests {
         #expect(result.map(\.relation) == [.hoursBefore])
     }
 
-    @Test func anAllDayDateComesBackTheMorningBeforeEvenWhenItIsTomorrow() {
+    @Test func anAllDayDateComesBackTheMorningBeforeOrItsOwnMorningOnceThatHasPassed() {
         let holiday = event(date(12, 1, 0), end: date(12, 2, 0), allDay: true)
         let result = choices([holiday], [SnoozePick(candidate: 0, moment: .before)])
-        #expect(result.map(\.date) == [])  // This morning at 8 has passed.
+        // This morning at 8 has passed, so the holiday's own morning.
+        #expect(result.map(\.date) == [date(12, 1, 8)])
+        #expect(result.map(\.relation) == [.at])
         let later = choices([event(date(12, 4, 0), allDay: true)], [SnoozePick(candidate: 0, moment: .before)])
         #expect(later.map(\.date) == [date(12, 3, 8)])
     }
@@ -114,12 +116,39 @@ struct SmartSnoozeRulesTests {
         #expect(result.map(\.relation) == [.hoursBefore])
     }
 
-    @Test func anAllDayDateHasNoHoursBeforeToFallBackTo() {
-        let holiday = event(date(12, 2, 0), end: date(12, 3, 0), allDay: true)
+    @Test func anAllDayDatesMorningBeforeThatIsTakenFallsBackToItsOwnMorning() {
+        let due = event(date(12, 2, 0), end: date(12, 3, 0), allDay: true)
         let result = choices(
-            [holiday], [SnoozePick(candidate: 0, moment: .before)], avoiding: [date(12, 1, 8)],
+            [due], [SnoozePick(candidate: 0, moment: .before)], avoiding: [date(12, 1, 8)], at: date(11, 30, 12))
+        #expect(result.map(\.date) == [date(12, 2, 8)])
+        #expect(result.map(\.relation) == [.at])
+    }
+
+    @Test func aMorningBeforeThatHasPassedFallsBackToHoursBefore() {
+        // Exactly 36 hours ahead, so the morning before is the pick's first time, but this morning at 8 has gone.
+        let late = event(date(12, 1, 23, 59))
+        let result = choices([late], [SnoozePick(candidate: 0, moment: .before)], at: date(11, 30, 11, 59))
+        #expect(result.map(\.date) == [date(12, 1, 21, 59)])
+        #expect(result.map(\.relation) == [.hoursBefore])
+    }
+
+    @Test func aPickWhoseEveryTimeIsTakenIsLeftOut() {
+        let concert = event(date(12, 2, 20, 30))
+        let result = choices(
+            [concert], [SnoozePick(candidate: 0, moment: .before)], avoiding: [date(12, 1, 8), date(12, 2, 18)],
             at: date(11, 30, 12))
         #expect(result.isEmpty)
+    }
+
+    @Test func aFallenBackPickStillCountsTowardTheMost() {
+        let concert = event(date(12, 2, 20, 30))
+        let others = [event(date(12, 9, 9)), event(date(12, 10, 9))]
+        let picks = [
+            SnoozePick(candidate: 0, moment: .before), SnoozePick(candidate: 1, moment: .at),
+            SnoozePick(candidate: 2, moment: .at),
+        ]
+        let result = choices([concert] + others, picks, avoiding: [date(12, 1, 8)], at: date(11, 30, 12))
+        #expect(result.map(\.date) == [date(12, 2, 18, 30), date(12, 9, 9)])
     }
 
     @Test func atMostTwoAreOfferedInTheOrderPickedThenShownSoonestFirst() {

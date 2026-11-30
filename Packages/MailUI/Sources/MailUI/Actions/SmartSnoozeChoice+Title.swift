@@ -32,13 +32,15 @@ extension SmartSnoozeChoice {
     }
 
     /// The date in the email, for a time without a name or kind: the weekday and day, or for a couple of hours before,
-    /// the time, with its weekday unless it is today.
+    /// the time, after its weekday in the coming week or its date beyond, unless it is today.
     private var eventDate: String {
         switch relation {
         case .hoursBefore where Calendar.current.isDateInToday(event):
             event.formatted(date: .omitted, time: .shortened)
-        case .hoursBefore:
+        case .hoursBefore where event.timeIntervalSinceNow < 6 * 24 * 3600:
             event.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+        case .hoursBefore:
+            event.formatted(.dateTime.month(.abbreviated).day().hour().minute())
         case .dayBefore, .at, .after, .dayAfter:
             event.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
         }

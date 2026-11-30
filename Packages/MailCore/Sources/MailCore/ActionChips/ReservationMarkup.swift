@@ -86,8 +86,8 @@ private struct Node {
         string("reservationStatus")?.hasSuffix("Cancelled") == true
     }
 
-    /// The value as text. Some senders HTML-escape their JSON-LD's strings, as FareHarbor writes "Mozart&#x27;s",
-    /// though nothing reads a script's text as HTML, so character references are decoded.
+    /// The value as text. Some senders HTML-escape their JSON-LD's strings (FareHarbor writes "Mozart&#x27;s"); no
+    /// HTML parser reads a script's text, so the references are decoded here.
     func string(_ key: String) -> String? {
         let value = object[key]
         let text: String? =

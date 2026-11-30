@@ -90,6 +90,13 @@ struct ReservationMarkupTests {
         )
         #expect(found.bookings.map(\.name) == ["Festival & Lights"])
         #expect(found.bookings.first?.place == Place(name: "Mozart's", address: "3825 Lake Austin Blvd"))
+        let parcel = markup(
+            #"{"@type": "ParcelDelivery", "trackingUrl": "https://carrier.example/track?n=1Z&amp;lang=en&region=AT&T"}"#
+        )
+        #expect(
+            parcel.parcels.map(\.trackingURL) == [
+                URL(string: "https://carrier.example/track?n=1Z&lang=en&region=AT&T")!
+            ])
     }
 
     @Test func aDeliveryNeedsItsTrackingPage() {
