@@ -39,6 +39,10 @@ public final class ThreadViewModel {
     @ObservationIgnored private var transcriptDate = Date.distantPast
     /// Whether the thread is pinned to the top of its lists.
     public private(set) var isPinned = false
+    /// What the conversation lets the reader do in a tap, as chips under its subject.
+    public private(set) var actionChips: [ActionChip] = []
+    /// The messages, and their bodies, `actionChips` was worked out from.
+    @ObservationIgnored private var chipsSource: [ChipsSource] = []
 
     @ObservationIgnored private let stream: () -> AsyncThrowingStream<[Message], any Error>
     @ObservationIgnored private let pins: () -> AsyncThrowingStream<Set<ThreadSummary.ID>, any Error>
@@ -149,6 +153,10 @@ public final class ThreadViewModel {
         let (emails, snoozeEmails) = AsyncStream.makeStream(
             of: SnoozeContext.self, bufferingPolicy: .bufferingNewest(1))
         async let prewarming: Void = prewarmSnooze(emails)
+        // The newest messages only: reading them for chips takes a while, and mustn't hold up the transcript.
+        let (chipMessages, chipsInput) = AsyncStream.makeStream(
+            of: [Message].self, bufferingPolicy: .bufferingNewest(1))
+        async let chipping: Void = followActionChips(chipMessages)
         do {
             for try await messages in stream() {
                 // Before any transcript is worked out, which a later, already-read emission may overtake.
@@ -156,17 +164,20 @@ public final class ThreadViewModel {
                 received = messages
                 if let email = snoozeEmail(in: messages) { snoozeEmails.yield(email) }
                 await updateTranscript()
+                chipsInput.yield(messages)
             }
         } catch {
             // The store couldn't be read: as a fetch that failed, it says so only with nothing to show.
             content.fetched(.failed)
         }
         snoozeEmails.finish()
+        chipsInput.finish()
         await loading
         await pinning
         await sending
         await placing
         await prewarming
+        await chipping
     }
 
     /// Tells the window whether the mailbox the thread is read in holds it, by the labels of its row, which sync keeps
@@ -228,6 +239,20 @@ public final class ThreadViewModel {
         content.received(messages)
         self.transcript = transcript
         self.replies = replies
+    }
+
+    /// Works out the chips off the main actor, only when a message or its body changed.
+    /// Works out the chips for each change to the messages or their bodies, until `messages` ends.
+    private func followActionChips(_ messages: AsyncStream<[Message]>) async {
+        for await messages in messages {
+            let source = ChipsSource.of(messages)
+            guard source != chipsSource else { continue }
+            let chips = await ActionChips.find(in: messages, timeZone: calendar.timeZone, now: now())
+            // A read cut short by leaving the thread says nothing, and is tried again on the next visit.
+            if Task.isCancelled { return }
+            chipsSource = source
+            actionChips = chips
+        }
     }
 
     private func followPins() async {
@@ -518,5 +543,23 @@ nonisolated enum ChatTimestamp {
             return date.formatted(time.day().month(.abbreviated))
         }
         return date.formatted(time.day().month(.abbreviated).year())
+    }
+}
+
+/// A message as its chips depend on it.
+private struct ChipsSource: Equatable {
+    let id: Message.ID
+    /// The body's size, which changes when it loads or is replaced, and costs nothing to read on the main actor, as
+    /// hashing a long HTML body would.
+    let body: [Int?]
+
+    init(_ message: Message) {
+        id = message.id
+        body = [message.body.html?.utf8.count, message.body.plain?.utf8.count]
+    }
+
+    /// What the chips are read from: the newest messages `ActionChips` reads.
+    static func of(_ messages: [Message]) -> [ChipsSource] {
+        messages.sorted { $0.date > $1.date }.prefix(ActionChips.readMessages).map(ChipsSource.init)
     }
 }

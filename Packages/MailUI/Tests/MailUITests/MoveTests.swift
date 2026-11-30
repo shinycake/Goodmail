@@ -90,6 +90,17 @@ struct MoveViewModelTests {
         #expect(self.model([id("t")], from: .allMail).places.count == 4)
     }
 
+    @Test func suggestionsAreOfferedLabelsInTheirOrderAndNothingElse() {
+        let suggested = ["Label_2", "Label_3", "INBOX", "Gone", "Label_1"]
+        let fromInbox = MoveViewModel(
+            threads: [id("t")], from: .inbox, labels: labels, suggested: suggested, actions: nil)
+        #expect(fromInbox.suggested.map(\.destination) == [.label("Label_2"), .label("Label_1")])
+        let fromClients = MoveViewModel(
+            threads: [id("t")], from: Mailbox(labelID: "Label_1", accountID: work), labels: labels,
+            suggested: suggested, actions: nil)
+        #expect(fromClients.suggested.map(\.destination) == [.label("Label_2")], "not the label being read")
+    }
+
     @Test func threadsFromSeveralAccountsGetNoLabels() {
         let model = model([id("a", in: work), id("b", in: home)], from: .inbox)
         #expect(model.labels.isEmpty, "each account has its own labels")

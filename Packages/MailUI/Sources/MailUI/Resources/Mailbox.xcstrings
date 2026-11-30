@@ -97,6 +97,17 @@
         }
       }
     },
+    "Dismiss Reminder" : {
+      "comment" : "Context menu item that stops showing a sent question nobody answered",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הסרת התזכורת"
+          }
+        }
+      }
+    },
     "Edit as New" : {
       "comment" : "Opens a copy of the message as a new message to change and send",
       "localizations" : {
@@ -444,6 +455,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "אין דואר שלא נקרא"
+          }
+        }
+      }
+    },
+    "No reply yet" : {
+      "comment" : "Mailbox section header for sent questions nobody answered in a few days",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עדיין אין תשובה"
           }
         }
       }

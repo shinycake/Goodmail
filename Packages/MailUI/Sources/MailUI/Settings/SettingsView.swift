@@ -135,6 +135,8 @@ struct SettingsView: View {
 
             AppleIntelligenceSection()
 
+            ReplyRemindersSection()
+
             if let rules = model.rules { RulesSection(service: rules) }
 
             if let storage = model.storage { StorageSection(model: storage) }

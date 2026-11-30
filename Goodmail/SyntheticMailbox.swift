@@ -80,6 +80,7 @@
             }
             try database.upsert(threads)
             try snoozeIfRequested(threads, in: database, now: now)
+            try SyntheticReplies.seedIfRequested(in: database, account: accounts[0].id, now: now)
         }
 
         /// With `-GoodmailSyntheticSnoozed YES` as well, the two conversations out of every mailbox but All Mail are

@@ -35,7 +35,7 @@ final class AppModel {
     let threadFetcher: ThreadFetcher
     /// The work started from synchronous code: the outbox replays and sends the commands ask for as they change mail,
     /// and handing the lists' read-ahead to `threadFetcher`. The model's own, cancelled with it.
-    private let errands = Errands()
+    let errands = Errands()
     /// The read-ahead requests the lists make (`readAhead(_:)`), handed to `threadFetcher` in the order they came.
     let readAheads: AsyncStream<ThreadFetcher.Request>.Continuation
     /// Where opened attachments are kept; they count toward the cache cap with the bodies.
@@ -185,6 +185,7 @@ final class AppModel {
                     .error("Couldn't load the thread of a sent message: \(error, privacy: .private)")
             }
         }
+        if case .success = outcome { await watchForReplies(to: sent, from: id) }
     }
 
     /// iOS launched or woke the app to hand over the outcomes of uploads that finished while it was away.
@@ -415,6 +416,7 @@ final class AppModel {
         // With nothing new stored, the accounts, the cache and the system's copies (Spotlight) have nothing to follow.
         if !synced.isEmpty {
             await runRules(for: synced)
+            await updateReplyWatches(in: synced)
             if prefetch { for account in synced { await (try? prefetcher(for: account.id))?.start() } }
             await trimCache()
             await didChange?(.synced)

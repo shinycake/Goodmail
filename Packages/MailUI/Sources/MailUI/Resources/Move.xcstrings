@@ -12,6 +12,17 @@
         }
       }
     },
+    "Suggested" : {
+      "comment" : "Section of the labels where the reader filed earlier mail from the same people",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הצעות"
+          }
+        }
+      }
+    },
     "move.archive" : {
       "comment" : "Move destination: out of the Inbox, with no label",
       "localizations" : {

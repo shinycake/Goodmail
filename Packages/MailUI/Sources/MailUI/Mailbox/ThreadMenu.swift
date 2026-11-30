@@ -11,6 +11,8 @@ struct ThreadMenu: Equatable {
         /// Pin with `true`, Unpin with `false`.
         case pin(Bool)
         case snooze
+        /// Takes off the reminder that nobody answered the reader's question.
+        case dismissReminder
         case move
         case changeLabels
     }
@@ -40,8 +42,8 @@ struct ThreadMenu: Equatable {
     /// The items of each section, in order.
     var sections: [[Item]] { groups.map(\.items) }
 
-    /// With `opensWindows`, the menu offers Open in New Window.
-    init(thread: ThreadSummary, in mailbox: Mailbox, reach: Reach, opensWindows: Bool) {
+    /// With `opensWindows`, the menu offers Open in New Window; with `awaitsReply`, Dismiss Reminder.
+    init(thread: ThreadSummary, in mailbox: Mailbox, reach: Reach, opensWindows: Bool, awaitsReply: Bool = false) {
         // A draft is finished from the reader, not answered.
         let answers: [Item] =
             mailbox.labelID == SystemLabel.draft ? [] : [.answer(.reply), .answer(.replyAll), .answer(.forward)]
@@ -57,7 +59,8 @@ struct ThreadMenu: Equatable {
             + [ThreadAction.muting([thread.labelIDs])].compactMap { $0.map(Item.perform) }
         let place = ThreadPlace(thread, in: mailbox)
         // Snooze takes a thread out of the Inbox, so only the Inbox list offers it, not Trash showing a reply in it.
-        let organize: [Item] = (place == .inbox ? [.snooze] : []) + [.move, .changeLabels]
+        let organize: [Item] =
+            (awaitsReply ? [.dismissReminder] : []) + (place == .inbox ? [.snooze] : []) + [.move, .changeLabels]
         var away = place.awayActions
         if place.canReportSpam {
             away.insert(.reportSpam, at: away.firstIndex(of: .trash) ?? away.endIndex)
@@ -75,7 +78,7 @@ extension MailboxViewModel {
     func menu(for thread: ThreadSummary) -> ThreadMenu {
         ThreadMenu(
             thread: thread, in: mailbox, reach: actions == nil ? .readOnly : .actions(pinned: isPinned(thread.id)),
-            opensWindows: UIApplication.shared.supportsMultipleScenes)
+            opensWindows: UIApplication.shared.supportsMultipleScenes, awaitsReply: awaitsReply(thread.id))
     }
 }
 
@@ -169,6 +172,13 @@ extension ThreadMenu {
                         localized: "Snooze", table: "Mailbox", bundle: .module,
                         comment: "Hides threads until a later time"),
                     image: UIImage(systemName: "clock"), children: times.children)
+            case .dismissReminder:
+                return UIAction(
+                    title: String(
+                        localized: "Dismiss Reminder", table: "Mailbox", bundle: .module,
+                        comment: "Context menu item that stops showing a sent question nobody answered"),
+                    image: UIImage(systemName: "checkmark.circle")
+                ) { [weak viewModel] _ in viewModel?.dismissReminders(ids) }
             case .move:
                 return UIAction(
                     title: String(

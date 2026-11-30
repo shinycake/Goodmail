@@ -22,7 +22,7 @@ Simple, beautiful, lean, performant, robust. Bring stability and delight. The hi
   - Privacy: remote images and tracking pixels blocked by default.
   - System integration: default mail app (mailto), widgets, App Intents/Shortcuts, Spotlight, notification actions.
 - **Snooze and scheduled send** aren't in the Gmail API, so they run on the device as best effort.
-- **AI:** system-only. We get what iOS gives standard controls (for example Writing Tools) and build nothing of our own.
+- **AI:** quiet and Apple-only (owner, 2026-11-30). We keep what iOS gives standard controls (for example Writing Tools), and add small helpers that never look like a chatbot: chips under a subject for a booking or a package, sent questions coming back when nobody answers, Move suggestions, smart snooze, and later clearer previews, catching up on long threads and search by meaning. They run on Apple's models (ADR-047) or on plain rules, and each one works without a model, since Apple Intelligence doesn't read Hebrew.
 - **Platforms:** iPhone and iPad. Every window size, including resizable iPad windows and the foldable iPhone.
 - **Design:** Goodmail's own soul and style, in Apple's design language with vanilla SwiftUI/UIKit components, following the HIG. The only customization is a theme and per-account colors.
 - **Localization:** built on Apple tooling (String Catalogs, Xcode translation skills). English and Hebrew are polished at launch, and Hebrew is the reference for RTL. RTL support must be foundational, not retrofitted.
