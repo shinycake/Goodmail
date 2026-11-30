@@ -428,8 +428,10 @@ public final class ThreadViewController: UIViewController {
             + (viewModel.layout == .chat
                 ? chatViews(viewModel.transcript) : letterViews(messages) + replyViews(viewModel.replies))
         if arranged != stack.arrangedSubviews {
+            let chipsArrive = actionChipsRow.superview == nil && arranged.contains(actionChipsRow)
             for view in stack.arrangedSubviews { view.removeFromSuperview() }
             arranged.forEach(stack.addArrangedSubview)
+            if chipsArrive { keepPlace(below: actionChipsRow) }
         }
         scrollToFocusOnce()
         followNewReplies()

@@ -245,7 +245,7 @@ public final class ThreadViewModel {
     /// Works out the chips for each change to the messages or their bodies, until `messages` ends.
     private func followActionChips(_ messages: AsyncStream<[Message]>) async {
         for await messages in messages {
-            let source = messages.map(ChipsSource.init)
+            let source = ChipsSource.of(messages)
             guard source != chipsSource else { continue }
             let chips = await ActionChips.find(in: messages, timeZone: calendar.timeZone, now: now())
             // A read cut short by leaving the thread says nothing, and is tried again on the next visit.
@@ -549,10 +549,17 @@ nonisolated enum ChatTimestamp {
 /// A message as its chips depend on it.
 private struct ChipsSource: Equatable {
     let id: Message.ID
-    let body: Int
+    /// The body's size, which changes when it loads or is replaced, and costs nothing to read on the main actor, as
+    /// hashing a long HTML body would.
+    let body: [Int?]
 
     init(_ message: Message) {
         id = message.id
-        body = message.body.hashValue
+        body = [message.body.html?.utf8.count, message.body.plain?.utf8.count]
+    }
+
+    /// What the chips are read from: the newest messages `ActionChips` reads.
+    static func of(_ messages: [Message]) -> [ChipsSource] {
+        messages.sorted { $0.date > $1.date }.prefix(ActionChips.readMessages).map(ChipsSource.init)
     }
 }

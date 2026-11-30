@@ -75,7 +75,9 @@ extension SceneCoordinator {
                     (labels, suggested) = try await database.offMain { database in
                         let labels = try database.labels(for: account)
                         let offered = labels.filter { $0.kind == .user && !$0.isHidden }.map(\.id)
-                        return (labels, try database.filingSuggestions(for: ids, offered: offered, own: own))
+                        // Suggestions that can't be read are left out; the labels still show.
+                        let suggested = try? database.filingSuggestions(for: ids, offered: offered, own: own)
+                        return (labels, suggested ?? [])
                     }
                 } catch {
                     Logger.windows.error("Couldn't read the labels to move to: \(error, privacy: .private)")

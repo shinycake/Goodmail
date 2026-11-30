@@ -16,9 +16,11 @@ struct ReplyWatchTests {
             body: MessageBody(plain: "Free on Friday?"), threadID: threadID)
     }
 
-    func latest(_ id: String = "t", from: String, at: Date, subject: String = "Re: Plans") -> ThreadSummary {
+    func latest(
+        _ id: String = "t", from: String, at: Date, subject: String = "Re: Plans", snippet: String = ""
+    ) -> ThreadSummary {
         ThreadSummary(
-            id: ThreadSummary.ID(accountID: account, threadID: id), subject: subject, snippet: "",
+            id: ThreadSummary.ID(accountID: account, threadID: id), subject: subject, snippet: snippet,
             sender: Contact(name: nil, address: from), date: at, isUnread: false, messageCount: 2, labelIDs: [])
     }
 
@@ -60,13 +62,22 @@ struct ReplyWatchTests {
         #expect(due.updated(latest: newer, now: .distantFuture) == .ended)
     }
 
+    @Test(arguments: ["MAILER-DAEMON@mail.example", "postmaster@example.com", "no-reply@example.com"])
+    func aBounceOrANoticeIsntAnAnswer(from: String) {
+        let bounce = latest(from: from, at: sentAt.addingTimeInterval(60))
+        #expect(watch.updated(latest: bounce, now: sentAt.addingTimeInterval(3600)) == .unchanged)
+        #expect(
+            watch.updated(latest: bounce, now: sentAt.addingTimeInterval(4 * 24 * 3600))
+                == .fellDue(ReplyWatch(thread: thread, sentAt: sentAt, state: .due)))
+    }
+
     @Test func aConversationThatsGoneEndsIt() {
         #expect(watch.updated(latest: nil, now: sentAt) == .ended)
     }
 
     @Test func aReplyLandsInItsOwnConversation() {
         let recent = [latest("t", from: "me@example.com", at: sentAt), latest("u", from: "me@example.com", at: sentAt)]
-        #expect(ReplyWatch.thread(of: draft(threadID: "t"), among: recent, own: own)?.id == thread)
+        #expect(ReplyWatch.thread(of: draft(threadID: "t"), words: "", among: recent, own: own)?.id == thread)
     }
 
     @Test func aNewMessageLandsInTheNewestConversationTheReaderWroteLastUnderItsSubject() {
@@ -76,7 +87,26 @@ struct ReplyWatchTests {
             latest("theirs", from: "dana@example.com", at: sentAt.addingTimeInterval(60), subject: "Plans"),
             latest("other", from: "me@example.com", at: sentAt.addingTimeInterval(60), subject: "Lunch"),
         ]
-        #expect(ReplyWatch.thread(of: draft(), among: recent, own: own)?.id.threadID == "new")
+        #expect(ReplyWatch.thread(of: draft(), words: "", among: recent, own: own)?.id.threadID == "new")
+    }
+
+    @Test func twoNewMessagesUnderOneSubjectEachFindTheirOwnByTheirWords() {
+        let recent = [
+            latest("first", from: "me@example.com", at: sentAt, subject: "Plans", snippet: "Free on Friday? Or Sat"),
+            latest("second", from: "me@example.com", at: sentAt, subject: "Plans", snippet: "Never mind, it's off"),
+        ]
+        let first = ReplyWatch.thread(of: draft(), words: "Free on Friday?\nOr Saturday", among: recent, own: own)
+        let second = ReplyWatch.thread(of: draft(), words: "Never mind, it's off.", among: recent, own: own)
+        #expect(first?.id.threadID == "first")
+        #expect(second?.id.threadID == "second")
+    }
+
+    @Test func withNoSubjectOnlyTheWordsFindTheConversation() {
+        let recent = [latest("other", from: "me@example.com", at: sentAt, subject: "", snippet: "Lunch at noon")]
+        #expect(ReplyWatch.thread(of: draft(subject: ""), words: "Free on Friday?", among: recent, own: own) == nil)
+        #expect(
+            ReplyWatch.thread(of: draft(subject: ""), words: "Lunch at noon tomorrow", among: recent, own: own)?.id
+                .threadID == "other")
     }
 
     @Test func ownAddressesIncludeAliasesInLowercase() {

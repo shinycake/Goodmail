@@ -27,4 +27,11 @@ extension MailboxViewModel {
     func dismissReminders(_ threads: [ThreadSummary.ID]) {
         noReply?.dismiss(threads)
     }
+
+    /// Ends the reminders of the threads the reader just put out of the way, so a reminded one doesn't stay at the
+    /// top of the Inbox after Archive or Snooze.
+    func endReminders(of threads: [ThreadSummary.ID]) {
+        let reminded = threads.filter(awaitsReply)
+        if !reminded.isEmpty { dismissReminders(reminded) }
+    }
 }

@@ -19,7 +19,7 @@ public struct MarkupDate: Hashable, Sendable {
     /// `nil` for anything that isn't an ISO 8601 day, or a day and time, as markup writes them.
     public init?(_ text: String, readerTimeZone: TimeZone) {
         let pattern =
-            /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?)?$/
+            /^(\d{4})-(\d{2})-(\d{2})(?:[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*([Zz]|[+-]\d{2}(?::?\d{2})?)?)?$/
         guard let match = text.trimmingCharacters(in: .whitespaces).wholeMatch(of: pattern),
             let year = Int(match.output.1), let month = Int(match.output.2), let day = Int(match.output.3)
         else { return nil }
@@ -33,16 +33,21 @@ public struct MarkupDate: Hashable, Sendable {
             components.minute = minute
             components.second = match.output.6.flatMap { Int($0) } ?? 0
         }
-        guard components.isValidDate(in: calendar), let date = calendar.date(from: components) else { return nil }
+        // A day that doesn't exist, as February 30, comes back as another; a time the clocks skip, as 2:30 the night
+        // they spring forward, comes back as the hour after, which is when it happens.
+        guard let date = calendar.date(from: components),
+            calendar.dateComponents([.year, .month, .day], from: date)
+                == DateComponents(year: year, month: month, day: day)
+        else { return nil }
         self.init(date: date, isAllDay: components.hour == nil, timeZone: offset)
     }
 
-    /// `Z`, `+02:00` or `-0500`.
+    /// `Z`, `+02:00`, `-0500` or `+02`.
     private static func timeZone(offset: String) -> TimeZone? {
-        if offset == "Z" { return TimeZone(secondsFromGMT: 0) }
+        if offset.uppercased() == "Z" { return TimeZone(secondsFromGMT: 0) }
         let digits = offset.dropFirst().filter(\.isNumber)
-        guard digits.count == 4, let hours = Int(digits.prefix(2)), let minutes = Int(digits.suffix(2)),
-            hours <= 14, minutes < 60
+        guard [2, 4].contains(digits.count), let hours = Int(digits.prefix(2)),
+            let minutes = digits.count == 4 ? Int(digits.suffix(2)) : 0, hours <= 14, minutes < 60
         else { return nil }
         let seconds = (hours * 3600 + minutes * 60) * (offset.hasPrefix("-") ? -1 : 1)
         return TimeZone(secondsFromGMT: seconds)

@@ -60,6 +60,12 @@ struct ReplyWatchStoreTests {
         #expect(try database.replyWatches().isEmpty)
     }
 
+    @Test func aWatchAlreadyPastDueDoesntAskForAWake() throws {
+        try store("late")
+        try database.startReplyWatches([waiting("late")])
+        #expect(try database.nextReplyDue(after: sentAt.addingTimeInterval(100 * 3600)) == nil)
+    }
+
     @Test func aWatchFallsDueOnceAndAnAnswerEndsIt() throws {
         try store("quiet")
         try store("answered", from: "dana@example.com", at: sentAt.addingTimeInterval(60))

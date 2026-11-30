@@ -45,13 +45,13 @@
         }
       }
     },
-    "Directions to %@" : {
-      "comment" : "Chip: finds the place in Maps; the argument is its name, as a hotel's",
+    "Directions to ⁨%@⁩" : {
+      "comment" : "Chip: finds the place in Maps; the argument is its name, as a hotel's. Keep the invisible marks around it.",
       "localizations" : {
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "הוראות הגעה אל %@"
+            "value" : "הוראות הגעה אל ⁨%@⁩"
           }
         }
       }

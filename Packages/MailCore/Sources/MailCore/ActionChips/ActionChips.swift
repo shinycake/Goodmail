@@ -8,7 +8,9 @@ public enum ActionChips {
     /// At most this many, so the row stays one glance.
     public static let limit = 4
     /// How many of the newest messages are read: what to act on is in the latest few.
-    static let readMessages = 5
+    public static let readMessages = 5
+    /// How long after its message a package is still tracked: by then it has come or is lost.
+    static let parcelLasts: TimeInterval = 30 * 24 * 3600
 
     /// What one message contributes.
     public struct Found: Hashable, Sendable {
@@ -18,12 +20,15 @@ public enum ActionChips {
         public let subject: String
         /// Whether it came from a mailing list, whose times aren't the reader's own.
         public let isBulk: Bool
+        /// When it was sent: a package it tracks has arrived long since.
+        public let date: Date
 
-        public init(markup: ReservationMarkup, detected: [DetectedItem], subject: String, isBulk: Bool) {
+        public init(markup: ReservationMarkup, detected: [DetectedItem], subject: String, isBulk: Bool, date: Date) {
             self.markup = markup
             self.detected = detected
             self.subject = subject
             self.isBulk = isBulk
+            self.date = date
         }
     }
 
@@ -39,7 +44,7 @@ public enum ActionChips {
             found.append(
                 Found(
                     markup: markup ?? ReservationMarkup(), detected: detected, subject: message.subject,
-                    isBulk: message.unsubscribe != nil))
+                    isBulk: message.unsubscribe != nil, date: message.date))
         }
         return chips(from: found, now: now)
     }
@@ -55,8 +60,9 @@ public enum ActionChips {
             return over > now && start.date < horizon
         }
         let bookings = latest(found.map(\.markup)).filter(upcoming)
-        var parcels = found.flatMap(\.markup.parcels)
-        for case .parcel(let parcel) in found.flatMap(\.detected) { parcels.append(parcel) }
+        let shipping = found.filter { now.timeIntervalSince($0.date) < parcelLasts }
+        var parcels = shipping.flatMap(\.markup.parcels)
+        for case .parcel(let parcel) in shipping.flatMap(\.detected) { parcels.append(parcel) }
 
         var chips: [ActionChip] = []
         func add(_ chip: ActionChip) {
@@ -82,15 +88,20 @@ public enum ActionChips {
     }
 
     /// Each booking as its newest message describes it, newest first, leaving out what a newer message cancelled:
-    /// a changed flight's old time isn't offered beside its new one.
+    /// a changed flight's old time isn't offered beside its new one. A newer message naming a booking reference
+    /// describes all of it, so one that moves the reader to another flight leaves the old flight out too.
     static func latest(_ markups: [ReservationMarkup]) -> [Booking] {
         var settled: Set<Booking.Identity> = []
+        var references: Set<String> = []
         var bookings: [Booking] = []
         for markup in markups {
-            let described = markup.bookings.filter { !settled.contains($0.identity) }
+            let described = markup.bookings.filter { booking in
+                !settled.contains(booking.identity) && !(booking.reference.map(references.contains) ?? false)
+            }
             bookings += described
             settled.formUnion(described.map(\.identity))
             settled.formUnion(markup.cancelled)
+            references.formUnion(markup.bookings.compactMap(\.reference))
         }
         return bookings
     }
@@ -99,7 +110,8 @@ public enum ActionChips {
         guard let start = booking.start else { return nil }
         let title =
             switch booking.kind {
-            case .flight(let code): "\(code) \(booking.name)"
+            // A flight without its airports is named by its code alone.
+            case .flight(let code): booking.name == code ? code : "\(code) \(booking.name)"
             case .train(let number?), .bus(let number?): "\(number) \(booking.name)"
             case .stay, .table, .event, .car, .train(nil), .bus(nil): booking.name
             }

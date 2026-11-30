@@ -351,9 +351,9 @@ public final class MailboxViewModel {
     private static let log = Logger(subsystem: "com.idanbirman.goodmail", category: "mailbox")
 
     /// Pinned threads first, newest on top, then threads back from snooze, latest woken on top, then those nobody
-    /// answered, newest on top, then the rest by time. Threads the store held below the window show only in the
-    /// first two, while the pins and snoozes say they belong there, and the unanswered ones wherever their messages
-    /// are, in Primary when the Inbox is split: the time sections are the window's alone.
+    /// answered, newest on top, then the rest by time. Threads the store held below the window show only among the
+    /// pinned and those back from snooze, while the pins and snoozes say they belong there; the unanswered ones show
+    /// wherever their messages are, in Primary when the Inbox is split. The time sections are the window's alone.
     func regroup() {
         let now = now()
         let before = rows
@@ -366,7 +366,7 @@ public final class MailboxViewModel {
         let awaiting = Set(unanswered.map(\.id))
         // A pinned one stays pinned, whether or not the Inbox lists it.
         let pinned = ((kept + held).filter { !awaiting.contains($0.id) } + unanswered)
-            .filter { self.pinned.contains($0.id) }.sorted { $0.date > $1.date }
+            .filter { self.pinned.contains($0.id) }
         let unpinned = (kept + held).filter { !self.pinned.contains($0.id) && !awaiting.contains($0.id) }
         let back = unpinned.compactMap { thread in woken[thread.id].map { (thread, $0) } }
             .sorted { $0.1 > $1.1 }.map(\.0)
@@ -610,6 +610,7 @@ public final class MailboxViewModel {
     /// Takes the threads out of the Inbox until `date`.
     public func snooze(_ threads: [ThreadSummary.ID], until date: Date) {
         actions?.snooze(threads, until: date)
+        endReminders(of: threads)
     }
 
     /// Opens the places these threads can move to from this mailbox.
@@ -629,6 +630,7 @@ public final class MailboxViewModel {
 
     public func perform(_ action: ThreadAction, on threads: [ThreadSummary.ID]) {
         actions?.perform(action, on: threads)
+        if [.archive, .trash, .reportSpam, .deleteForever].contains(action) { endReminders(of: threads) }
     }
 
     /// What `thread`'s row shows of its account, or `nil` while the account is gone.

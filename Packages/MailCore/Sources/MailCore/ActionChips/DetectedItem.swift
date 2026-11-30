@@ -15,7 +15,8 @@ public enum DetectedItem: Hashable, Sendable {
 
 extension DetectedItem {
     /// What the detectors find in `text`, read as written on `documentDate` in `timeZone`, so "tomorrow" means the day
-    /// after the message was sent. A time is checked against the clock time its words write (`DetectedTime`). Nothing where the detectors don't exist, as on Linux.
+    /// after the message was sent. A time is checked against the clock time its words write (`DetectedTime`).
+    /// Nothing where the detectors don't exist, as on Linux.
     public static func detect(in text: String, documentDate: Date, timeZone: TimeZone) async -> [DetectedItem] {
         #if canImport(DataDetection)
             var options = DataDetector.Options()
@@ -34,10 +35,14 @@ extension DetectedItem {
                 case .calendarEvent(let event):
                     // The whole line, since the detectors may match the day and leave out the time beside it.
                     let words = match.range.map { String(text[text.lineRange(for: $0)]) } ?? ""
-                    guard let detected = event.startDate,
-                        let start = DetectedTime.checked(detected, against: words, in: timeZone)
-                    else { continue }
-                    found.append(.event(start: start, end: event.endDate, isAllDay: event.allDay))
+                    guard let detected = event.startDate else { continue }
+                    // A day has no clock time to check. A moved start moves the end with it.
+                    if event.allDay {
+                        found.append(.event(start: detected, end: event.endDate, isAllDay: true))
+                    } else if let start = DetectedTime.checked(detected, against: words, in: timeZone) {
+                        let end = event.endDate?.addingTimeInterval(start.timeIntervalSince(detected))
+                        found.append(.event(start: start, end: end, isAllDay: false))
+                    }
                 default:
                     continue
                 }

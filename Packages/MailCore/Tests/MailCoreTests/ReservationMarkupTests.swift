@@ -43,7 +43,7 @@ struct ReservationMarkupTests {
               {"@type": "Flight", "flightNumber": "LH232", "departureTime": "2027-03-14T12:00:00Z",
                "departureAirport": {"iataCode": "FRA"}, "arrivalAirport": {"iataCode": "FCO"}}]}
             """)
-        #expect(found.bookings.map(\.kind) == [.flight("LH687"), .flight("LH232")])
+        #expect(found.bookings.map(\.kind) == [.flight("LH 687"), .flight("LH 232")])
     }
 
     @Test func aStayReadsItsDaysAndAddressAndACheckInAction() throws {
@@ -121,6 +121,12 @@ struct ReservationMarkupTests {
         #expect(booked.bookings.map(\.identity) == [.reference("H42", .stay)])
     }
 
+    @Test(arguments: [("LY8", nil), ("LY 8", nil), ("8", "LY"), ("ly8", nil), ("8", nil)])
+    func aFlightCodeReadsTheSameHoweverItsWritten(number: String, airline: String?) {
+        let code = ReservationMarkup.flightCode(number: number, airline: airline)
+        #expect(code == (number == "8" && airline == nil ? "8" : "LY 8"))
+    }
+
     @Test func htmlWithoutMarkupHasNone() {
         let found = ReservationMarkup(
             html: "<script type=\"text/javascript\">{\"@type\": \"FlightReservation\"}</script>", readerTimeZone: rome)
@@ -139,6 +145,11 @@ struct MarkupDateTests {
         // No offset reads in the reader's time zone, an hour ahead of UTC in March.
         ("2027-03-14T09:40", "2027-03-14T08:40:00Z"),
         ("2027-03-14", "2027-03-13T23:00:00Z"),
+        // An hours-only offset, and lowercase letters.
+        ("2027-03-14T09:40:00+02", "2027-03-14T07:40:00Z"),
+        ("2027-03-14t09:40:00z", "2027-03-14T09:40:00Z"),
+        // A time the clocks skip happens the hour after.
+        ("2027-03-28T02:30", "2027-03-28T01:30:00Z"),
     ])
     func readsTheMoment(text: String, utc: String) throws {
         let date = try #require(MarkupDate(text, readerTimeZone: rome))

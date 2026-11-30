@@ -54,7 +54,9 @@ extension MailDatabase {
         try write { db in
             let watches = try Self.openWatches(in: db).filter { accounts.contains($0.thread.accountID) }
             let latest = Dictionary(
-                uniqueKeysWithValues: try Self.fetchThreads(db, query: Self.watchedThreads).map { ($0.id, $0) })
+                uniqueKeysWithValues: try Self.fetchThreads(
+                    db, sql: Self.watchedThreads.sortedListing, arguments: Self.watchedThreads.arguments
+                ).map { ($0.id, $0) })
             var fellDue: [ReplyWatch] = []
             for watch in watches {
                 switch watch.updated(latest: latest[watch.thread], now: now) {
@@ -73,9 +75,12 @@ extension MailDatabase {
         }
     }
 
-    /// When the next waiting watch falls due, for waking to remind the reader.
-    public func nextReplyDue() throws -> Date? {
-        try read { db in try Date.fetchOne(db, sql: "SELECT MIN(dueAt) FROM replyWatch") }
+    /// When the next waiting watch falls due after `now`, for waking to remind the reader. One already past waits
+    /// for its account's next sync, rather than asking for a refresh at once again and again while that fails.
+    public func nextReplyDue(after now: Date = .now) throws -> Date? {
+        try read { db in
+            try Date.fetchOne(db, sql: "SELECT MIN(dueAt) FROM replyWatch WHERE dueAt > ?", arguments: [now])
+        }
     }
 
     /// The account's threads whose latest message is from `since` on, where a message the reader just sent landed.
@@ -139,10 +144,13 @@ extension MailFollowing {
             arguments: [SystemLabel.trash, SystemLabel.spam], order: .thread)
         let selection =
             if let account = mailbox.accountID {
-                due.filtered("thread.accountID = ?", [account.rawValue])
+                // The plus keeps SQLite from walking the account's threads in date order to find a few watched ones.
+                due.filtered("+thread.accountID = ?", [account.rawValue])
             } else {
                 due.filtered("thread.accountID IN (SELECT id FROM account WHERE inFocus)")
             }
-        return followed.observe { db in try MailDatabase.fetchThreads(db, query: selection) }
+        return followed.observe { db in
+            try MailDatabase.fetchThreads(db, sql: selection.sortedListing, arguments: selection.arguments)
+        }
     }
 }

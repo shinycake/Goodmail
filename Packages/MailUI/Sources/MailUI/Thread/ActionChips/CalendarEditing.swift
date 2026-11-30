@@ -6,7 +6,9 @@ import UIKit
 /// Offers a calendar entry in the system's own event sheet, filled in, for the reader to check and add, or cancel.
 /// The sheet runs outside the app, so it needs no access to the reader's calendars, and the app never sees them.
 final class CalendarEditing: NSObject, EKEventEditViewDelegate {
-    private let store = EKEventStore()
+    /// One store for the app's life: Apple's advice, as making one is slow.
+    private static let sharedStore = EKEventStore()
+    private var store: EKEventStore { Self.sharedStore }
     /// Called once the sheet closes, however it does, so its presenter lets go of this.
     private let finished: () -> Void
 

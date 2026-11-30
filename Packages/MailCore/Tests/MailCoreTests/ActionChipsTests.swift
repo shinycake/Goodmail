@@ -14,11 +14,11 @@ struct ActionChipsTests {
 
     func found(
         bookings: [Booking] = [], parcels: [Parcel] = [], detected: [DetectedItem] = [], subject: String = "Hi",
-        isBulk: Bool = false
+        isBulk: Bool = false, sent: Date? = nil
     ) -> ActionChips.Found {
         ActionChips.Found(
             markup: ReservationMarkup(bookings: bookings, parcels: parcels), detected: detected, subject: subject,
-            isBulk: isBulk)
+            isBulk: isBulk, date: sent ?? now)
     }
 
     var flight: Booking {
@@ -49,8 +49,10 @@ struct ActionChipsTests {
 
     @Test func aTableOffersTheCalendarThenDirections() {
         let chips = ActionChips.chips(from: [found(bookings: [dinner])], now: now)
-        #expect(chips.count == 2)
-        #expect(chips.last == .directions(Place(name: "Taizu", address: "Menachem Begin 23, Tel Aviv")))
+        let entry = CalendarEntry(
+            source: .booking(.table), title: "Taizu", start: date("2027-03-15T20:00:00Z").date, end: nil,
+            isAllDay: false, timeZone: TimeZone(secondsFromGMT: 0), location: "Taizu, Menachem Begin 23, Tel Aviv")
+        #expect(chips == [.calendar(entry), .directions(Place(name: "Taizu", address: "Menachem Begin 23, Tel Aviv"))])
     }
 
     @Test func trackingComesFirstAndEachPackageOnce() {
@@ -62,10 +64,23 @@ struct ActionChipsTests {
         #expect(chips.filter { if case .track = $0 { true } else { false } }.count == 1)
     }
 
+    @Test func aPackageFromAMonthAgoIsntTracked() {
+        let old = found(parcels: [ups], detected: [.parcel(ups)], sent: now.addingTimeInterval(-31 * 24 * 3600))
+        #expect(ActionChips.chips(from: [old], now: now).isEmpty)
+        #expect(
+            ActionChips.chips(from: [found(parcels: [ups], sent: now.addingTimeInterval(-29 * 24 * 3600))], now: now)
+                == [.track(ups)])
+    }
+
     @Test func whatIsOverOrAYearAwayIsntOffered() {
         let past = Booking(kind: .event, name: "Old show", start: date("2027-03-01T20:00:00Z"))
         let far = Booking(kind: .event, name: "Far show", start: date("2028-06-01T20:00:00Z"))
         #expect(ActionChips.chips(from: [found(bookings: [past, far])], now: now).isEmpty)
+        let endsNow = Booking(
+            kind: .event, name: "Show", start: date("2027-03-10T10:00:00Z"), end: date("2027-03-10T12:00:00Z"))
+        let justWithinAYear = Booking(kind: .event, name: "Next year", start: date("2028-03-08T12:00:00Z"))
+        let chips = ActionChips.chips(from: [found(bookings: [endsNow, justWithinAYear])], now: now)
+        #expect(chips.count == 1, "what ends now is over; what starts a day inside a year is offered")
     }
 
     @Test func aStayStillUnderwayIsOffered() {
@@ -89,9 +104,27 @@ struct ActionChipsTests {
             chips.first.flatMap { if case .calendar(let entry) = $0 { entry.start } else { nil } } == moved.start?.date)
     }
 
+    @Test func aChangeToAnotherFlightUnderTheSameReferenceLeavesTheOldOneOut() {
+        let booked = Booking(
+            kind: .flight("LY 8"), name: "TLV – FCO", start: date("2027-03-14T07:40:00Z"), reference: "RXJ34P")
+        let moved = Booking(
+            kind: .flight("LY 382"), name: "TLV – FCO", start: date("2027-03-14T15:10:00Z"), reference: "RXJ34P")
+        let chips = ActionChips.chips(from: [found(bookings: [moved]), found(bookings: [booked])], now: now)
+        #expect(chips.count == 1)
+        #expect(
+            chips.first.flatMap { if case .calendar(let entry) = $0 { entry.start } else { nil } } == moved.start?.date)
+    }
+
+    @Test func aFlightWithoutItsAirportsIsTitledByItsCode() {
+        let flight = Booking(kind: .flight("LY 8"), name: "LY 8", start: date("2027-03-14T07:40:00Z"))
+        let chips = ActionChips.chips(from: [found(bookings: [flight])], now: now)
+        #expect(chips.first.flatMap { if case .calendar(let entry) = $0 { entry.title } else { nil } } == "LY 8")
+    }
+
     @Test func aCancellationUndoesTheEarlierBooking() {
         let cancellation = ActionChips.Found(
-            markup: ReservationMarkup(cancelled: [flight.identity]), detected: [], subject: "Cancelled", isBulk: false)
+            markup: ReservationMarkup(cancelled: [flight.identity]), detected: [], subject: "Cancelled", isBulk: false,
+            date: now)
         #expect(ActionChips.chips(from: [cancellation, found(bookings: [flight])], now: now).isEmpty)
         let rebooked = ActionChips.chips(from: [found(bookings: [flight]), cancellation], now: now)
         #expect(!rebooked.isEmpty, "booked again after the cancellation")
@@ -166,6 +199,7 @@ struct SubjectTests {
         ("Re: Fwd: RE[2]: Dinner Thursday", "Dinner Thursday"),
         ("FW: TR: Budget", "Budget"),
         ("תגובה: ארוחת ערב", "ארוחת ערב"),
+        ("העבר: ארוחת ערב", "ארוחת ערב"),
         ("Dinner: Thursday", "Dinner: Thursday"),
         ("Re:", "Re:"),
     ])

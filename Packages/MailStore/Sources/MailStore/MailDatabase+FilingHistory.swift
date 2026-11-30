@@ -12,7 +12,10 @@ extension MailDatabase {
         for threads: [ThreadSummary.ID], offered: [String], own: Set<String>, now: Date = .now
     ) throws -> [String] {
         let accounts = Set(threads.map(\.accountID))
-        guard accounts.count == 1, let account = accounts.first else { return [] }
+        // A big selection, as Select All, has no habit to read, and would take a query too long to ask.
+        guard threads.count <= Self.mostSuggestedFor, accounts.count == 1, let account = accounts.first else {
+            return []
+        }
         return try read { db in
             let ids = threads.map(\.threadID)
             let marks = databaseQuestionMarks(count: ids.count)
@@ -35,6 +38,8 @@ extension MailDatabase {
         }
     }
 
+    static let mostSuggestedFor = 50
+
     /// The newest filings since `since` of conversations from `senders`, or from anyone at their shared domains other
     /// than the reader's own: each user label such a conversation carries. Bounded in time, so a sender seldom seen
     /// doesn't walk the whole account.
@@ -45,10 +50,10 @@ extension MailDatabase {
         let addresses = senders.map { $0.lowercased() }
         let ownDomains = Set(own.compactMap(FilingSuggestions.sharedDomain))
         let domains = Set(addresses.compactMap(FilingSuggestions.sharedDomain)).subtracting(ownDomains)
-            .map { "%@" + $0 }
+            .map { "%@" + $0.replacing("\\", with: "\\\\").replacing("%", with: "\\%").replacing("_", with: "\\_") }
         let matches =
             ["lower(t.senderAddress) IN (\(databaseQuestionMarks(count: addresses.count)))"]
-            + domains.map { _ in "lower(t.senderAddress) LIKE ?" }
+            + domains.map { _ in #"lower(t.senderAddress) LIKE ? ESCAPE '\'"# }
         let rows = try Row.fetchAll(
             db,
             sql: """

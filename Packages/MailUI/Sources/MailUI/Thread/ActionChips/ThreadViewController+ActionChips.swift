@@ -16,6 +16,15 @@ extension ThreadViewController {
         return [actionChipsRow]
     }
 
+    /// Chips are read after the conversation shows. When the reader is already down in it, the row arriving above
+    /// would push what they read down; the offset grows by the row instead, so it stays where it was.
+    func keepPlace(below row: UIView) {
+        let atTop = scrollView.contentOffset.y <= -scrollView.adjustedContentInset.top + 1
+        guard !atTop else { return }
+        view.layoutIfNeeded()
+        scrollView.contentOffset.y += row.frame.height + stack.spacing
+    }
+
     private func perform(_ chip: ActionChip) {
         switch chip {
         case .track(let parcel):

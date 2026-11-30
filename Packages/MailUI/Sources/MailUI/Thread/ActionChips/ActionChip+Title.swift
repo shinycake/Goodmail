@@ -26,8 +26,10 @@ extension ActionChip {
         case .directions(let place):
             place.name.map {
                 String(
-                    localized: "Directions to \($0)", table: "ActionChips", bundle: .module,
-                    comment: "Chip: finds the place in Maps; the argument is its name, as a hotel's")
+                    localized: "Directions to \u{2068}\($0)\u{2069}", table: "ActionChips", bundle: .module,
+                    comment:
+                        "Chip: finds the place in Maps; the argument is its name, as a hotel's. Keep the invisible marks around it."
+                )
             }
                 ?? String(
                     localized: "Directions", table: "ActionChips", bundle: .module,

@@ -70,7 +70,7 @@ final class ActionChipsRow: UIView {
         configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .footnote)
         configuration.buttonSize = .small
         configuration.cornerStyle = .capsule
-        configuration.titleLineBreakMode = .byTruncatingTail
+        configuration.titleLineBreakMode = .byWordWrapping
         let button = ConfiguredButton(configuration: configuration)
         button.tintColor = tint
         button.accessibilityLabel = chip.accessibilityLabel

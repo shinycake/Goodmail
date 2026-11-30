@@ -213,10 +213,7 @@ private struct Node {
     private func flight(_ flight: Node) -> Booking? {
         guard let number = flight.string("flightNumber") else { return nil }
         let airline = flight.node("airline")?.string("iataCode") ?? flight.node("airline")?.string("name")
-        // Some senders write the whole flight, "LY8", as its number.
-        let code =
-            number.contains(where: \.isLetter) || airline == nil
-            ? number : "\(airline ?? "") \(number)"
+        let code = ReservationMarkup.flightCode(number: number, airline: airline)
         let departure = flight.node("departureAirport")
         let arrival = flight.node("arrivalAirport")
         let name =
@@ -232,5 +229,19 @@ private struct Node {
     private static func route(from: String?, to: String?) -> String? {
         guard let from, let to else { return nil }
         return "\(from) – \(to)"
+    }
+}
+
+extension ReservationMarkup {
+    /// "LY 8", however the sender writes it: some write the whole flight, "LY8" or "LY 8", as its number, so one flight
+    /// from two senders is one booking.
+    static func flightCode(number: String, airline: String?) -> String {
+        let number = number.trimmingCharacters(in: .whitespaces)
+        if let whole = number.wholeMatch(of: /([A-Za-z0-9]{2})\s*(\d{1,4}[A-Za-z]?)/),
+            whole.output.1.contains(where: \.isLetter)
+        {
+            return "\(whole.output.1.uppercased()) \(whole.output.2.uppercased())"
+        }
+        return airline.map { "\($0) \(number)" } ?? number
     }
 }

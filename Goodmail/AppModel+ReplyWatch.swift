@@ -12,29 +12,30 @@ extension AppModel {
     private static let sentLanded: TimeInterval = 15 * 60
 
     /// Watches each of `sent`, just synced, in the conversation it landed in, replacing what was watched there: the
-    /// reader wrote again. One whose conversation isn't found yet isn't watched, and none is with reminders off.
+    /// reader wrote again. One whose conversation isn't found yet isn't watched, and none is with reminders off. Each
+    /// new conversation is one message's, and the last message sent in a conversation decides its watch.
     func watchForReplies(to sent: [Draft], from id: AccountID) async {
         guard let wait = ReplyReminderChoices.wait else { return }
         let own = ReplyWatch.ownAddresses(accounts)
         let since = Date.now.addingTimeInterval(-Self.sentLanded)
         do {
             try await database.offMain { database in
-                let recent = try database.threads(of: id, since: since)
-                var started: [ReplyWatch] = []
-                var ended: [ThreadSummary.ID] = []
+                var unclaimed = try database.threads(of: id, since: since)
+                var watches: [ThreadSummary.ID: ReplyWatch?] = [:]
                 for draft in sent {
-                    guard let thread = ReplyWatch.thread(of: draft, among: recent, own: own) else { continue }
-                    let expectation = ReplyExpectation(newWords: draft.body.text)
-                    if let watch = ReplyWatch.started(
-                        by: draft, in: thread.id, at: thread.date, expectation: expectation, own: own, wait: wait)
-                    {
-                        started.append(watch)
-                    } else {
-                        ended.append(thread.id)
+                    let words = ReplyText(body: draft.body).text
+                    guard let thread = ReplyWatch.thread(of: draft, words: words, among: unclaimed, own: own) else {
+                        continue
                     }
+                    if draft.threadID == nil { unclaimed.removeAll { $0.id == thread.id } }
+                    // `nil` is kept, not removed: this message ends the conversation's watch.
+                    let watch = ReplyWatch.started(
+                        by: draft, in: thread.id, at: thread.date, expectation: ReplyExpectation(newWords: words),
+                        own: own, wait: wait)
+                    watches.updateValue(watch, forKey: thread.id)
                 }
-                try database.endReplyWatches(ended)
-                try database.startReplyWatches(started)
+                try database.endReplyWatches(watches.filter { $0.value == nil }.map(\.key))
+                try database.startReplyWatches(watches.values.compactMap(\.self))
             }
         } catch {
             Self.replyLog.error("Couldn't watch sent mail for replies: \(error, privacy: .private)")
@@ -55,6 +56,22 @@ extension AppModel {
             }
         } catch {
             Self.replyLog.error("Couldn't check sent mail for replies: \(error, privacy: .private)")
+        }
+    }
+
+    /// Ends every watch as soon as the reader turns reminders off, so No reply yet leaves the Inbox then, not at the
+    /// next sync. Runs until the calling task is cancelled.
+    func endReplyWatchesWhenTurnedOff() async {
+        var wasOn = ReplyReminderChoices.wait != nil
+        for await _ in NotificationCenter.default.notifications(named: UserDefaults.didChangeNotification) {
+            let isOn = ReplyReminderChoices.wait != nil
+            defer { wasOn = isOn }
+            guard wasOn, !isOn else { continue }
+            do {
+                try await database.offMain { try $0.endAllReplyWatches() }
+            } catch {
+                Self.replyLog.error("Couldn't end the reply reminders: \(error, privacy: .private)")
+            }
         }
     }
 

@@ -9,15 +9,35 @@ public enum ReplyExpectation: Equatable, Sendable {
     case notExpected
     case unclear
 
-    /// Reads the message's new words (`ReplyText.text`), without links, whose `?` starts a query, not a question.
+    /// Reads the message's new words (`ReplyText.text`), without links, whose `?` starts a query, not a question, and
+    /// without the sign-offs that offer help rather than ask for it ("Let me know if you need anything").
     public init(newWords: String) {
-        let words = newWords.replacing(/https?:\/\/\S+/, with: "").lowercased()
-        if words.contains("?") || Self.asks.contains(where: words.contains) {
+        var words = newWords.lowercased()
+            .replacing(/(?:https?:\/\/|www\.)\S+/, with: "")
+            .replacing(/\S+\.[a-z]{2,}\/\S*/, with: "")
+        for signOff in Self.signOffs { words = words.replacing(signOff, with: "") }
+        if words.contains("?") || Self.asks.contains(where: { Self.says($0, in: words) }) {
             self = .expected
-        } else if words.count < 160, Self.closes.contains(where: words.contains) {
+        } else if words.count < 160, Self.closes.contains(where: { Self.says($0, in: words) }) {
             self = .notExpected
         } else {
             self = .unclear
+        }
+    }
+
+    /// Whether `words` says `phrase` as words of its own: "can you" isn't in "scan your". A phrase that ends in a
+    /// Hebrew prefix letter ("תוכל ל") runs into the next word, and one may follow "ו" or "ש" ("ותעדכן").
+    private static func says(_ phrase: String, in words: String) -> Bool {
+        let runsOn = phrase.dropLast().last == " "
+        return words.ranges(of: phrase).contains { range in
+            var start = range.lowerBound
+            if start > words.startIndex, "וש".contains(words[words.index(before: start)]) {
+                start = words.index(before: start)
+            }
+            let startsWord = start == words.startIndex || !words[words.index(before: start)].isLetter
+            let endsWord = runsOn || range.upperBound == words.endIndex || !words[range.upperBound].isLetter
+            let negated = words[..<range.lowerBound].hasSuffix("אי ")
+            return startsWord && endsWord && !negated
         }
     }
 
@@ -32,4 +52,10 @@ public enum ReplyExpectation: Equatable, Sendable {
 
     /// Phrases that close an exchange.
     private static let closes = ["thanks", "thank you", "got it", "sounds good", "תודה", "מעולה", "סגור"]
+
+    /// Offers of more help that end a message without asking anything.
+    private static let signOffs = [
+        "let me know if you need", "let me know if you have any questions", "let me know if there's anything",
+        "let me know if anything", "אם תצטרך משהו", "אם תצטרכי משהו", "אם צריך משהו",
+    ]
 }

@@ -7,7 +7,7 @@ public enum Subject {
     public static func withoutPrefixes(_ subject: String) -> String {
         let trimmed = subject.trimmingCharacters(in: .whitespacesAndNewlines)
         let topic = trimmed.replacing(
-            /^(?i)(?:\s*(?:re|fwd?|aw|wg|sv|tr|השב|תגובה|הועבר)\s*(?:\[\d+\])?\s*:\s*)+/, with: "")
+            /^(?i)(?:\s*(?:re|fwd?|aw|wg|sv|tr|השב|תגובה|הועבר|העבר)\s*(?:\[\d+\])?\s*:\s*)+/, with: "")
         return topic.isEmpty ? trimmed : topic
     }
 }
