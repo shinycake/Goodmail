@@ -1,9 +1,11 @@
 # TestFlight and the public beta
 
-Every build goes to two TestFlight groups:
+Every build, iOS and Mac, goes to three TestFlight groups:
 
 - **Internal** has access to all builds, so its testers get each one as soon as Apple finishes processing it.
-- **Apple Review** is the external group behind the public link, https://testflight.apple.com/join/JQPaJxgK. External builds need Beta App Review, so `scripts/public-beta` adds each new build to this group and submits it. The public link always offers the newest build that Apple has approved.
+- **Beta** and **Apple Review** are the external groups behind the two public links, https://testflight.apple.com/join/71W8nYnp and https://testflight.apple.com/join/JQPaJxgK. Apple has no setting that gives an external group every build, and external builds need Beta App Review, so `scripts/public-beta` adds each new build to both groups and submits it. Both links always offer the newest build that Apple has approved.
+
+To put builds on another external group, add its ID to `GROUP_IDS` in `scripts/public-beta`. `asc testflight groups list --app 6834185190` lists the groups and their IDs.
 
 ## Uploading a build
 
@@ -37,7 +39,7 @@ No build should reach TestFlight any other way. If one does, from Xcode's Organi
 
 1. waits until the build has finished processing,
 2. sets the build's What to Test notes in English,
-3. adds the build to the Apple Review group,
+3. adds the build to the Beta and Apple Review groups,
 4. submits the build for Beta App Review, unless it already has a submission.
 
 Running it twice for the same build does nothing new, so you can rerun it after any failure. App Store Connect's API sometimes times out, so the script tries the publish three times, a minute or two apart, before it gives up. It names the group by its ID, so a slow group list can't stop it.
@@ -46,7 +48,7 @@ The What to Test notes open with one line about the app. Then they list the comm
 
 ## When a review is still pending
 
-If Apple refuses the submission while an older build is still waiting for review or in review, the new build stays in the group without a submission. The script says which build Apple is still reviewing and exits with status 3. Once that review clears, run `scripts/public-beta` with no arguments and it submits the newest build.
+Apple reviews one build per platform at a time. If it refuses the submission while an older build is still waiting for review or in review, the new build stays in the groups without a submission, and the script checks again every five minutes and submits as soon as that review clears. `scripts/testflight` runs the iOS and Mac submissions side by side, so one platform's wait doesn't hold up the other. If the older review still hasn't cleared after two hours, the script says which build Apple is still reviewing and exits with status 3. Once that review clears, run `scripts/public-beta` with no arguments and it submits the newest build.
 
 After the first build of a version is approved, Apple usually approves later builds of the same version within minutes, so this rarely lasts long.
 

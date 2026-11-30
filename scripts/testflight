@@ -2,8 +2,8 @@
 # Archive signed Release builds for iOS and the Mac (Mac Catalyst), upload both to TestFlight with one build number,
 # and put each on the public beta.
 # The "Internal" TestFlight group has access to all builds, so its testers get each build once Apple processes it.
-# scripts/public-beta then adds the build to the external "Apple Review" group and submits it for Beta App Review,
-# so the public link always offers the newest build (docs/setup/testflight.md).
+# scripts/public-beta then adds the build to the external "Beta" and "Apple Review" groups and submits it for Beta
+# App Review, so both public links always offer the newest build (docs/setup/testflight.md).
 #
 # Needs `asc` authenticated with an App Store Connect API key (`asc auth status`), and that key's .p8 file on disk,
 # so xcodebuild's automatic signing uses the key instead of an Apple ID signed in to Xcode (docs/setup/testflight.md).
@@ -63,8 +63,11 @@ asc builds upload --app "$APP_ID" --pkg "$BUILD_DIR/mac-export/Goodmail.pkg" --v
 git tag -f "testflight/$build_number" HEAD
 git push --quiet --force origin "refs/tags/testflight/$build_number" || echo "warning: could not push tag testflight/$build_number" >&2
 
-# Each platform goes on the public beta even when the other can't yet (exit 3: Apple is still reviewing an older build).
+# Both platforms go on the public beta at once, since either may wait for Apple to finish reviewing an older
+# build, and each gets there even when the other can't (exit 3: that review still hasn't cleared).
+scripts/public-beta "$build_number" IOS & ios_beta=$!
+scripts/public-beta "$build_number" MAC_OS & mac_beta=$!
 status=0
-scripts/public-beta "$build_number" IOS || status=$?
-scripts/public-beta "$build_number" MAC_OS || { mac_status=$?; ((status != 0)) || status=$mac_status; }
+wait "$ios_beta" || status=$?
+wait "$mac_beta" || { mac_status=$?; ((status != 0)) || status=$mac_status; }
 exit "$status"
