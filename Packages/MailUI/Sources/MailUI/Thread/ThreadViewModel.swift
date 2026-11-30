@@ -81,6 +81,8 @@ public final class ThreadViewModel {
     @ObservationIgnored let smartSnooze: SmartSnooze?
     /// Says what a long conversation's new messages said, for the catch-up card; `nil` with Catch Up off.
     @ObservationIgnored let catchUpReader: (any CatchUpReader)?
+    /// Says which times the messages name are the reader's events, for the calendar chip; `nil` leaves it to the rules.
+    @ObservationIgnored private let eventReader: (any EventReader)?
     /// Where the catch-up card stands: waiting for the messages that say what came since the reader last read the
     /// conversation, or decided (`ThreadViewModel+CatchUp`).
     var catchUpState: CatchUpState
@@ -114,11 +116,13 @@ public final class ThreadViewModel {
         layout: ConversationLayout = Preferences.conversationLayout,
         imageTrust: ImageTrustRules = ImageTrustRules(),
         smartSnooze: SmartSnooze? = nil,
-        catchUpReader: (any CatchUpReader)? = nil
+        catchUpReader: (any CatchUpReader)? = nil,
+        eventReader: (any EventReader)? = nil
     ) {
         self.imageTrust = imageTrust
         self.smartSnooze = smartSnooze
         self.catchUpReader = catchUpReader
+        self.eventReader = eventReader
         owesReadMark = thread.isUnread
         // Only an unread conversation can catch up; reading it waits for the card's decision (`markOpenedIfOwed`).
         catchUpState = catchUpReader != nil && thread.isUnread ? .waitingForMessages : .decided(.hidden)
@@ -258,17 +262,25 @@ public final class ThreadViewModel {
         self.replies = replies
     }
 
-    /// Works out the chips off the main actor, only when a message or its body changed.
-    /// Works out the chips for each change to the messages or their bodies, until `messages` ends.
+    /// Works out the chips off the main actor for each change to the messages or their bodies, until `messages` ends.
+    /// What markup and the detectors find shows at once; a calendar chip for a time the words name joins it once
+    /// `eventReader` has said it is an event, which the model takes a moment to. Meanwhile the event shown before
+    /// stays if its time is still in the messages, so a body loading doesn't blink it away.
     private func followActionChips(_ messages: AsyncStream<[Message]>) async {
+        var shown: CalendarEntry?
         for await messages in messages {
             let source = ChipsSource.of(messages)
             guard source != chipsSource else { continue }
-            let chips = await ActionChips.find(in: messages, timeZone: calendar.timeZone, now: now())
+            let found = await ActionChips.read(messages, timeZone: calendar.timeZone)
             // A read cut short by leaving the thread says nothing, and is tried again on the next visit.
             if Task.isCancelled { return }
             chipsSource = source
-            actionChips = chips
+            let now = now()
+            let kept = shown.flatMap { entry in ActionChips.names(entry.start, in: found) ? entry : nil }
+            actionChips = ActionChips.chips(from: found, mentioned: kept, now: now)
+            shown = await ActionChips.mentioned(in: found, reader: eventReader, now: now)
+            if Task.isCancelled { return }
+            if shown != kept { actionChips = ActionChips.chips(from: found, mentioned: shown, now: now) }
         }
     }
 

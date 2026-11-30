@@ -130,44 +130,14 @@ struct ActionChipsTests {
         #expect(!rebooked.isEmpty, "booked again after the cancellation")
     }
 
-    @Test func aTimeInPersonalMailIsOfferedOnceUnderItsSubject() {
+    @Test func aMentionedEventJoinsTheRowOnlyWithoutABooking() {
         let tuesday = ISO8601DateFormatter().date(from: "2027-03-16T15:00:00Z")!
-        let wednesday = ISO8601DateFormatter().date(from: "2027-03-17T15:00:00Z")!
-        let chips = ActionChips.chips(
-            from: [
-                found(
-                    detected: [
-                        .event(start: tuesday, end: nil, isAllDay: false),
-                        .event(start: wednesday, end: nil, isAllDay: false),
-                    ],
-                    subject: "Re: Fwd: Coffee next week")
-            ], now: now)
-        #expect(
-            chips == [
-                .calendar(
-                    CalendarEntry(
-                        source: .mentioned, title: "Coffee next week", start: tuesday, end: nil, isAllDay: false,
-                        timeZone: nil, location: nil))
-            ])
-    }
-
-    @Test func aNewslettersTimesAndPastTimesArentOffered() {
-        let friday = ISO8601DateFormatter().date(from: "2027-03-12T23:00:00Z")!
-        let yesterday = ISO8601DateFormatter().date(from: "2027-03-09T10:00:00Z")!
-        #expect(
-            ActionChips.chips(
-                from: [
-                    found(detected: [.event(start: friday, end: nil, isAllDay: false)], isBulk: true),
-                    found(detected: [.event(start: yesterday, end: nil, isAllDay: false)]),
-                ], now: now
-            ).isEmpty)
-    }
-
-    @Test func aBookingTakesThePlaceOfAMentionedTime() {
-        let tuesday = ISO8601DateFormatter().date(from: "2027-03-16T15:00:00Z")!
-        let chips = ActionChips.chips(
-            from: [found(bookings: [dinner], detected: [.event(start: tuesday, end: nil, isAllDay: false)])], now: now)
-        #expect(!chips.contains { if case .calendar(let entry) = $0 { entry.source == .mentioned } else { false } })
+        let coffee = CalendarEntry(
+            source: .mentioned, title: "Coffee", start: tuesday, end: nil, isAllDay: false, timeZone: nil,
+            location: nil)
+        #expect(ActionChips.chips(from: [found()], mentioned: coffee, now: now) == [.calendar(coffee)])
+        let booked = ActionChips.chips(from: [found(bookings: [dinner])], mentioned: coffee, now: now)
+        #expect(!booked.contains(.calendar(coffee)))
     }
 
     @Test func theRowHoldsAtMostFour() {
@@ -184,7 +154,8 @@ struct ActionChipsTests {
             id: Message.ID(accountID: AccountID(rawValue: "a"), messageID: "1"), threadID: "t",
             from: Contact(name: "Tickets", address: "tickets@example.com"), subject: "Your tickets",
             date: now.addingTimeInterval(-3600), body: MessageBody(html: html))
-        let chips = await ActionChips.find(in: [message], timeZone: TimeZone(secondsFromGMT: 0)!, now: now)
+        let found = await ActionChips.read([message], timeZone: TimeZone(secondsFromGMT: 0)!)
+        let chips = ActionChips.chips(from: found, now: now)
         guard case .calendar(let entry) = chips.first else {
             Issue.record("Expected a calendar chip, got \(chips)")
             return

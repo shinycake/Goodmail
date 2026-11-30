@@ -12,7 +12,7 @@
 
         func events(in text: String) async -> [Date] {
             await DetectedItem.detect(in: text, documentDate: sent, timeZone: israel).compactMap {
-                if case .event(let start, _, _) = $0 { start } else { nil }
+                if case .time(let time) = $0 { time.start } else { nil }
             }
         }
 

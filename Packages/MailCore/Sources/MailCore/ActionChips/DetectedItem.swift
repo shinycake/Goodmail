@@ -9,8 +9,8 @@ public import Foundation
 public enum DetectedItem: Hashable, Sendable {
     /// A package's tracking number, with the carrier's page for it.
     case parcel(Parcel)
-    /// A date and time the words name, such as "Tuesday at 3 PM".
-    case event(start: Date, end: Date?, isAllDay: Bool)
+    /// A date and time the words name, such as "Tuesday at 3 PM", which may or may not be an event.
+    case time(MentionedTime)
 }
 
 extension DetectedItem {
@@ -44,12 +44,18 @@ extension DetectedItem {
                         !DetectedTime.readsAnHourAsADay(calendar.component(.day, from: detected), in: matched),
                         !DetectedTime.readsANumberAsAWeekday(matched, after: before)
                     else { continue }
+                    let excerpt = match.range.map { MentionedTime.excerpt(of: text, around: $0) } ?? ""
+                    let sentence = match.range.map { MentionedTime.sentence(of: text, around: $0) } ?? ""
                     // A day has no clock time to check. A moved start moves the end with it.
                     if event.allDay {
-                        found.append(.event(start: detected, end: event.endDate, isAllDay: true))
+                        found.append(
+                            .time(
+                                MentionedTime(
+                                    start: detected, end: event.endDate, isAllDay: true, excerpt: excerpt,
+                                    sentence: sentence)))
                     } else if let start = DetectedTime.checked(detected, against: words, in: timeZone) {
                         let end = event.endDate?.addingTimeInterval(start.timeIntervalSince(detected))
-                        found.append(.event(start: start, end: end, isAllDay: false))
+                        found.append(.time(MentionedTime(start: start, end: end, excerpt: excerpt, sentence: sentence)))
                     }
                 default:
                     continue

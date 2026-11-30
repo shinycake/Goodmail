@@ -1,9 +1,9 @@
 public import Foundation
 
 /// The chips a conversation offers, from what its newest messages' markup describes and what the detectors find in
-/// their new words. Markup is trusted for what it names; a detected time is offered only from personal mail, once, and
-/// only when no booking already offers the calendar, since a newsletter's "sale ends Friday" isn't the reader's plan.
-/// Nothing that's over is offered, nor anything a year or more away.
+/// their new words. Markup is trusted for what it names; a detected time is offered only when it is the reader's
+/// event (`MentionedEvents`), once, and only when no booking already offers the calendar. Nothing that's over is
+/// offered, nor anything a year or more away.
 public enum ActionChips {
     /// At most this many, so the row stays one glance.
     public static let limit = 4
@@ -18,15 +18,24 @@ public enum ActionChips {
         public let detected: [DetectedItem]
         /// The message's subject, which names a time its words mention.
         public let subject: String
+        /// Who wrote it, as the message names them.
+        public let sender: String
+        /// Its new words, without what it quotes, which say what its times are.
+        public let text: String
         /// Whether it came from a mailing list, whose times aren't the reader's own.
         public let isBulk: Bool
         /// When it was sent: a package it tracks has arrived long since.
         public let date: Date
 
-        public init(markup: ReservationMarkup, detected: [DetectedItem], subject: String, isBulk: Bool, date: Date) {
+        public init(
+            markup: ReservationMarkup, detected: [DetectedItem], subject: String, sender: String = "",
+            text: String = "", isBulk: Bool, date: Date
+        ) {
             self.markup = markup
             self.detected = detected
             self.subject = subject
+            self.sender = sender
+            self.text = text
             self.isBulk = isBulk
             self.date = date
         }
@@ -34,32 +43,44 @@ public enum ActionChips {
 
     /// Reads the conversation's newest messages, off the caller's actor, since parsing and detection take a while.
     @concurrent
-    public static func find(in messages: [Message], timeZone: TimeZone, now: Date) async -> [ActionChip] {
+    public static func read(_ messages: [Message], timeZone: TimeZone) async -> [Found] {
         var found: [Found] = []
         for message in messages.sorted(by: { $0.date > $1.date }).prefix(readMessages) {
             if Task.isCancelled { return [] }
             let markup = message.body.markup.map { ReservationMarkup(html: $0, readerTimeZone: timeZone) }
-            let detected = await DetectedItem.detect(
-                in: ReplyText(body: message.body).text, documentDate: message.date, timeZone: timeZone)
+            let text = ReplyText(body: message.body).text
+            let detected = await DetectedItem.detect(in: text, documentDate: message.date, timeZone: timeZone)
             found.append(
                 Found(
                     markup: markup ?? ReservationMarkup(), detected: detected, subject: message.subject,
-                    isBulk: message.unsubscribe != nil, date: message.date))
+                    sender: message.from.displayName, text: text, isBulk: message.unsubscribe != nil,
+                    date: message.date))
         }
-        return chips(from: found, now: now)
+        return found
+    }
+
+    /// The event a time in the newest personal messages names, when no booking already offers the calendar. Off the
+    /// caller's actor, since the rules read every time's words and the reader may take a while.
+    @concurrent
+    public static func mentioned(in found: [Found], reader: (any EventReader)?, now: Date) async -> CalendarEntry? {
+        guard bookings(in: found, now: now).isEmpty else { return nil }
+        return await MentionedEvents.entry(in: found, reader: reader, now: now, horizon: horizon(from: now))
+    }
+
+    /// Whether a personal message among `found` still names `start`, so an event offered for it still stands.
+    public static func names(_ start: Date, in found: [Found]) -> Bool {
+        found.contains { message in
+            !message.isBulk
+                && message.detected.contains { item in
+                    if case .time(let time) = item { time.start == start } else { false }
+                }
+        }
     }
 
     /// The chips, newest message first: tracking, check-in, calendar, then directions, each offered once.
-    public static func chips(from found: [Found], now: Date) -> [ActionChip] {
-        let horizon = now.addingTimeInterval(365 * 24 * 3600)
-        func upcoming(_ booking: Booking) -> Bool {
-            guard let start = booking.start else { return false }
-            let last = booking.end ?? start
-            // A day without a time lasts all of it.
-            let over = last.isAllDay ? last.date.addingTimeInterval(24 * 3600) : last.date
-            return over > now && start.date < horizon
-        }
-        let bookings = latest(found.map(\.markup)).filter(upcoming)
+    /// `mentioned` is the event `mentioned(in:reader:now:)` found, offered when no booking offers the calendar.
+    public static func chips(from found: [Found], mentioned: CalendarEntry? = nil, now: Date) -> [ActionChip] {
+        let bookings = bookings(in: found, now: now)
         let shipping = found.filter { now.timeIntervalSince($0.date) < parcelLasts }
         var parcels = shipping.flatMap(\.markup.parcels)
         for case .parcel(let parcel) in shipping.flatMap(\.detected) { parcels.append(parcel) }
@@ -78,13 +99,26 @@ public enum ActionChips {
         for booking in bookings {
             if let entry = entry(for: booking) { add(.calendar(entry)) }
         }
-        if bookings.isEmpty, let mentioned = mentionedEntry(in: found, now: now, horizon: horizon) {
-            add(.calendar(mentioned))
-        }
+        if bookings.isEmpty, let mentioned { add(.calendar(mentioned)) }
         for booking in bookings {
             if let place = booking.place, place.query != nil, booking.kind.isPlace { add(.directions(place)) }
         }
         return Array(chips.prefix(limit))
+    }
+
+    /// The furthest ahead anything is offered.
+    static func horizon(from now: Date) -> Date { now.addingTimeInterval(365 * 24 * 3600) }
+
+    /// The bookings still to come, each as its newest message describes it.
+    static func bookings(in found: [Found], now: Date) -> [Booking] {
+        let horizon = horizon(from: now)
+        return latest(found.map(\.markup)).filter { booking in
+            guard let start = booking.start else { return false }
+            let last = booking.end ?? start
+            // A day without a time lasts all of it.
+            let over = last.isAllDay ? last.date.addingTimeInterval(24 * 3600) : last.date
+            return over > now && start.date < horizon
+        }
     }
 
     /// Each booking as its newest message describes it, newest first, leaving out what a newer message cancelled:
@@ -119,18 +153,6 @@ public enum ActionChips {
         return CalendarEntry(
             source: .booking(booking.kind), title: title, start: start.date, end: booking.end?.date,
             isAllDay: start.isAllDay, timeZone: start.timeZone, location: location.isEmpty ? nil : location)
-    }
-
-    /// The first upcoming time a personal message's words name, titled by its subject.
-    private static func mentionedEntry(in found: [Found], now: Date, horizon: Date) -> CalendarEntry? {
-        for message in found where !message.isBulk {
-            for case .event(let start, let end, let isAllDay) in message.detected where start > now && start < horizon {
-                return CalendarEntry(
-                    source: .mentioned, title: Subject.withoutPrefixes(message.subject), start: start, end: end,
-                    isAllDay: isAllDay, timeZone: nil, location: nil)
-            }
-        }
-        return nil
     }
 }
 

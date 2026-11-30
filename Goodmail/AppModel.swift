@@ -57,6 +57,8 @@ final class AppModel {
     let gists: GistMaker
     /// Says what a long conversation's new messages said, for the catch-up card.
     let catchUpReader: any CatchUpReader
+    /// Says which times a conversation names are the reader's events, for the calendar chip.
+    let eventReader: any EventReader
     /// Search by meaning's words for a search (`RelatedSearch`).
     let queryWidener: any QueryWidener
     /// Apply Rules, Block Sender and VIPs, for every window (ADR-038).
@@ -135,6 +137,7 @@ final class AppModel {
         let sense = SenseEngine()
         smartSnooze = Self.makeSmartSnooze(engine: sense)
         catchUpReader = Self.makeCatchUpReader(engine: sense)
+        eventReader = ModelEventReader(engine: sense)
         queryWidener = Self.makeQueryWidener(engine: sense)
         let gists = Self.makeGists(database: database, engine: sense)
         self.gists = gists

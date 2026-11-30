@@ -345,7 +345,8 @@ final class SceneCoordinator: NSObject {
             placed: { [weak self] in self?.navigator.send(.placed(id, inMailbox: $0)) },
             attachmentsDirectory: model.attachmentsDirectory,
             smartSnooze: model.smartSnooze,
-            catchUpReader: CatchUpChoice.isOn ? model.catchUpReader : nil
+            catchUpReader: CatchUpChoice.isOn ? model.catchUpReader : nil,
+            eventReader: model.eventReader
         )
         let unsubscriber = model.listUnsubscriber
         let unsubscribeOffer = UnsubscribeOffer(
