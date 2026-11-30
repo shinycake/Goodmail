@@ -223,10 +223,10 @@ extension MailDatabase: ThreadFetchStore {
                     db,
                     sql: """
                         SELECT t.id FROM thread t
-                        WHERE t.accountID = ? AND t.id IN (\(databaseQuestionMarks(count: threads.count)))
+                        WHERE t.accountID = ? AND t.id IN (\(BoundList.values))
                             AND \(Self.lacksBodies)
                         """,
-                    arguments: StatementArguments([account.rawValue] + threads.map(\.threadID))
+                    arguments: [account.rawValue, try BoundList.argument(threads.map(\.threadID))]
                 ).map { ThreadSummary.ID(accountID: account, threadID: $0) }
             }
         }

@@ -71,7 +71,7 @@ final class NoStore: MailCommands.Store, @unchecked Sendable {
     func setSavedCopy(_ copy: Message.ID?, of draft: Draft.ID) throws {}
     func sender(for account: AccountID) throws -> Contact { Contact(name: nil, address: "") }
     func enqueue(_ intents: [OutboxIntent], account: AccountID) throws -> [String: Set<String>] { [:] }
-    func pendingIntents(for account: AccountID) throws -> [OutboxIntent] { [] }
+    func nextPendingIntent(for account: AccountID) throws -> OutboxIntent? { nil }
     func markSent(_ id: OutboxIntent.ID, at date: Date) throws {}
     func removeIntent(_ id: OutboxIntent.ID) throws {}
     func snoozes(of threads: [ThreadSummary.ID]) throws -> [ThreadSummary.ID: SnoozeState] { [:] }

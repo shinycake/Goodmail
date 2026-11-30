@@ -38,7 +38,7 @@ MailCore, GmailProvider, IMAPProvider, OutlookProvider, MailStore, MailWrist, Ma
 - MailCore, GmailProvider and OutlookProvider import `FoundationNetworking` for `URLSession`. MailCore's PKCE falls back to a small SHA-256, because CryptoKit doesn't exist on Linux.
 - IMAPProvider's transport is a URLSession stream task, which FoundationNetworking on Linux lacks. Its IMAP and SMTP code talks to a `MailTransport`, which the tests replay transcripts through, so it builds and tests on Linux without the transport.
 - MailWrist's `WristChannel` exists only where WatchConnectivity does. The snapshot and the watch's view models are plain Foundation and Observation, and those are what the tests cover.
-- `ChangeSignal` uses Darwin notifications between processes. On Linux it signals within the process only, which is what the tests exercise.
+- `ChangeSignal` uses Darwin notifications between processes. On Linux it signals within the process only, which is what the tests exercise. Both reach only the databases on the sender's file, by a name made the same way on each (`ChangeSignal.Name`).
 - FieldDiagnostics reads MetricKit, and logs with OSLog, only where they exist. Its summaries, archive and retention are plain Foundation, and those are what the tests cover.
 
 A new Apple-only import in these packages breaks the Linux tests in `scripts/check`, which catches the regression in a cloud session.

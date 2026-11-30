@@ -100,7 +100,7 @@ extension MailFollowing {
     /// Snoozed threads, in every account, soonest to wake first, each with when it wakes. Emits now and after every
     /// change.
     public func snoozedThreads() -> AsyncThrowingStream<[SnoozedThread], any Error> {
-        followed.observe { db in
+        followed.observe(reading: [.snooze, .thread, .threadLabel]) { db in
             let wakeTimes = try Row.fetchAll(
                 db,
                 sql: "SELECT accountID, threadID, wakeAt, keeper FROM snooze WHERE wakeAt IS NOT NULL ORDER BY wakeAt")
@@ -116,7 +116,7 @@ extension MailFollowing {
     /// Threads put back in the Inbox by their snooze, in every account, each with when it woke. Emits now and after
     /// every change.
     public func wokenThreads() -> AsyncThrowingStream<[ThreadSummary.ID: Date], any Error> {
-        followed.observe { db in
+        followed.observe(reading: [.snooze]) { db in
             let rows = try Row.fetchAll(
                 db, sql: "SELECT accountID, threadID, wokeAt FROM snooze WHERE wokeAt IS NOT NULL")
             return Dictionary(
