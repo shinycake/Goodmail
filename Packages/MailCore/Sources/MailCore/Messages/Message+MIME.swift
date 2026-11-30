@@ -2,15 +2,17 @@ public import Foundation
 
 extension Message {
     /// A message read from its MIME tree: its people, subject and threading headers from the top-level headers,
-    /// how to leave its mailing list, and its body and attachments as `MIMEPart.content()` picks them. What a provider keeps outside the message,
-    /// its date, snippet and labels, comes in alongside.
+    /// how to leave its mailing list (`Unsubscribe.of`), and its body and attachments as `MIMEPart.content()` picks
+    /// them. What a provider keeps outside the message, its date, snippet and labels, comes in alongside.
     public init(id: ID, threadID: String, mime: MIMEPart, date: Date, snippet: String, labelIDs: Set<String>) {
         let content = mime.content()
         func header(_ name: String) -> String { mime.header(name) ?? "" }
+        let from = Contact(parsing: header("From"))
+        let references = Self.references(references: header("References"), inReplyTo: header("In-Reply-To"))
         self.init(
             id: id,
             threadID: threadID,
-            from: Contact(parsing: header("From")),
+            from: from,
             to: Contact.list(parsing: header("To")),
             cc: Contact.list(parsing: header("Cc")),
             // A service's copy of a sent message may keep its Bcc header too, but only a draft is shown it again.
@@ -23,10 +25,9 @@ extension Message {
             body: content.body,
             attachments: content.attachments,
             internetMessageID: Self.messageIDs(in: header("Message-ID")).first,
-            references: Self.references(references: header("References"), inReplyTo: header("In-Reply-To")),
-            unsubscribe: mime.header("List-Unsubscribe").flatMap {
-                Unsubscribe(listUnsubscribe: $0, post: mime.header("List-Unsubscribe-Post"))
-            }
+            references: references,
+            unsubscribe: Unsubscribe.of(
+                mime, html: content.body.html, sender: from.address, startsThread: references.isEmpty)
         )
     }
 
