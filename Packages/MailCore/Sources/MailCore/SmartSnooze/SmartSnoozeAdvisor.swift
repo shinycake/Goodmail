@@ -45,6 +45,12 @@ public final class SmartSnoozeAdvisor: Sendable {
         state.withLock { $0.kept[key] }
     }
 
+    /// The detector's reading of `email` alone, neither kept nor shared: it is quick, and a model's reading would
+    /// replace it.
+    public func detectedReading(for email: SnoozeContext) async -> SnoozeReading {
+        await reader.detected(email)
+    }
+
     /// How many callers wait for the reading of `key` with `reach`, for tests to know they've all joined.
     public func waiting(for key: SnoozeContext.Key, reach: SnoozeReach) -> Int {
         state.withLock { state in

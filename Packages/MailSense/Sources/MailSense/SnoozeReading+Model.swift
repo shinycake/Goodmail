@@ -40,6 +40,10 @@ public struct ModelSnoozeReader: SnoozeReader {
         }
     }
 
+    public func detected(_ email: SnoozeContext) async -> SnoozeReading {
+        .detected(await SnoozeCandidates.find(in: email))
+    }
+
     /// Whether no later reading could do better than the detector: the model declined the email, or it is in a
     /// language, too long or on a device that no model this reading may use can take, and no wider reach could. Every
     /// other failure passes: the model loads, a limit resets, the network comes back, the person turns it on.

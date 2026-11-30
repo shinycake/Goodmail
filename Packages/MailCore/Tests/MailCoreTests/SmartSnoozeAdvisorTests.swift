@@ -48,6 +48,10 @@ struct SmartSnoozeAdvisorTests {
             return isProvisional ? .provisional(reading(for: email)) : .final(reading(for: email))
         }
 
+        func detected(_ email: SnoozeContext) async -> SnoozeReading {
+            reading(for: email)
+        }
+
         func reading(for email: SnoozeContext) -> SnoozeReading {
             .detected([SnoozeCandidate(start: email.sent, excerpt: email.subject)])
         }
@@ -90,6 +94,15 @@ struct SmartSnoozeAdvisorTests {
         #expect(a == reader.reading(for: flight))
         #expect(b == a)
         #expect(reader.started == [flight.key])
+    }
+
+    @Test func theDatesAloneNeitherStartAModelNorAreKept() async {
+        let reader = GatedReader()
+        let advisor = SmartSnoozeAdvisor(reader: reader)
+        let flight = email("flight")
+        #expect(await advisor.detectedReading(for: flight) == reader.reading(for: flight))
+        #expect(reader.started.isEmpty)
+        #expect(advisor.keptReading(for: flight.key) == nil)
     }
 
     @Test func aKeptReadingIsGivenAtOnce() async {

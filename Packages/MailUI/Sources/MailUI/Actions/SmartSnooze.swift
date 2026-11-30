@@ -26,6 +26,21 @@ public struct SmartSnooze: Sendable {
         return await advisor.reading(for: email, reach: reach)
     }
 
+    /// The reading for a menu someone opened: the model's when it comes within `limit`, else the email's dates alone,
+    /// since an on-device model busy with other mail (list previews after a sync) can take longer than anyone waits.
+    /// `nil` when Smart Snooze is off or the caller was cancelled.
+    func menuReading(for email: SnoozeContext, within limit: Duration) async -> SnoozeReading? {
+        guard Self.isOn else { return nil }
+        let advisor = advisor
+        switch await Deadline.run(within: limit, { await advisor.reading(for: email, reach: .anyModel) }) {
+        case .some(.some(let reading)): return reading
+        case .some(.none): return nil
+        case .none:
+            if Task.isCancelled { return nil }
+            return await advisor.detectedReading(for: email)
+        }
+    }
+
     /// The reading of `email` if one is ready, for a menu that shows it at once instead of its spinner.
     func keptReading(for email: SnoozeContext) -> SnoozeReading? {
         guard Self.isOn else { return nil }

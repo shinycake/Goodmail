@@ -64,4 +64,7 @@ public enum SnoozeReaderResult: Equatable, Sendable {
 public protocol SnoozeReader: Sendable {
     /// `nil` only when the caller was cancelled.
     func read(_ email: SnoozeContext, reach: SnoozeReach) async -> SnoozeReaderResult?
+    /// The detector's reading alone, without a model, which takes milliseconds: for a menu whose model reading
+    /// didn't come in time.
+    func detected(_ email: SnoozeContext) async -> SnoozeReading
 }
