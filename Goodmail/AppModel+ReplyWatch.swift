@@ -7,7 +7,7 @@ import OSLog
 /// Reply reminders (`ReplyWatch`): a message the reader sends that asks for an answer is watched from the sync after
 /// it goes, and each sync after that ends it once someone answers, or brings it due once the wait is over.
 extension AppModel {
-    static let replyLog = Logger(subsystem: "com.idanbirman.goodmail", category: "replies")
+    nonisolated static let replyLog = Logger(subsystem: "com.idanbirman.goodmail", category: "replies")
     /// How far back a just-sent message's conversation may date, given the undo window and the sync after it.
     private static let sentLanded: TimeInterval = 15 * 60
 
@@ -39,7 +39,7 @@ extension AppModel {
         let own = ReplyWatch.ownAddresses(accounts)
         let ids = Set(synced.map(\.id))
         do {
-            try await database.offMain { try $0.updateReplyWatches(in: ids, own: own, now: .now) }
+            _ = try await database.offMain { try $0.updateReplyWatches(in: ids, own: own, now: .now) }
         } catch {
             Self.replyLog.error("Couldn't check sent mail for replies: \(error, privacy: .private)")
         }
