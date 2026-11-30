@@ -46,7 +46,7 @@ struct NoReplyRemindersTests {
     }
 
     @Test func theyLeadTheInboxEvenWhenItDoesntListThem() async {
-        let listed = thread("listed", hoursAgo: 1)
+        let listed = thread("listed", hoursAgo: 6)
         let asked = thread("asked", hoursAgo: 80)
         let sentOnly = thread("sent", hoursAgo: 90, labels: [SystemLabel.sent])
         let viewModel = inbox(listing: [listed, asked], unanswered: [asked, sentOnly])

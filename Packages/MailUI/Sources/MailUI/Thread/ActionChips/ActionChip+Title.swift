@@ -9,17 +9,11 @@ extension ActionChip {
             String(
                 localized: "Track Package", table: "ActionChips", bundle: .module,
                 comment: "Chip under a message's subject: opens the carrier's tracking page")
-        case .checkIn(let booking):
-            switch booking.kind {
-            case .flight(let code):
-                String(
-                    localized: "Check In for \(code)", table: "ActionChips", bundle: .module,
-                    comment: "Chip: opens the airline's check-in page; the argument is the flight, as LY 8")
-            case .stay, .table, .event, .car, .train, .bus:
-                String(
-                    localized: "Check In", table: "ActionChips", bundle: .module,
-                    comment: "Chip: opens the hotel's or host's online check-in page")
-            }
+        case .checkIn:
+            // The calendar chip beside it names the flight, so two fit on one row on a phone.
+            String(
+                localized: "Check In", table: "ActionChips", bundle: .module,
+                comment: "Chip: opens the airline's, hotel's or host's online check-in page")
         case .calendar(let entry):
             // Each part isolated, so a flight's Latin code and a Hebrew date each keep their own order.
             "\u{2068}\(entry.shortName)\u{2069} · \u{2068}\(entry.when)\u{2069}"
@@ -54,7 +48,16 @@ extension ActionChip {
                 comment: "Accessibility label of a calendar chip; the arguments are the event and its date and time")
         case .track(let parcel):
             [title, parcel.carrier].compactMap(\.self).joined(separator: ", ")
-        case .checkIn, .directions:
+        case .checkIn(let booking):
+            switch booking.kind {
+            case .flight(let code):
+                String(
+                    localized: "Check In for \(code)", table: "ActionChips", bundle: .module,
+                    comment: "Accessibility label of the check-in chip; the argument is the flight, as LY 8")
+            case .stay, .table, .event, .car, .train, .bus:
+                title
+            }
+        case .directions:
             title
         }
     }

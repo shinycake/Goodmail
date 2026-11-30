@@ -13,7 +13,7 @@
       }
     },
     "Check In" : {
-      "comment" : "Chip: opens the hotel's or host's online check-in page",
+      "comment" : "Chip: opens the airline's, hotel's or host's online check-in page",
       "localizations" : {
         "he" : {
           "stringUnit" : {
@@ -24,7 +24,7 @@
       }
     },
     "Check In for %@" : {
-      "comment" : "Chip: opens the airline's check-in page; the argument is the flight, as LY 8",
+      "comment" : "Accessibility label of the check-in chip; the argument is the flight, as LY 8",
       "localizations" : {
         "he" : {
           "stringUnit" : {
