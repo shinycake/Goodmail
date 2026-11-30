@@ -1,5 +1,6 @@
 import BackgroundTasks
 import MailStore
+import MailUI
 import OSLog
 import Synchronization
 
@@ -42,6 +43,7 @@ nonisolated struct BackgroundRefresh: Sendable {
         // it runs.
         let regular = Date(timeIntervalSinceNow: Self.interval)
         // A date that can't be read leaves the regular interval to stand for it.
+        let remindsOfReplies = ReplyReminderChoices.wait != nil
         let due = await database.offMain { database in
             var due: [Date] = []
             do {
@@ -55,7 +57,7 @@ nonisolated struct BackgroundRefresh: Sendable {
                 Self.log.error("Couldn't read when the next snoozed thread wakes: \(error, privacy: .private)")
             }
             do {
-                if let reply = try database.nextReplyDue() { due.append(reply) }
+                if remindsOfReplies, let reply = try database.nextReplyDue() { due.append(reply) }
             } catch {
                 Self.log.error("Couldn't read when the next reply reminder is due: \(error, privacy: .private)")
             }

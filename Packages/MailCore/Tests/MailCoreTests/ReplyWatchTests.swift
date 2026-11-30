@@ -46,26 +46,22 @@ struct ReplyWatchTests {
 
     @Test func itFallsDueOnceTheWaitIsOver() {
         let mine = latest(from: "me@example.com", at: sentAt)
-        #expect(watch.updated(latest: mine, own: own, now: sentAt.addingTimeInterval(3600)) == watch)
-        let after = watch.updated(latest: mine, own: own, now: sentAt.addingTimeInterval(4 * 24 * 3600))
-        #expect(after.state == .due)
+        #expect(watch.updated(latest: mine, now: sentAt.addingTimeInterval(3600)) == .unchanged)
+        let due = ReplyWatch(thread: thread, sentAt: sentAt, state: .due)
+        #expect(watch.updated(latest: mine, now: sentAt.addingTimeInterval(4 * 24 * 3600)) == .fellDue(due))
+        #expect(due.updated(latest: mine, now: .distantFuture) == .unchanged)
     }
 
-    @Test func anAnswerFromSomeoneElseEndsItEvenOnceDue() {
-        let due = watch.updated(
-            latest: latest(from: "me@example.com", at: sentAt), own: own, now: sentAt.addingTimeInterval(9 * 24 * 3600))
-        let reply = latest(from: "Dana@Example.com", at: sentAt.addingTimeInterval(60))
-        #expect(due.updated(latest: reply, own: own, now: .distantFuture).state == .answered)
+    @Test(arguments: ["Dana@Example.com", "me@example.com"])
+    func anyNewerMessageEndsItEvenOnceDue(from: String) {
+        let due = ReplyWatch(thread: thread, sentAt: sentAt, state: .due)
+        let newer = latest(from: from, at: sentAt.addingTimeInterval(60))
+        #expect(watch.updated(latest: newer, now: sentAt) == .ended)
+        #expect(due.updated(latest: newer, now: .distantFuture) == .ended)
     }
 
-    @Test func theReaderWritingAgainFromAnywhereReplacesIt() {
-        let mine = latest(from: "me@example.com", at: sentAt.addingTimeInterval(600))
-        #expect(watch.updated(latest: mine, own: own, now: sentAt).state == .replaced)
-    }
-
-    @Test func aDismissedWatchStaysDismissed() {
-        let reply = latest(from: "dana@example.com", at: sentAt.addingTimeInterval(60))
-        #expect(watch.dismissed.updated(latest: reply, own: own, now: .distantFuture).state == .dismissed)
+    @Test func aConversationThatsGoneEndsIt() {
+        #expect(watch.updated(latest: nil, now: sentAt) == .ended)
     }
 
     @Test func aReplyLandsInItsOwnConversation() {

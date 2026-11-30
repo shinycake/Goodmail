@@ -20,11 +20,7 @@
                     labelIDs: [SystemLabel.sent])
             }
             try database.upsert(threads)
-            try database.setReplyWatches(
-                Dictionary(
-                    uniqueKeysWithValues: threads.map {
-                        ($0.id, ReplyWatch(thread: $0.id, sentAt: $0.date, state: .due) as ReplyWatch?)
-                    }))
+            try database.startReplyWatches(threads.map { ReplyWatch(thread: $0.id, sentAt: $0.date, state: .due) })
         }
     }
 #endif

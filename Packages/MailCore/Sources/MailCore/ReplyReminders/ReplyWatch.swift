@@ -1,20 +1,24 @@
 public import Foundation
 
 /// A message the reader sent that asks for an answer, watched until someone answers: after the wait the reader picked
-/// without one, the conversation comes back to the reader. The one place a watch moves between its states is
-/// `updated`; a newer message the reader sends in the conversation replaces it.
+/// without one, the conversation comes back to the reader. The one place a watch moves on is `updated`; a newer
+/// message the reader sends in the conversation, or the reader dismissing it, ends it.
 public struct ReplyWatch: Hashable, Sendable {
     public enum State: Hashable, Sendable {
         /// Nobody answered yet; it's due at that time.
         case waiting(due: Date)
         /// Nobody answered in time: the reader is reminded.
         case due
-        /// Someone else wrote in the conversation after it.
-        case answered
-        /// The reader wrote in the conversation again, from anywhere, so the newer message is what counts.
-        case replaced
-        /// The reader cleared the reminder.
-        case dismissed
+    }
+
+    /// What became of a watch as of a time.
+    public enum Change: Hashable, Sendable {
+        case unchanged
+        /// Its time came with no answer.
+        case fellDue(ReplyWatch)
+        /// Someone else answered, the reader wrote again from anywhere, or the conversation is gone: nothing is left
+        /// to watch.
+        case ended
     }
 
     public let thread: ThreadSummary.ID
@@ -41,33 +45,12 @@ public struct ReplyWatch: Hashable, Sendable {
             state: .waiting(due: sentAt.addingTimeInterval(TimeInterval(wait.components.seconds))))
     }
 
-    /// The watch as of `now`, given the conversation as the list shows it: answered once someone else wrote its latest
-    /// message after the watched one, replaced once the reader did, due once its time comes. An ended watch stays as
-    /// it is.
-    public func updated(latest: ThreadSummary, own: Set<String>, now: Date) -> ReplyWatch {
-        let newer = latest.date > sentAt
-        let mine = own.contains(latest.sender.address.lowercased())
-        let next: State
-        switch state {
-        case .answered, .replaced, .dismissed:
-            return self
-        case .waiting, .due:
-            if newer && !mine {
-                next = .answered
-            } else if newer {
-                next = .replaced
-            } else if case .waiting(let due) = state, due <= now {
-                next = .due
-            } else {
-                return self
-            }
-        }
-        return ReplyWatch(thread: thread, sentAt: sentAt, state: next)
-    }
-
-    /// The reader cleared it.
-    public var dismissed: ReplyWatch {
-        ReplyWatch(thread: thread, sentAt: sentAt, state: .dismissed)
+    /// The watch as of `now`, given the conversation as the list shows it, or `nil` once it's gone: ended once anyone
+    /// wrote its latest message after the watched one, due once its time comes.
+    public func updated(latest: ThreadSummary?, now: Date) -> Change {
+        guard let latest, latest.date <= sentAt else { return .ended }
+        guard case .waiting(let due) = state, due <= now else { return .unchanged }
+        return .fellDue(ReplyWatch(thread: thread, sentAt: sentAt, state: .due))
     }
 
     /// Every address the reader sends from, lowercased, which nobody else's answer comes from.

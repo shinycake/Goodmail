@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import MailCore
 import Testing
 
@@ -9,7 +10,6 @@ struct ReplyWatchStoreTests {
     private let database: MailDatabase
     private let account = Account(
         id: AccountID(rawValue: "a1"), email: "me@example.com", color: .teal, service: .gmail)
-    private let own: Set<String> = ["me@example.com"]
     private let sentAt = Date(timeIntervalSince1970: 1_800_000_000)
 
     init() throws {
@@ -24,11 +24,14 @@ struct ReplyWatchStoreTests {
         ThreadSummary.ID(accountID: account.id, threadID: threadID)
     }
 
-    private func store(_ threadID: String, from address: String, at date: Date) throws {
+    private func store(
+        _ threadID: String, from address: String = "me@example.com", at date: Date? = nil,
+        labels: Set<String> = [SystemLabel.sent]
+    ) throws {
         try database.upsert([
             ThreadSummary(
                 id: id(threadID), subject: "Plans", snippet: "", sender: Contact(name: nil, address: address),
-                date: date, isUnread: false, messageCount: 1, labelIDs: ["SENT"])
+                date: date ?? sentAt, isUnread: false, messageCount: 1, labelIDs: labels)
         ])
     }
 
@@ -36,63 +39,76 @@ struct ReplyWatchStoreTests {
         ReplyWatch(thread: id(threadID), sentAt: sentAt, state: .waiting(due: sentAt.addingTimeInterval(hours * 3600)))
     }
 
-    @Test func watchesComeBackSoonestDueFirstAndANilEndsOne() throws {
-        try database.setReplyWatches([id("late"): waiting("late", dueIn: 96), id("soon"): waiting("soon")])
+    private func due(_ threadID: String) -> ReplyWatch {
+        ReplyWatch(thread: id(threadID), sentAt: sentAt, state: .due)
+    }
+
+    private func unanswered(in mailbox: Mailbox = .inbox) async throws -> [String]? {
+        var stream = database.unansweredThreads(in: mailbox).makeAsyncIterator()
+        return try await stream.next()?.map(\.id.threadID)
+    }
+
+    @Test func watchesComeBackSoonestDueFirstAndEndingOneTakesItAway() throws {
+        try store("late")
+        try store("soon")
+        try database.startReplyWatches([waiting("late", dueIn: 96), waiting("soon")])
         #expect(try database.replyWatches() == [waiting("soon"), waiting("late", dueIn: 96)])
         #expect(try database.nextReplyDue() == sentAt.addingTimeInterval(72 * 3600))
-        try database.setReplyWatches([id("soon"): nil])
+        try database.endReplyWatches([id("soon")])
         #expect(try database.replyWatches() == [waiting("late", dueIn: 96)])
-    }
-
-    @Test func aWatchFallsDueOnceAndAnAnswerEndsIt() throws {
-        try store("quiet", from: "me@example.com", at: sentAt)
-        try store("answered", from: "dana@example.com", at: sentAt.addingTimeInterval(60))
-        try database.setReplyWatches([id("quiet"): waiting("quiet"), id("answered"): waiting("answered")])
-
-        let later = sentAt.addingTimeInterval(80 * 3600)
-        let fellDue = try database.updateReplyWatches(in: [account.id], own: own, now: later)
-        #expect(fellDue == [ReplyWatch(thread: id("quiet"), sentAt: sentAt, state: .due)])
-        #expect(try database.replyWatches() == fellDue)
-        #expect(try database.nextReplyDue() == nil)
-        #expect(try database.updateReplyWatches(in: [account.id], own: own, now: later).isEmpty)
-    }
-
-    @Test func aWatchWhoseConversationIsntStoredStaysAsItIs() throws {
-        try database.setReplyWatches([id("gone"): waiting("gone")])
-        #expect(try database.updateReplyWatches(in: [account.id], own: own, now: .distantFuture).isEmpty)
-        #expect(try database.replyWatches() == [waiting("gone")])
-    }
-
-    @Test func onlyTheSyncedAccountsWatchesMove() throws {
-        try store("quiet", from: "me@example.com", at: sentAt)
-        try database.setReplyWatches([id("quiet"): waiting("quiet")])
-        #expect(try database.updateReplyWatches(in: [], own: own, now: .distantFuture).isEmpty)
-        #expect(try database.replyWatches() == [waiting("quiet")])
-    }
-
-    @Test func answeredOrDismissedWatchesArentKept() throws {
-        try database.setReplyWatches([id("t"): waiting("t").dismissed])
+        try database.endAllReplyWatches()
         #expect(try database.replyWatches().isEmpty)
     }
 
-    @Test func onlyDueWatchesLeadTheInbox() async throws {
-        try store("due", from: "me@example.com", at: sentAt)
-        try store("waiting", from: "me@example.com", at: sentAt)
-        try database.setReplyWatches([
-            id("due"): ReplyWatch(thread: id("due"), sentAt: sentAt, state: .due), id("waiting"): waiting("waiting"),
-        ])
-        var stream = database.unansweredThreads(in: .inbox).makeAsyncIterator()
-        #expect(try await stream.next()?.map(\.id) == [id("due")])
-        var other = database.unansweredThreads(
-            in: Mailbox(labelID: SystemLabel.inbox, accountID: AccountID(rawValue: "b"))
-        )
-        .makeAsyncIterator()
-        #expect(try await other.next()?.isEmpty == true)
+    @Test func aWatchFallsDueOnceAndAnAnswerEndsIt() throws {
+        try store("quiet")
+        try store("answered", from: "dana@example.com", at: sentAt.addingTimeInterval(60))
+        try database.startReplyWatches([waiting("quiet"), waiting("answered")])
+
+        let later = sentAt.addingTimeInterval(80 * 3600)
+        let fellDue = try database.updateReplyWatches(in: [account.id], now: later)
+        #expect(fellDue == [due("quiet")])
+        #expect(try database.replyWatches() == fellDue)
+        #expect(try database.nextReplyDue() == nil)
+        #expect(try database.updateReplyWatches(in: [account.id], now: later).isEmpty)
+    }
+
+    @Test func removingTheConversationTakesItsWatch() throws {
+        try store("gone")
+        try database.startReplyWatches([waiting("gone")])
+        try database.write { db in try db.execute(sql: "DELETE FROM thread WHERE id = 'gone'") }
+        #expect(try database.replyWatches().isEmpty)
+        #expect(try database.nextReplyDue() == nil)
+    }
+
+    @Test(arguments: [SystemLabel.trash, SystemLabel.spam])
+    func aConversationInTrashOrSpamLeavesTheInboxAndEndsItsWatch(label: String) async throws {
+        try store("thrown", labels: [SystemLabel.sent, label])
+        try database.startReplyWatches([due("thrown")])
+        #expect(try await unanswered() == [])
+        try database.updateReplyWatches(in: [account.id], now: sentAt)
+        #expect(try database.replyWatches().isEmpty)
+    }
+
+    @Test func onlyTheSyncedAccountsWatchesMove() throws {
+        try store("quiet")
+        try database.startReplyWatches([waiting("quiet")])
+        #expect(try database.updateReplyWatches(in: [], now: .distantFuture).isEmpty)
+        #expect(try database.replyWatches() == [waiting("quiet")])
+    }
+
+    @Test func onlyDueWatchesOfTheMailboxsAccountsLeadTheInbox() async throws {
+        try store("due")
+        try store("waiting")
+        try database.startReplyWatches([due("due"), waiting("waiting")])
+        #expect(try await unanswered() == ["due"])
+        #expect(
+            try await unanswered(in: Mailbox(labelID: SystemLabel.inbox, accountID: AccountID(rawValue: "b"))) == [])
     }
 
     @Test func recentThreadsAreTheAccountsSinceThatTime() throws {
-        try store("old", from: "me@example.com", at: sentAt.addingTimeInterval(-3600))
-        try store("new", from: "me@example.com", at: sentAt)
+        try store("old", at: sentAt.addingTimeInterval(-3600))
+        try store("new")
         #expect(try database.threads(of: account.id, since: sentAt.addingTimeInterval(-60)).map(\.id) == [id("new")])
     }
 }
