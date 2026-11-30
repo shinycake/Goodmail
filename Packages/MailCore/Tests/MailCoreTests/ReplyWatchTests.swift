@@ -58,6 +58,11 @@ struct ReplyWatchTests {
         #expect(due.updated(latest: reply, own: own, now: .distantFuture).state == .answered)
     }
 
+    @Test func theReaderWritingAgainFromAnywhereReplacesIt() {
+        let mine = latest(from: "me@example.com", at: sentAt.addingTimeInterval(600))
+        #expect(watch.updated(latest: mine, own: own, now: sentAt).state == .replaced)
+    }
+
     @Test func aDismissedWatchStaysDismissed() {
         let reply = latest(from: "dana@example.com", at: sentAt.addingTimeInterval(60))
         #expect(watch.dismissed.updated(latest: reply, own: own, now: .distantFuture).state == .dismissed)
