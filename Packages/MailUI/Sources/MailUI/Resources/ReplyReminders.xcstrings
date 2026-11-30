@@ -1,0 +1,86 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "A question you send from Goodmail that nobody answers comes back to the top of your Inbox. Only Goodmail shows it there; nothing changes on the server." : {
+      "comment" : "Explains reply reminders",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שאלה שנשלחה מ־Goodmail ולא קיבלה תשובה חוזרת לראש תיבת הדואר הנכנס. רק Goodmail מציג אותה שם, ושום דבר לא משתנה בשרת."
+          }
+        }
+      }
+    },
+    "After %lld Days" : {
+      "comment" : "How long a sent question waits for an answer before the reminder; the argument is a number",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "After %lld Day"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "After %lld Days"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "אחרי יום אחד"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "אחרי יומיים"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "אחרי %lld ימים"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Off" : {
+      "comment" : "Reply reminders are off",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כבוי"
+          }
+        }
+      }
+    },
+    "Remind Me If No Reply" : {
+      "comment" : "Setting for bringing back sent questions nobody answered",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תזכורת אם אין תשובה"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

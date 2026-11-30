@@ -17,7 +17,10 @@ final class PreparedWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = MessageWebViewPool.dataStore
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
-        configuration.dataDetectorTypes = [.link, .phoneNumber, .address, .calendarEvent]
+        // Flight and tracking numbers open the system's own card for them, with the flight's status or the package's.
+        configuration.dataDetectorTypes = [
+            .link, .phoneNumber, .address, .calendarEvent, .flightNumber, .trackingNumber,
+        ]
         configuration.setURLSchemeHandler(cidHandler, forURLScheme: "cid")
         let label = String(
             localized: "Show Quoted Text", table: "Thread", bundle: .module, comment: "Accessibility label of the fold")

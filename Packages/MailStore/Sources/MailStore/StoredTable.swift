@@ -7,8 +7,9 @@ import GRDB
 ///
 /// The raw value is the table's name in the schema. A stream that comes to read another table adds its case here.
 enum StoredTable: String, CaseIterable, Sendable {
-    case account, accountsRevision, badgeSettings, label, message, messageSearch, outgoing, pin, smartMailbox, snooze,
-        thread, threadLabel, threadSearch, vip
+    case account, accountsRevision, badgeSettings, label, message, messageSearch, outgoing, pin, replyWatch,
+        smartMailbox,
+        snooze, thread, threadLabel, threadSearch, vip
 
     /// The whole table, as what a stream follows.
     var region: Table<Row> { Table(rawValue) }

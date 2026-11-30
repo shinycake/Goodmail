@@ -115,6 +115,14 @@ struct StreamTablesTests {
                 changedBy: {
                     try $0.save([Box.message("m9", in: "h2", body: "The quarterly report.")], inThread: Box.id("h2"))
                 }),
+            // A watch falling due brings its conversation to the top of the Inbox.
+            Followed(
+                "unansweredThreads(in:)", { $0.unansweredThreads(in: .inbox) },
+                changedBy: {
+                    try $0.startReplyWatches([
+                        ReplyWatch(thread: Box.id("h0"), sentAt: Box.anHourIn, state: .due)
+                    ])
+                }),
             Followed(
                 "vipList", { $0.vipList() }, changedBy: { try $0.setVIP(try Box.sender("w0@example.com"), true) }),
             // The VIPs box counts a sender's unread conversation once they are one.
