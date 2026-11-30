@@ -4,6 +4,7 @@
     import MailCore
     import MailIntents
     import MailStore
+    import MailUI
 
     /// The intents the widget's buttons run, from the package shared with the app.
     struct WidgetAppIntents: AppIntentsPackage {
@@ -39,15 +40,31 @@
             try await database.offMain { try $0.threads(matching: text, limit: limit) }
         }
 
-        // The widget's buttons only point at threads, so it reads no facts.
-        func threadFacts(_ ids: [ThreadSummary.ID]) async throws -> [MailFacts] { [] }
-        func messageFacts(inThreads ids: [ThreadSummary.ID]) async throws -> [MailFacts] { [] }
+        // The facts come from the shared store, as in the app: the system resolves a button's threads through
+        // `Catalog.threads(ids:)`, which reads them, and drops any thread it can't find before the intent runs.
+        func threadFacts(_ ids: [ThreadSummary.ID]) async throws -> [MailFacts] {
+            try await database.offMain { try $0.threadFacts(ids, mailboxNames: Mailbox.standardNames) }
+        }
+
+        func messageFacts(inThreads ids: [ThreadSummary.ID]) async throws -> [MailFacts] {
+            try await database.offMain { try $0.messageFacts(inThreads: ids, mailboxNames: Mailbox.standardNames) }
+        }
+
         func messageFacts(matching condition: MailCondition, in context: MailCondition.Context) async throws
             -> [MailFacts]
-        { [] }
+        {
+            try await database.offMain {
+                try $0.messageFacts(matching: condition, in: context, mailboxNames: Mailbox.standardNames)
+            }
+        }
+
         func threadFacts(matching condition: MailCondition, in context: MailCondition.Context) async throws
             -> [MailFacts]
-        { [] }
+        {
+            try await database.offMain {
+                try $0.threadFacts(matching: condition, in: context, mailboxNames: Mailbox.standardNames)
+            }
+        }
 
         func perform(_ action: ThreadAction, on threads: [ThreadSummary.ID]) async throws -> MailCommands.Undo {
             try await commands.perform(action, on: threads)
