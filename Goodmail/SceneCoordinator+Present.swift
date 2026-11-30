@@ -44,6 +44,7 @@ extension SceneCoordinator {
     /// replaces it.
     private func presentLabelPicker(for ids: [ThreadSummary.ID]) {
         pickingLabels?.cancel()
+        let own = ReplyWatch.ownAddresses(model.accounts)
         pickingLabels = Task { [weak self, database = model.database] in
             let read = await Self.labelPicking(ids, in: database)
             guard !Task.isCancelled, let self, let (threads, labels) = read,
@@ -66,6 +67,7 @@ extension SceneCoordinator {
     private func presentMovePicker(for ids: [ThreadSummary.ID], from mailbox: Mailbox) {
         pickingLabels?.cancel()
         let account = MoveViewModel.account(of: ids)
+        let own = ReplyWatch.ownAddresses(model.accounts)
         pickingLabels = Task { [weak self, database = model.database] in
             var labels: [MailLabel] = []
             var suggested: [String] = []
@@ -74,7 +76,7 @@ extension SceneCoordinator {
                     (labels, suggested) = try await database.offMain { database in
                         let labels = try database.labels(for: account)
                         let offered = labels.filter { $0.kind == .user && !$0.isHidden }.map(\.id)
-                        return (labels, try database.filingSuggestions(for: ids, offered: offered))
+                        return (labels, try database.filingSuggestions(for: ids, offered: offered, own: own))
                     }
                 } catch {
                     Logger.windows.error("Couldn't read the labels to move to: \(error, privacy: .private)")
