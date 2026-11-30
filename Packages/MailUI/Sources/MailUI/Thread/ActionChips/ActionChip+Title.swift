@@ -14,7 +14,7 @@ extension ActionChip {
             String(
                 localized: "Check In", table: "ActionChips", bundle: .module,
                 comment: "Chip: opens the airline's, hotel's or host's online check-in page")
-        case .calendar(let entry):
+        case .calendar(let entry), .inCalendar(let entry):
             // Each part isolated, so a flight's Latin code and a Hebrew date each keep their own order; the Hebrew
             // pattern starts with a right-to-left mark, since isolates alone don't set the line's direction.
             String(
@@ -37,11 +37,21 @@ extension ActionChip {
         }
     }
 
+    /// Whether the chip shows something already done rather than offers it: it's drawn plain, so the eye passes over
+    /// it to what's still to do.
+    var isDone: Bool {
+        switch self {
+        case .inCalendar: true
+        case .track, .checkIn, .calendar, .directions: false
+        }
+    }
+
     var symbol: String {
         switch self {
         case .track: "shippingbox"
         case .checkIn: "checkmark.circle"
         case .calendar: "calendar.badge.plus"
+        case .inCalendar: "calendar.badge.checkmark"
         case .directions: "map"
         }
     }
@@ -54,6 +64,12 @@ extension ActionChip {
                 localized: "Add to Calendar: \(entry.title), \(entry.fullWhen)", table: "ActionChips",
                 bundle: .module,
                 comment: "Accessibility label of a calendar chip; the arguments are the event and its date and time")
+        case .inCalendar(let entry):
+            String(
+                localized: "In Calendar: \(entry.title), \(entry.fullWhen)", table: "ActionChips", bundle: .module,
+                comment:
+                    "Accessibility label of a calendar chip for an event the reader already added from it; a tap opens Calendar on its day. The arguments are the event and its date and time"
+            )
         case .track(let parcel):
             [title, parcel.carrier].compactMap(\.self).joined(separator: ", ")
         case .checkIn(let booking):
@@ -75,6 +91,7 @@ extension ActionChip {
         case .track: "chip-track"
         case .checkIn: "chip-check-in"
         case .calendar: "chip-calendar"
+        case .inCalendar: "chip-in-calendar"
         case .directions: "chip-directions"
         }
     }

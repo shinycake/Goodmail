@@ -7,7 +7,7 @@ public import Foundation
 /// write can wait out another process's lock on the database (ADR-002).
 public actor MailCommands {
     /// Everything the commands change.
-    public typealias Store = OutboxStore & OutgoingStore & SnoozeStore & PinStore
+    public typealias Store = OutboxStore & OutgoingStore & SnoozeStore & PinStore & AddedEventStore
 
     /// What undoes one `perform`, `snooze` or `pin`: per account, the actions that put each thread back, each
     /// snoozed thread's snooze from before (`nil` for none), and each pinned or unpinned thread's pin from before.
@@ -161,6 +161,12 @@ public actor MailCommands {
         let changed = threads.filter { before.contains($0) != pinned }
         try store.setPins(Dictionary(changed.map { ($0, pinned) }, uniquingKeysWith: { $1 }))
         return Undo(pins: Dictionary(changed.map { ($0, !pinned) }, uniquingKeysWith: { $1 }))
+    }
+
+    /// Keeps that the reader added `event` to their calendar from `thread`'s chip, so the chip shows it's there. Like
+    /// a pin, no service has it: the reader's devices share it (ADR-056), so nothing is queued for the provider.
+    public func added(_ event: AddedEvent, to thread: ThreadSummary.ID) throws {
+        try store.add(event, to: thread, now: now())
     }
 
     /// Puts back in the Inbox, unread, every thread whose snooze is over, then forgets snoozes that are done.

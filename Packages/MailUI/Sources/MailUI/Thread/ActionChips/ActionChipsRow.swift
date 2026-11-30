@@ -78,7 +78,7 @@ final class ActionChipsRow: UIView {
     }
 
     private func button(for chip: ActionChip, tint: UIColor) -> UIButton {
-        var configuration = UIButton.Configuration.tinted()
+        var configuration = chip.isDone ? UIButton.Configuration.gray() : .tinted()
         configuration.title = chip.title
         configuration.image = UIImage(systemName: chip.symbol)
         configuration.imagePadding = 6

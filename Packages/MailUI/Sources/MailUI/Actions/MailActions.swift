@@ -180,6 +180,12 @@ public final class MailActions {
         apply(nil, on: threads, feedback: .change, confirmation: nil) { try await $0.pin(threads, pinned) }
     }
 
+    /// Keeps that the reader added `event` to their calendar from `thread`'s chip. It stays in view and needs no undo:
+    /// the calendar holds the event now, and deleting it there is the reader's to do.
+    public func added(_ event: AddedEvent, to thread: ThreadSummary.ID) {
+        run { try await $0.added(event, to: thread) }
+    }
+
     /// Puts snoozed threads back in the Inbox now, with a toast to snooze them again.
     public func unsnooze(_ threads: [ThreadSummary.ID]) {
         apply(

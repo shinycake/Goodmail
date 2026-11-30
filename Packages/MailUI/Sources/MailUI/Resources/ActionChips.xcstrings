@@ -56,6 +56,17 @@
         }
       }
     },
+    "In Calendar: %@, %@" : {
+      "comment" : "Accessibility label of a calendar chip for an event the reader already added from it; a tap opens Calendar on its day. The arguments are the event and its date and time",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ביומן: %1$@, %2$@"
+          }
+        }
+      }
+    },
     "Track Package" : {
       "comment" : "Chip under a message's subject: opens the carrier's tracking page",
       "localizations" : {
