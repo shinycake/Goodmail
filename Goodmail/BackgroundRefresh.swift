@@ -38,7 +38,7 @@ nonisolated struct BackgroundRefresh: Sendable {
     /// Asks for the next refresh, by what the database says falls due next.
     func schedule() async {
         let request = BGAppRefreshTaskRequest(identifier: Self.taskID)
-        // A scheduled message or snoozed thread due sooner asks for the refresh by its time; iOS still decides when
+        // A scheduled message, snoozed thread or reply reminder due sooner asks for the refresh by its time; iOS still decides when
         // it runs.
         let regular = Date(timeIntervalSinceNow: Self.interval)
         // A date that can't be read leaves the regular interval to stand for it.
@@ -53,6 +53,11 @@ nonisolated struct BackgroundRefresh: Sendable {
                 if let wake = try database.nextWakeDate() { due.append(wake) }
             } catch {
                 Self.log.error("Couldn't read when the next snoozed thread wakes: \(error, privacy: .private)")
+            }
+            do {
+                if let reply = try database.nextReplyDue() { due.append(reply) }
+            } catch {
+                Self.log.error("Couldn't read when the next reply reminder is due: \(error, privacy: .private)")
             }
             return due
         }

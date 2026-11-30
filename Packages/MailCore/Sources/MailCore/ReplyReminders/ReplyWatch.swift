@@ -1,7 +1,8 @@
 public import Foundation
 
-/// A message the reader sent that asks for an answer, watched until someone answers: after `ReplyWatch.wait` without
-/// one, the conversation comes back to the reader. The one place a watch moves between its states is `updated`.
+/// A message the reader sent that asks for an answer, watched until someone answers: after `ReplyWatch.defaultWait`
+/// without one, the conversation comes back to the reader. The one place a watch moves between its states is
+/// `updated`; a newer message the reader sends in the conversation replaces it.
 public struct ReplyWatch: Hashable, Sendable {
     public enum State: Hashable, Sendable {
         /// Nobody answered yet; it's due at that time.
@@ -15,14 +16,11 @@ public struct ReplyWatch: Hashable, Sendable {
     }
 
     public let thread: ThreadSummary.ID
-    /// The sent message, which a newer one the reader sends in the same conversation replaces.
-    public let sent: Message.ID
     public let sentAt: Date
     public let state: State
 
-    public init(thread: ThreadSummary.ID, sent: Message.ID, sentAt: Date, state: State) {
+    public init(thread: ThreadSummary.ID, sentAt: Date, state: State) {
         self.thread = thread
-        self.sent = sent
         self.sentAt = sentAt
         self.state = state
     }
@@ -30,24 +28,24 @@ public struct ReplyWatch: Hashable, Sendable {
     /// Three days, which Settings changes.
     public static let defaultWait: Duration = .seconds(3 * 24 * 3600)
 
-    /// What a sent message starts: a watch, or `nil` when it doesn't ask for an answer or goes to nobody who could
-    /// give one, as only the reader's own addresses or a no-reply address.
+    /// What a sent message starts in `thread`: a watch, or `nil` when it doesn't ask for an answer or goes to nobody
+    /// who could give one, as only the reader's own addresses or a no-reply address.
     public static func started(
-        by message: Message, expectation: ReplyExpectation, own: Set<String>, wait: Duration
+        by draft: Draft, in thread: ThreadSummary.ID, at sentAt: Date, expectation: ReplyExpectation,
+        own: Set<String>, wait: Duration
     ) -> ReplyWatch? {
         guard expectation == .expected else { return nil }
-        let others = (message.to + message.cc).map { $0.address.lowercased() }.filter { !own.contains($0) }
+        let others = (draft.to + draft.cc).map { $0.address.lowercased() }.filter { !own.contains($0) }
         guard others.contains(where: { !Self.isNoReply($0) }) else { return nil }
-        let thread = ThreadSummary.ID(accountID: message.id.accountID, threadID: message.threadID)
         return ReplyWatch(
-            thread: thread, sent: message.id, sentAt: message.date,
-            state: .waiting(due: message.date.addingTimeInterval(TimeInterval(wait.components.seconds))))
+            thread: thread, sentAt: sentAt,
+            state: .waiting(due: sentAt.addingTimeInterval(TimeInterval(wait.components.seconds))))
     }
 
-    /// The watch as of `now`, given the conversation's messages: answered by anyone else's newer message, due once its
-    /// time comes. Answered and dismissed stay as they are.
-    public func updated(conversation: [Message], own: Set<String>, now: Date) -> ReplyWatch {
-        let answered = conversation.contains { $0.date > sentAt && !own.contains($0.from.address.lowercased()) }
+    /// The watch as of `now`, given the conversation as the list shows it: answered once someone else wrote its latest
+    /// message after the watched one, due once its time comes. Answered and dismissed stay as they are.
+    public func updated(latest: ThreadSummary, own: Set<String>, now: Date) -> ReplyWatch {
+        let answered = latest.date > sentAt && !own.contains(latest.sender.address.lowercased())
         let next: State
         switch state {
         case .answered, .dismissed:
@@ -61,18 +59,31 @@ public struct ReplyWatch: Hashable, Sendable {
                 return self
             }
         }
-        return ReplyWatch(thread: thread, sent: sent, sentAt: sentAt, state: next)
+        return ReplyWatch(thread: thread, sentAt: sentAt, state: next)
     }
 
     /// The reader cleared it.
     public var dismissed: ReplyWatch {
-        ReplyWatch(thread: thread, sent: sent, sentAt: sentAt, state: .dismissed)
+        ReplyWatch(thread: thread, sentAt: sentAt, state: .dismissed)
+    }
+
+    /// Every address the reader sends from, lowercased, which nobody else's answer comes from.
+    public static func ownAddresses(_ accounts: [Account]) -> Set<String> {
+        Set(accounts.flatMap { [$0.email] + $0.aliases.map(\.address) }.map { $0.lowercased() })
+    }
+
+    /// The conversation a sent message landed in, among threads synced since it went: its own when it was a reply,
+    /// otherwise the newest one in its account that the reader wrote last under its subject.
+    public static func thread(of draft: Draft, among recent: [ThreadSummary], own: Set<String>) -> ThreadSummary? {
+        let mine = recent.filter { $0.id.accountID == draft.accountID && own.contains($0.sender.address.lowercased()) }
+        if let threadID = draft.threadID { return mine.first { $0.id.threadID == threadID } }
+        let subject = Subject.withoutPrefixes(draft.subject).lowercased()
+        return mine.filter { Subject.withoutPrefixes($0.subject).lowercased() == subject }.max { $0.date < $1.date }
     }
 
     /// An address that says nobody reads its mail.
     static func isNoReply(_ address: String) -> Bool {
-        let local = address.split(separator: "@").first.map(String.init) ?? address
-        return local.replacing(/[-_.]/, with: "").hasPrefix("noreply")
-            || local.replacing(/[-_.]/, with: "").hasPrefix("donotreply")
+        let local = (address.split(separator: "@").first.map(String.init) ?? address).replacing(/[-_.]/, with: "")
+        return local.hasPrefix("noreply") || local.hasPrefix("donotreply")
     }
 }
