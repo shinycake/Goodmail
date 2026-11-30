@@ -95,3 +95,23 @@ extension MailDatabase {
         }
     }
 }
+
+extension MailFollowing {
+    /// The conversations whose watch fell due with no answer, newest first, that `mailbox`'s accounts hold: they lead
+    /// its Inbox, wherever their messages are. Emits now and after every change.
+    public func unansweredThreads(in mailbox: Mailbox) -> AsyncThrowingStream<[ThreadSummary], any Error> {
+        let due = ThreadSelection(
+            sql: """
+                FROM thread WHERE (thread.accountID, thread.id) IN (
+                    SELECT accountID, threadID FROM replyWatch WHERE dueAt IS NULL)
+                """,
+            arguments: [], order: .thread)
+        let selection =
+            if let account = mailbox.accountID {
+                due.filtered("thread.accountID = ?", [account.rawValue])
+            } else {
+                due.filtered("thread.accountID IN (SELECT id FROM account WHERE inFocus)")
+            }
+        return followed.observe { db in try MailDatabase.fetchThreads(db, query: selection) }
+    }
+}

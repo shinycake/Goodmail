@@ -35,7 +35,7 @@ final class AppModel {
     let threadFetcher: ThreadFetcher
     /// The work started from synchronous code: the outbox replays and sends the commands ask for as they change mail,
     /// and handing the lists' read-ahead to `threadFetcher`. The model's own, cancelled with it.
-    private let errands = Errands()
+    let errands = Errands()
     /// The read-ahead requests the lists make (`readAhead(_:)`), handed to `threadFetcher` in the order they came.
     let readAheads: AsyncStream<ThreadFetcher.Request>.Continuation
     /// Where opened attachments are kept; they count toward the cache cap with the bodies.

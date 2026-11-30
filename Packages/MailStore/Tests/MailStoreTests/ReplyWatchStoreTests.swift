@@ -75,6 +75,21 @@ struct ReplyWatchStoreTests {
         #expect(try database.replyWatches().isEmpty)
     }
 
+    @Test func onlyDueWatchesLeadTheInbox() async throws {
+        try store("due", from: "me@example.com", at: sentAt)
+        try store("waiting", from: "me@example.com", at: sentAt)
+        try database.setReplyWatches([
+            id("due"): ReplyWatch(thread: id("due"), sentAt: sentAt, state: .due), id("waiting"): waiting("waiting"),
+        ])
+        var stream = database.unansweredThreads(in: .inbox).makeAsyncIterator()
+        #expect(try await stream.next()?.map(\.id) == [id("due")])
+        var other = database.unansweredThreads(
+            in: Mailbox(labelID: SystemLabel.inbox, accountID: AccountID(rawValue: "b"))
+        )
+        .makeAsyncIterator()
+        #expect(try await other.next()?.isEmpty == true)
+    }
+
     @Test func recentThreadsAreTheAccountsSinceThatTime() throws {
         try store("old", from: "me@example.com", at: sentAt.addingTimeInterval(-3600))
         try store("new", from: "me@example.com", at: sentAt)

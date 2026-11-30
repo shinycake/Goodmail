@@ -1,12 +1,13 @@
 import Foundation
 import MailCore
 import MailStore
+import MailUI
 import OSLog
 
 /// Reply reminders (`ReplyWatch`): a message the reader sends that asks for an answer is watched from the sync after
 /// it goes, and each sync after that ends it once someone answers, or brings it due once the wait is over.
 extension AppModel {
-    private static let replyLog = Logger(subsystem: "com.idanbirman.goodmail", category: "replies")
+    static let replyLog = Logger(subsystem: "com.idanbirman.goodmail", category: "replies")
     /// How far back a just-sent message's conversation may date, given the undo window and the sync after it.
     private static let sentLanded: TimeInterval = 15 * 60
 
@@ -42,5 +43,24 @@ extension AppModel {
         } catch {
             Self.replyLog.error("Couldn't check sent mail for replies: \(error, privacy: .private)")
         }
+    }
+
+    /// What the Inbox `mailbox` shows of the reply reminders, and how it dismisses them.
+    func noReplyReminders(in mailbox: Mailbox) -> NoReplyReminders {
+        let database = database
+        return NoReplyReminders(
+            threads: { database.unansweredThreads(in: mailbox) },
+            dismiss: { [errands] threads in
+                errands.start {
+                    do {
+                        try await database.offMain { database in
+                            try database.setReplyWatches(
+                                Dictionary(threads.map { ($0, ReplyWatch?.none) }) { first, _ in first })
+                        }
+                    } catch {
+                        Self.replyLog.error("Couldn't dismiss a reply reminder: \(error, privacy: .private)")
+                    }
+                }
+            })
     }
 }
