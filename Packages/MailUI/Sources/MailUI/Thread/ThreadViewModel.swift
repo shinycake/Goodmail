@@ -39,6 +39,10 @@ public final class ThreadViewModel {
     @ObservationIgnored private var transcriptDate = Date.distantPast
     /// Whether the thread is pinned to the top of its lists.
     public private(set) var isPinned = false
+    /// What the conversation lets the reader do in a tap, as chips under its subject.
+    public private(set) var actionChips: [ActionChip] = []
+    /// The messages, and their bodies, `actionChips` was worked out from.
+    @ObservationIgnored private var chipsSource: [ChipsSource] = []
 
     @ObservationIgnored private let stream: () -> AsyncThrowingStream<[Message], any Error>
     @ObservationIgnored private let pins: () -> AsyncThrowingStream<Set<ThreadSummary.ID>, any Error>
@@ -148,6 +152,7 @@ public final class ThreadViewModel {
                 cards.arrived(messages)
                 received = messages
                 await updateTranscript()
+                await updateActionChips(messages)
             }
         } catch {
             // The store couldn't be read: as a fetch that failed, it says so only with nothing to show.
@@ -218,6 +223,14 @@ public final class ThreadViewModel {
         content.received(messages)
         self.transcript = transcript
         self.replies = replies
+    }
+
+    /// Works out the chips off the main actor, only when a message or its body changed.
+    private func updateActionChips(_ messages: [Message]) async {
+        let source = messages.map(ChipsSource.init)
+        guard source != chipsSource else { return }
+        chipsSource = source
+        actionChips = await ActionChips.find(in: messages, timeZone: calendar.timeZone, now: now())
     }
 
     private func followPins() async {
@@ -508,5 +521,16 @@ nonisolated enum ChatTimestamp {
             return date.formatted(time.day().month(.abbreviated))
         }
         return date.formatted(time.day().month(.abbreviated).year())
+    }
+}
+
+/// A message as its chips depend on it.
+private struct ChipsSource: Equatable {
+    let id: Message.ID
+    let body: Int
+
+    init(_ message: Message) {
+        id = message.id
+        body = message.body.hashValue
     }
 }
