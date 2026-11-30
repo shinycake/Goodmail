@@ -37,12 +37,13 @@ public struct InboxCategories {
 }
 
 /// A part of a mailbox list: pinned threads at the top, then threads just back from snooze, then those nobody
-/// answered, then the time sections.
+/// answered, then the time sections, and in search results, those search by meaning found besides.
 nonisolated public enum MailboxSection: Hashable, Sendable {
     case pinned
     case backFromSnooze
     case noReplyYet
     case time(TimeSection)
+    case related
 }
 
 /// One mailbox list: the threads grouped into time sections, and the refresh state.
@@ -136,6 +137,9 @@ public final class MailboxViewModel {
     /// The Inbox's no-reply reminders, `nil` for any other list, and the threads they last named.
     @ObservationIgnored let noReply: NoReplyReminders?
     @ObservationIgnored private(set) var unanswered: [ThreadSummary] = []
+    /// Search by meaning's threads, when the list shows a search's results (`RelatedSearch`).
+    @ObservationIgnored let relatedThreads: (() -> AsyncThrowingStream<[ThreadSummary], any Error>)?
+    @ObservationIgnored var related: [ThreadSummary] = []
     @ObservationIgnored private let refreshAction: () async throws -> Void
     @ObservationIgnored private let retryAlerts: () async -> Void
     @ObservationIgnored private let olderThreads: OlderThreads
@@ -161,6 +165,7 @@ public final class MailboxViewModel {
         woken: (() -> AsyncThrowingStream<[ThreadSummary.ID: Date], any Error>)? = nil,
         pins: (() -> AsyncThrowingStream<Set<ThreadSummary.ID>, any Error>)? = nil,
         noReply: NoReplyReminders? = nil,
+        related: (() -> AsyncThrowingStream<[ThreadSummary], any Error>)? = nil,
         filter: ListFilter = .none,
         didChangeFilter: ((ListFilter) -> Void)? = nil,
         attachmentThreads: (() -> AsyncThrowingStream<Set<ThreadSummary.ID>, any Error>)? = nil,
@@ -195,6 +200,7 @@ public final class MailboxViewModel {
         wokenThreads = woken
         pinnedThreads = pins
         self.noReply = noReply
+        relatedThreads = related
         visit = FilterVisit(filter)
         window = ListWindow(windowed: source.isWindowed, needs: filter.isOn ? [.filter] : [])
         self.didChangeFilter = didChangeFilter
@@ -214,12 +220,14 @@ public final class MailboxViewModel {
         async let woken: Void = followWoken()
         async let pins: Void = followPins()
         async let unanswered: Void = followUnanswered()
+        async let related: Void = followRelated()
         async let attachments: Void = followAttachments()
         async let named: Void = followName()
         await followSource()
         await woken
         await pins
         await unanswered
+        await related
         await attachments
         await named
     }
@@ -388,11 +396,12 @@ public final class MailboxViewModel {
                     comment: "Mailbox section header for sent questions nobody answered in a few days"),
                 threads: unanswered.filter { !self.pinned.contains($0.id) }),
         ]
-        sections =
+        let grouped =
             leading.filter { !$0.threads.isEmpty }
             + TimeSection.group(rest, by: \.date, now: now, calendar: calendar).map {
                 Section(id: .time($0.section), title: $0.section.title(now: now, calendar: calendar), threads: $0.items)
             }
+        sections = grouped + relatedSection(besides: grouped)
         pickAfterRowsChanged(from: before)
     }
 

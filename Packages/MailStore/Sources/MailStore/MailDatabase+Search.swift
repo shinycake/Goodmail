@@ -18,6 +18,23 @@ extension MailDatabase {
             matches.append("(thread.accountID, thread.id) IN (\(BoundList.threadKeys))")
             arguments += [try BoundList.argument(ids)]
         }
+        return outsideSpamAndTrash(anyOf: matches, arguments: arguments)
+    }
+
+    /// Enough related threads to show below a search's own; more would bury the few that mean what was asked.
+    static let relatedLimit = 30
+
+    /// The threads matching any of `words` (each as `search` matches a word), or nil when none can match.
+    static func relatedQuery(_ words: [String]) -> ThreadSelection? {
+        let matches = words.compactMap { localMatch(SearchQuery(terms: [.word($0)])) }
+        return outsideSpamAndTrash(
+            anyOf: matches.map(\.sql), arguments: matches.reduce(into: StatementArguments()) { $0 += $1.arguments })
+    }
+
+    /// The threads matching any of the conditions, leaving out Spam and Trash as Gmail's search does.
+    private static func outsideSpamAndTrash(anyOf matches: [String], arguments: StatementArguments)
+        -> ThreadSelection?
+    {
         guard !matches.isEmpty else { return nil }
         let condition = """
             (\(matches.joined(separator: " OR ")))
@@ -75,6 +92,15 @@ extension MailDatabase {
 }
 
 extension MailFollowing {
+    /// Threads holding any of `words`, as search by meaning widens a search (`RelatedWords`); newest first, Spam and
+    /// Trash left out. Emits now and after every change.
+    public func related(_ words: [String]) -> AsyncThrowingStream<[ThreadSummary], any Error> {
+        followed.observe(reading: [.thread, .threadGist, .threadLabel, .threadSearch, .message, .messageSearch]) { db in
+            guard let query = MailDatabase.relatedQuery(words) else { return [] }
+            return try MailDatabase.fetchThreads(db, query: query, limit: MailDatabase.relatedLimit)
+        }
+    }
+
     /// Threads whose subject, sender, snippet or cached bodies hold each word of `text` (as a word prefix), with
     /// `including`, the provider's matches for it; newest first, Spam and Trash left out as in Gmail's search.
     /// Emits now and after every change.

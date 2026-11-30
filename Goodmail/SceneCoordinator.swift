@@ -368,8 +368,10 @@ final class SceneCoordinator: NSObject {
         let name = listName(of: mailbox, knowing: known)
         let search = ThreadSearch(
             local: { model.database.search($0, including: $1) }, remote: { try await model.search($0, after: $1) })
+        let related = RelatedSearch(widener: model.queryWidener, local: { model.database.related($0) })
         let results = SearchResultsController(
-            search: search, accounts: model.accounts, navigate: { [weak self] route in self?.handle(route) },
+            search: search, related: related, accounts: model.accounts,
+            navigate: { [weak self] route in self?.handle(route) },
             readAhead: { model.readAhead($0) }, actions: actions,
             contacts: { [database = model.database] typed in
                 do {
