@@ -24,6 +24,44 @@ enum DetectedTime {
         return calendar.date(bySettingHour: time.hour(near: readHour), minute: time.minute, second: 0, of: start)
     }
 
+    /// Whether the words the detectors matched name only a clock time ("12:30?", "at 7pm"), with no day: the day would
+    /// be the message's own, which in a reply is often wrong ("Thursday" was in an earlier message), and a wrong day in
+    /// the calendar is worse than none.
+    static func namesOnlyATime(_ matched: String) -> Bool {
+        // A time is written in digits; without any, as in Hebrew's spoken hours, this can't tell.
+        guard matched.contains(where: \.isNumber) else { return false }
+        var rest = matched.lowercased()
+        // Only plain times: a dotted pair is as often a date ("5.12"), and digits left over name a day.
+        rest.replace(
+            /\d{1,2}:\d{2}(\s?(a\.?m\.?|p\.?m\.?))?(?![a-z])|\d{1,2}\s?(a\.?m\.?|p\.?m\.?)(?![a-z])/, with: " ")
+        let filler: Set<Substring> = ["at", "around", "about", "by", "from", "ב", "בשעה", "בסביבות", "בערך", "סביב"]
+        let words = rest.split { !$0.isLetter && !$0.isNumber }.filter { !filler.contains($0) }
+        return words.isEmpty
+    }
+
+    /// Whether the detectors read Hebrew's spoken hour as a day of the month: "בשבע" is "at seven", in the feminine
+    /// that counts hours, while a day is counted in the masculine ("בשבעה בדצמבר"). The detectors read "ביום שישי
+    /// בשבע" as the 7th. `day` is the day of the month they read.
+    static func readsAnHourAsADay(_ day: Int, in words: String) -> Bool {
+        let hours = /ב[־-]?(אחת עשרה|שתים עשרה|אחת|שתיים|שתים|שלוש|ארבע|חמש|שש|שבע|תשע|עשר)(?![\p{L}])/
+        let numbers = [
+            "אחת": 1, "שתיים": 2, "שתים": 2, "שלוש": 3, "ארבע": 4, "חמש": 5, "שש": 6, "שבע": 7, "תשע": 9, "עשר": 10,
+            "אחת עשרה": 11, "שתים עשרה": 12,
+        ]
+        return words.matches(of: hours).contains { numbers[String($0.output.1)] == day }
+    }
+
+    /// Whether the detectors read a Hebrew number as a weekday. Weekdays are the ordinals ("שני" is Monday and also
+    /// "two"), so the detectors read "לשני לילות" ("for two nights") as Monday. A day is named on its own only after
+    /// "ביום", "יום" or "ב" ("בשני"); any other prefix joined to the word ("לשני", "השלישי") makes it a number.
+    /// `matched` is the detectors' match, `before` the words just before it.
+    static func readsANumberAsAWeekday(_ matched: String, after before: Substring) -> Bool {
+        let days: Set<String> = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי"]
+        guard days.contains(matched.trimmingCharacters(in: .whitespacesAndNewlines)) else { return false }
+        guard let joined = before.last, joined.isLetter else { return false }
+        return joined != "ב"
+    }
+
     /// Whether most of the letters are Hebrew, so the detectors read the words as Hebrew.
     static func isMostlyHebrew(_ text: String) -> Bool {
         var hebrew = 0
