@@ -12,6 +12,17 @@
         }
       }
     },
+    "Found by Apple Intelligence" : {
+      "comment" : "Header of the search results Apple Intelligence found by meaning, below those holding the words typed",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נמצא על ידי Apple Intelligence"
+          }
+        }
+      }
+    },
     "From %@" : {
       "comment" : "Search suggestion: mail from a person",
       "localizations" : {

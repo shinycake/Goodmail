@@ -379,6 +379,8 @@ public final class MailboxViewController: UIViewController {
     private func title(_ header: UICollectionViewListCell, as section: MailboxSection) {
         var content = UIListContentConfiguration.header()
         content.text = shown.title(of: section)
+        // Search by meaning's finds carry Apple Intelligence's symbol, as everything its models make does.
+        content.image = section == .related ? UIImage(systemName: "apple.intelligence") : nil
         header.contentConfiguration = content
         header.backgroundConfiguration = .pinnedHeader(in: header)
     }

@@ -12,6 +12,7 @@ struct AppleIntelligenceSection: View {
     @AppStorage(SmartSnooze.isOnKey) private var smartSnooze = true
     @AppStorage(ListSummaries.isOnKey) private var summaries = true
     @AppStorage(CatchUpChoice.isOnKey) private var catchUp = true
+    @AppStorage(SearchByMeaning.isOnKey) private var searchByMeaning = true
     @State private var status: SenseStatus?
     @Environment(\.scenePhase) private var scenePhase
 
@@ -50,6 +51,11 @@ struct AppleIntelligenceSection: View {
                     Text(
                         "Summaries in the List", tableName: "AppleIntelligence", bundle: .module,
                         comment: "Setting for one-line summaries of long emails in the mailbox list")
+                }
+                Toggle(isOn: $searchByMeaning) {
+                    Text(
+                        "Search by Meaning", tableName: "AppleIntelligence", bundle: .module,
+                        comment: "Setting for search results Apple Intelligence finds by what the search means")
                 }
             }
         } header: {
@@ -102,14 +108,22 @@ struct AppleIntelligenceSection: View {
                         "Long newsletters and conversations get a one-line summary in the list, marked with the Apple Intelligence symbol.",
                     table: "AppleIntelligence", bundle: .module, comment: "Explains Summaries in the List")
             : ""
+        let meaning =
+            searchByMeaning
+            ? " "
+                + String(
+                    localized:
+                        "Search also shows mail that means what you typed, below the mail that holds its words.",
+                    table: "AppleIntelligence", bundle: .module, comment: "Explains Search by Meaning")
+            : ""
         let onDevice = String(
             localized: "Apple's model reads the email on this device.", table: "AppleIntelligence", bundle: .module,
             comment: "Says where Apple's model reads an email")
         let canRunHere = status != .on(onDevice: .unavailable(.deviceNotEligible), privateCloud: nil)
         guard SenseChoices.isPrivateCloudEntitled, allowsPrivateCloud else {
-            return canRunHere ? snooze + catchUp + summaries + " " + onDevice : snooze + catchUp
+            return canRunHere ? snooze + catchUp + summaries + meaning + " " + onDevice : snooze + catchUp
         }
-        return snooze + catchUp + summaries + " " + onDevice + " "
+        return snooze + catchUp + summaries + meaning + " " + onDevice + " "
             + String(
                 localized:
                     "When it can't, Private Cloud Compute reads it on Apple's servers, which don't keep it and which Apple can't see into.",

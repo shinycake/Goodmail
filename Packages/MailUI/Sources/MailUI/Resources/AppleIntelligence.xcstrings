@@ -89,6 +89,28 @@
         }
       }
     },
+    "Search also shows mail that means what you typed, below the mail that holds its words." : {
+      "comment" : "Explains Search by Meaning",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "החיפוש מציג גם דואר שעוסק במה שהקלדת, מתחת לדואר שמכיל את המילים עצמן."
+          }
+        }
+      }
+    },
+    "Search by Meaning" : {
+      "comment" : "Setting for search results Apple Intelligence finds by what the search means",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חיפוש לפי משמעות"
+          }
+        }
+      }
+    },
     "Smart Snooze" : {
       "comment" : "Setting for snooze times suggested from an email's content",
       "localizations" : {
