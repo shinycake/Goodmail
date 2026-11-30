@@ -183,6 +183,7 @@ final class AppModel {
                     .error("Couldn't load the thread of a sent message: \(error, privacy: .private)")
             }
         }
+        if case .success = outcome { await watchForReplies(to: sent, from: id) }
     }
 
     /// iOS launched or woke the app to hand over the outcomes of uploads that finished while it was away.
@@ -413,6 +414,7 @@ final class AppModel {
         // With nothing new stored, the accounts, the cache and the system's copies (Spotlight) have nothing to follow.
         if !synced.isEmpty {
             await runRules(for: synced)
+            await updateReplyWatches(in: synced)
             if prefetch { for account in synced { await (try? prefetcher(for: account.id))?.start() } }
             await trimCache()
             await didChange?(.synced)
