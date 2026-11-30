@@ -2,6 +2,7 @@ import Foundation
 import GmailProvider
 import IMAPProvider
 import MailCore
+import MailSense
 import MailStore
 import MailUI
 import MailWristHost
@@ -51,7 +52,11 @@ final class AppModel {
     /// The messages minimized in each window, kept for the next launch.
     let minimizedDrafts: MinimizedDrafts
     /// The snooze times each conversation's email suggests, read once for every window.
-    let smartSnooze = AppModel.makeSmartSnooze()
+    let smartSnooze: SmartSnooze
+    /// Writes the list's one-line summaries in the background (`Gist`).
+    let gists: GistMaker
+    /// Says what a long conversation's new messages said, for the catch-up card.
+    let catchUpReader: any CatchUpReader
     /// Apply Rules, Block Sender and VIPs, for every window (ADR-038).
     private(set) lazy var senderRules = SenderRules(service: senderRulesService())
     /// How Settings reads and stores the rules: one for the app, so every Settings window's reads and saves run in
@@ -124,6 +129,12 @@ final class AppModel {
         }
         let path = PathMonitor()
         self.path = path
+        // One engine for every feature, so its lanes put background work behind what someone waits for (ADR-047).
+        let sense = SenseEngine()
+        smartSnooze = Self.makeSmartSnooze(engine: sense)
+        catchUpReader = Self.makeCatchUpReader(engine: sense)
+        let gists = Self.makeGists(database: database, engine: sense)
+        self.gists = gists
         let (storage, attachments) = (storage, attachmentsDirectory)
         let cache = database.blocking  // blocking-reads: allow: read only by `hasRoom`, on the prefetcher's actor
         let providers = Providers(accounts: followed, index: database.blocking) { id, provider in
@@ -135,7 +146,11 @@ final class AppModel {
                     accountID: id, provider: provider, store: database.blocking, path: path,
                     scope: { storage.prefetchScope },
                     hasRoom: { cache.hasRoomToPrefetch(under: storage.cacheLimit) },
-                    didFinish: { await Self.trim(database, attachments: attachments, limit: storage.cacheLimit) }))
+                    didFinish: {
+                        await Self.trim(database, attachments: attachments, limit: storage.cacheLimit)
+                        // The bodies it stored may want summaries.
+                        await gists.start()
+                    }))
         }
         self.providers = providers
         let threadFetcher = ThreadFetcher(
@@ -417,7 +432,10 @@ final class AppModel {
         if !synced.isEmpty {
             await runRules(for: synced)
             await updateReplyWatches(in: synced)
-            if prefetch { for account in synced { await (try? prefetcher(for: account.id))?.start() } }
+            if prefetch {
+                for account in synced { await (try? prefetcher(for: account.id))?.start() }
+                await gists.start()
+            }
             await trimCache()
             await didChange?(.synced)
         }
@@ -448,10 +466,12 @@ final class AppModel {
     /// How many threads per account a background refresh fetches the bodies of: what a few seconds allow.
     private static let backgroundPrefetchCount = 20
 
-    /// Stops prefetching, as when the app leaves the foreground. The next sync picks up where it left off.
+    /// Stops prefetching and the list summaries, as when the app leaves the foreground. The next sync picks up where
+    /// they left off.
     func cancelPrefetch() async {
         for session in providers.live.values { await session.prefetcher.cancel() }
         await threadFetcher.cancelReadAhead()
+        await gists.suspend()
     }
 
     /// Evicts the least recently read bodies and attachments when the cache is over its cap (ADR-007), and gives the

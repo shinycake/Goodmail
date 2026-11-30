@@ -558,6 +558,17 @@
         }
       }
     },
+    "Summarized by Apple Intelligence: %@" : {
+      "comment" : "VoiceOver: a list row's one-line summary that Apple's model wrote; the argument is the summary",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "סוכם על ידי Apple Intelligence: %@"
+          }
+        }
+      }
+    },
     "The filter leaves out everything in this mailbox." : {
       "comment" : "An empty list while a filter hides every conversation",
       "localizations" : {

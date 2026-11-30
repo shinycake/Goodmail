@@ -6,7 +6,8 @@
     /// Launch with `-GoodmailSyntheticCorpus <repo>/TestMail` beside `-GoodmailSyntheticThreads` to file the test-mail
     /// corpus into the synthetic mailbox as whole threads, messages and bodies included, so the reader and compose
     /// can be checked in the simulator without signing in. Each corpus folder is one thread at the top of the first
-    /// account's Inbox. Attachments list but don't open: their data would come from a provider.
+    /// account's Inbox. Attachments list but don't open: their data would come from a provider. A message with the
+    /// header `X-Goodmail-Unread: yes` is filed unread, and so is its thread.
     nonisolated enum SyntheticCorpus {
         static var requestedFolder: URL? {
             UserDefaults.standard.string(forKey: "GoodmailSyntheticCorpus").map { URL(filePath: $0) }
@@ -30,7 +31,8 @@
                 try database.upsert([
                     ThreadSummary(
                         id: thread, subject: messages[0].subject, snippet: last.snippet, sender: last.from,
-                        date: last.date, isUnread: index.isMultiple(of: 2), messageCount: messages.count,
+                        date: last.date, isUnread: index.isMultiple(of: 2) || messages.contains(where: \.isUnread),
+                        messageCount: messages.count,
                         labelIDs: ["INBOX", "CATEGORY_PERSONAL"])
                 ])
                 try database.save(messages, inThread: thread)
@@ -49,6 +51,7 @@
                 labelIDs: ["INBOX"])
             // The corpus writes as its tester, which stands in for this account: its messages are the ones sent.
             if message.from.address == "tester@example.com" { message.labelIDs = [SystemLabel.sent] }
+            if mime.header("X-Goodmail-Unread") == "yes" { message.labelIDs.insert("UNREAD") }
             return message
         }
 

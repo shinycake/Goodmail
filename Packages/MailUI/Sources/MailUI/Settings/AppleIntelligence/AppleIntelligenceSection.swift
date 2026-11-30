@@ -10,6 +10,8 @@ struct AppleIntelligenceSection: View {
     @AppStorage(SenseChoices.isOnKey) private var isOn = true
     @AppStorage(SenseChoices.allowsPrivateCloudKey) private var allowsPrivateCloud = true
     @AppStorage(SmartSnooze.isOnKey) private var smartSnooze = true
+    @AppStorage(ListSummaries.isOnKey) private var summaries = true
+    @AppStorage(CatchUpChoice.isOnKey) private var catchUp = true
     @State private var status: SenseStatus?
     @Environment(\.scenePhase) private var scenePhase
 
@@ -37,6 +39,18 @@ struct AppleIntelligenceSection: View {
                 Text(
                     "Smart Snooze", tableName: "AppleIntelligence", bundle: .module,
                     comment: "Setting for snooze times suggested from an email's content")
+            }
+            Toggle(isOn: $catchUp) {
+                Text(
+                    "Catch Up", tableName: "AppleIntelligence", bundle: .module,
+                    comment: "Setting for the card that sums up new messages in a long conversation")
+            }
+            if isOn {
+                Toggle(isOn: $summaries) {
+                    Text(
+                        "Summaries in the List", tableName: "AppleIntelligence", bundle: .module,
+                        comment: "Setting for one-line summaries of long emails in the mailbox list")
+                }
             }
         } header: {
             Label {
@@ -72,14 +86,30 @@ struct AppleIntelligenceSection: View {
                     table: "AppleIntelligence", bundle: .module,
                     comment: "Explains Smart Snooze without Apple Intelligence")
         }
+        let catchUp =
+            catchUp
+            ? " "
+                + String(
+                    localized:
+                        "When several messages came since you last read a conversation, Catch Up sums them up above the first.",
+                    table: "AppleIntelligence", bundle: .module, comment: "Explains Catch Up")
+            : ""
+        let summaries =
+            summaries
+            ? " "
+                + String(
+                    localized:
+                        "Long newsletters and conversations get a one-line summary in the list, marked with the Apple Intelligence symbol.",
+                    table: "AppleIntelligence", bundle: .module, comment: "Explains Summaries in the List")
+            : ""
         let onDevice = String(
             localized: "Apple's model reads the email on this device.", table: "AppleIntelligence", bundle: .module,
             comment: "Says where Apple's model reads an email")
         let canRunHere = status != .on(onDevice: .unavailable(.deviceNotEligible), privateCloud: nil)
         guard SenseChoices.isPrivateCloudEntitled, allowsPrivateCloud else {
-            return canRunHere ? snooze + " " + onDevice : snooze
+            return canRunHere ? snooze + catchUp + summaries + " " + onDevice : snooze + catchUp
         }
-        return snooze + " " + onDevice + " "
+        return snooze + catchUp + summaries + " " + onDevice + " "
             + String(
                 localized:
                     "When it can't, Private Cloud Compute reads it on Apple's servers, which don't keep it and which Apple can't see into.",

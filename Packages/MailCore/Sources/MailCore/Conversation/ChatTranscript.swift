@@ -106,7 +106,13 @@ public struct ChatTranscript: Equatable, Sendable {
     /// Unsent drafts are left out: they are the reader's to finish, not part of the conversation yet. Mine are the
     /// messages the account sent, from its own address or one of its `aliases`. My `pending` replies follow the
     /// synced messages, the ones that go now first and the scheduled ones last, without a timestamp of their own.
-    public init(messages: [Message], accountEmail: String, aliases: [Contact] = [], pending: [PendingReply] = []) {
+    ///
+    /// The message `breakingBefore` starts a run of its own, so something can sit above it, as the catch-up card
+    /// above the first new message.
+    public init(
+        messages: [Message], accountEmail: String, aliases: [Contact] = [], pending: [PendingReply] = [],
+        breakingBefore: Message.ID? = nil
+    ) {
         let sent = messages.filter { !$0.labelIDs.contains(SystemLabel.draft) }
         let addresses = Set(([accountEmail] + aliases.map(\.address)).map { $0.lowercased() })
         let isMine = { (message: Message) in
@@ -126,7 +132,12 @@ public struct ChatTranscript: Equatable, Sendable {
             let quote = parent.flatMap { parent in
                 parent.id == previous?.id ? nil : Self.quote(of: parent, side: isMine(parent) ? .mine : .theirs)
             }
-            Self.append(Self.bubbles(for: message, replyingTo: quote), from: message.from, side: side, to: &entries)
+            let bubbles = Self.bubbles(for: message, replyingTo: quote)
+            if message.id == breakingBefore {
+                entries.append(.run(Run(side: side, sender: message.from, bubbles: bubbles)))
+            } else {
+                Self.append(bubbles, from: message.from, side: side, to: &entries)
+            }
             previous = message
         }
         var last = previous?.date
