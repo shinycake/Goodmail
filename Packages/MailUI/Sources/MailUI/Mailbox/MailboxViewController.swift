@@ -200,6 +200,11 @@ public final class MailboxViewController: UIViewController {
         if picksWithPointer { becomeFirstResponder() }
     }
 
+    public override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        stopAskingToSnooze()
+    }
+
     public override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         lendInboxZero()
@@ -326,14 +331,22 @@ public final class MailboxViewController: UIViewController {
         snoozeAsk?.cancel()
         snoozeAsk = Task { [weak self, viewModel] in
             let suggested = await viewModel.sheetSnoozeReading(for: id)
-            guard let self, !Task.isCancelled, presentedViewController == nil,
-                let indexPath = dataSource.indexPath(for: id), let cell = collectionView.cellForItem(at: indexPath)
-            else { return }
-            let sheet = UIAlertController.snooze(from: self, source: cell, suggested: suggested) { [weak self] date in
-                self?.viewModel.snooze([id], until: date)
+            // Moving on while the suggestions come, by opening a row, scrolling or leaving, cancels the question.
+            guard let self, !Task.isCancelled, viewIfLoaded?.window != nil, presentedViewController == nil else {
+                return
+            }
+            let cell = dataSource.indexPath(for: id).flatMap(collectionView.cellForItem(at:))
+            let sheet = UIAlertController.snooze(from: self, source: cell ?? collectionView, suggested: suggested) {
+                [weak self] date in self?.viewModel.snooze([id], until: date)
             }
             present(sheet, animated: true)
         }
+    }
+
+    /// Drops a swiped row's Snooze that still waits for its suggestions, once the person has moved on.
+    private func stopAskingToSnooze() {
+        snoozeAsk?.cancel()
+        snoozeAsk = nil
     }
 
     private func configureDataSource() {
@@ -468,6 +481,7 @@ extension MailboxViewController: UICollectionViewDelegate {
 
     public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         swipes.close()
+        stopAskingToSnooze()
     }
 
     public func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -497,6 +511,7 @@ extension MailboxViewController: UICollectionViewDelegate {
 
     public func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         guard let id = dataSource.itemIdentifier(for: indexPath) else { return }
+        stopAskingToSnooze()
         if isEditing { return viewModel.tapped(id, picked: true) }
         if navigationController == nil {
             // Search results sit outside the navigation stack, so they never see the reader close to deselect then.

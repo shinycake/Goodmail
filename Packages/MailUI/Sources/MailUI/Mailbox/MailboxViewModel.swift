@@ -89,7 +89,7 @@ public final class MailboxViewModel {
     /// Where a dragged conversation's files come from, in a desktop window; `nil` where none are made.
     let conversationSources: ConversationSources?
     /// Suggests snooze times for a conversation snoozed from its row; `nil` where the list has none.
-    @ObservationIgnored let smartSnooze: ListSmartSnooze?
+    let smartSnooze: ListSmartSnooze?
     public let mailbox: Mailbox
     /// Whether this is a Trash, of every account or of one, which Delete Forever can empty.
     var isTrash: Bool { mailbox.labelID == SystemLabel.trash }

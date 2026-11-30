@@ -31,16 +31,16 @@ extension SmartSnoozeChoice {
         }
     }
 
-    /// The title with when the time is, for a sheet, which has no subtitles: "Before the event, Wed 18:30", or the time
-    /// alone today, as the usual times read.
+    /// The title with when the time is, for a sheet, which has neither subtitles nor images: "✨ Before the event,
+    /// Tomorrow at 18:30". The sparkles mark it as suggested, so it never passes for one of the usual times.
     var sheetTitle: String {
-        let time =
-            Calendar.current.isDateInToday(date)
-            ? date.formatted(date: .omitted, time: .shortened)
-            : date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
-        return String(
-            localized: "\(title), \(time)", table: "SmartSnooze", bundle: .module,
-            comment: "Suggested snooze time in a sheet: what it is for, then when, such as Before the event, Wed 18:30")
+        let time = ScheduledTime.text(for: date)
+        return "✨ "
+            + String(
+                localized: "\(title), \(time)", table: "SmartSnooze", bundle: .module,
+                comment:
+                    "Suggested snooze time in a sheet: what it is for, then when, such as Before the event, Tomorrow at 18:30"
+            )
     }
 
     /// The date in the email, for a time without a name or kind: the weekday and day, or for a couple of hours before,

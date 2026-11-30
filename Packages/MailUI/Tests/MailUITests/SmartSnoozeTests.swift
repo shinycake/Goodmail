@@ -24,7 +24,7 @@ struct SmartSnoozeTests {
     }
 
     /// A model that takes longer than anyone waits, as one busy with list previews after a sync does.
-    private struct SlowModelReader: SnoozeReader {
+    struct SlowModelReader: SnoozeReader {
         static let dates = SnoozeReading.detected([SnoozeCandidate(start: .now.addingTimeInterval(86_400), excerpt: "")]
         )
 
@@ -80,7 +80,7 @@ struct SmartSnoozeTests {
         #expect(reader.keys.map(\.message.messageID) == ["new"])
         // Reading ahead never reaches Private Cloud Compute.
         #expect(reader.reaches == [.onDevice])
-        guard case .shown(let email) = model.smartSnoozeOffer?.email else {
+        guard case .shown(_, let email) = model.smartSnoozeOffer?.source else {
             Issue.record("An open conversation reads the messages it shows")
             return
         }

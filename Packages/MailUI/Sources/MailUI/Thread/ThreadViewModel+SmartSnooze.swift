@@ -6,8 +6,7 @@ extension ThreadViewModel {
     var smartSnoozeOffer: SmartSnoozeOffer? {
         guard let smartSnooze, isSnoozable else { return nil }
         return SmartSnoozeOffer(
-            snooze: smartSnooze,
-            email: .shown { [weak self] in
+            source: .shown(smartSnooze) { [weak self] in
                 guard let self else { return nil }
                 return snoozeEmail(in: messages)
             })

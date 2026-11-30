@@ -10,34 +10,23 @@ import Testing
 @MainActor
 @Suite(.timeLimit(.minutes(1)))
 struct ListSmartSnoozeTests {
-    /// Reads every email as one event tomorrow, picked by a model, and remembers which emails it read.
+    private typealias SlowModelReader = SmartSnoozeTests.SlowModelReader
+
+    /// Reads every email as one event in two days, picked by a model, and remembers which emails it read.
     private final class EventReader: SnoozeReader {
         static let reading = SnoozeReading(
             candidates: [SnoozeCandidate(start: .now.addingTimeInterval(2 * 86_400), excerpt: "Festival of Lights")],
             picks: [SnoozePick(candidate: 0, moment: .before, kind: .event)], source: .onDevice)
 
-        private let read = Mutex<[SnoozeContext.Key]>([])
-        var keys: [SnoozeContext.Key] { read.withLock { $0 } }
+        private let asked = Mutex<[SnoozeContext.Key]>([])
+        var keys: [SnoozeContext.Key] { asked.withLock { $0 } }
 
         func read(_ email: SnoozeContext, reach: SnoozeReach) async -> SnoozeReaderResult? {
-            read.withLock { $0.append(email.key) }
+            asked.withLock { $0.append(email.key) }
             return .final(Self.reading)
         }
 
         func detected(_ email: SnoozeContext) async -> SnoozeReading { .empty }
-    }
-
-    /// A model that takes longer than a sheet waits.
-    private struct SlowModelReader: SnoozeReader {
-        static let dates = SnoozeReading.detected([SnoozeCandidate(start: .now.addingTimeInterval(86_400), excerpt: "")]
-        )
-
-        func read(_ email: SnoozeContext, reach: SnoozeReach) async -> SnoozeReaderResult? {
-            try? await Task.sleep(for: .seconds(60))
-            return nil
-        }
-
-        func detected(_ email: SnoozeContext) async -> SnoozeReading { Self.dates }
     }
 
     private struct Unreachable: Error {}
@@ -58,19 +47,37 @@ struct ListSmartSnoozeTests {
         ListSmartSnooze(snooze: SmartSnooze(advisor: SmartSnoozeAdvisor(reader: reader)), messages: messages)
     }
 
+    /// What the row's menu shows, waiting at most `limit`.
+    private func menuReading(_ offer: SmartSnoozeOffer, within limit: Duration) async -> SnoozeReading? {
+        switch offer.open() {
+        case .ready(let reading): reading
+        case .reading(let read): await read(limit)
+        }
+    }
+
     @Test func aRowsMenuReadsTheConversationsLatestEmail() async throws {
         let reader = EventReader()
         let messages = [message("old", minutes: 1), message("new", minutes: 2)]
         let offer = try #require(list(reader) { _ in messages }.offer(for: thread))
-        // A row has no messages on hand, so nothing is ready before the menu's spinner.
-        #expect(offer.readyReading() == nil)
-        #expect(await offer.reading(within: .seconds(10)) == EventReader.reading)
+        #expect(await menuReading(offer, within: .seconds(10)) == EventReader.reading)
         #expect(reader.keys.map(\.message.messageID) == ["new"])
     }
 
     @Test func aRowWhoseMessagesCantBeLoadedSuggestsNothing() async throws {
         let offer = try #require(list(EventReader()) { _ in throw Unreachable() }.offer(for: thread))
-        #expect(await offer.reading(within: .seconds(10)) == nil)
+        #expect(await menuReading(offer, within: .seconds(10)) == nil)
+    }
+
+    @Test func aRowsMenuStopsWaitingForMessagesThatDontCome() async throws {
+        let offer = try #require(
+            list(EventReader()) { _ in
+                try await Task.sleep(for: .seconds(60))
+                return []
+            }.offer(for: thread))
+        let clock = ContinuousClock()
+        let start = clock.now
+        #expect(await menuReading(offer, within: .milliseconds(200)) == nil)
+        #expect(clock.now - start < .seconds(5))
     }
 
     @Test func onlyOneConversationsMenuSuggestsTimes() {
@@ -84,14 +91,29 @@ struct ListSmartSnoozeTests {
 
     @Test func aSwipesSheetShowsTheModelsTimes() async {
         let messages = [message("m", minutes: 1)]
-        let snooze = list(EventReader()) { _ in messages }
-        #expect(await snooze.sheetReading(for: thread) == EventReader.reading)
+        #expect(await list(EventReader()) { _ in messages }.sheetReading(for: thread) == EventReader.reading)
     }
 
     @Test func aSwipesSheetSettlesForTheDatesWhenTheModelIsSlow() async {
         let messages = [message("m", minutes: 1)]
         let snooze = list(SlowModelReader()) { _ in messages }
-        #expect(await snooze.sheetReading(for: thread) == SlowModelReader.dates)
+        #expect(
+            await snooze.reading(of: thread, within: .seconds(10), modelWait: .milliseconds(50))
+                == .some(SlowModelReader.dates))
+    }
+
+    /// Mail that isn't on the device yet takes a while to load; the model then gets only what's left of the wait, and
+    /// the email's dates still make it.
+    @Test func aSlowLoadLeavesTheModelOnlyWhatsLeft() async {
+        let messages = [message("m", minutes: 1)]
+        let snooze = list(SlowModelReader()) { _ in
+            try await Task.sleep(for: .milliseconds(300))
+            return messages
+        }
+        let clock = ContinuousClock()
+        let start = clock.now
+        #expect(await snooze.reading(of: thread, within: .seconds(2)) == .some(SlowModelReader.dates))
+        #expect(clock.now - start < .seconds(10))
     }
 
     @Test func aSwipesSheetDoesntWaitForMessagesThatDontCome() async {
@@ -99,14 +121,17 @@ struct ListSmartSnoozeTests {
             try await Task.sleep(for: .seconds(60))
             return []
         }
+        let clock = ContinuousClock()
+        let start = clock.now
         #expect(await snooze.sheetReading(for: thread) == nil)
+        #expect(clock.now - start < .seconds(5))
     }
 
-    @Test func aSheetsSuggestionSaysWhenItIs() {
-        let event = Calendar.current.date(byAdding: .day, value: 3, to: .now)!
+    @Test(arguments: [0, 3])
+    func aSheetsSuggestionIsMarkedAndSaysWhenItIs(days: Int) {
+        let event = Calendar.current.date(byAdding: .day, value: days, to: .now)!.addingTimeInterval(3 * 3600)
         let choice = SmartSnoozeChoice(
             date: event.addingTimeInterval(-2 * 3600), relation: .hoursBefore, event: event, kind: .event)
-        let when = choice.date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
-        #expect(choice.sheetTitle == "Before the event, \(when)")
+        #expect(choice.sheetTitle == "✨ Before the event, \(ScheduledTime.text(for: choice.date))")
     }
 }

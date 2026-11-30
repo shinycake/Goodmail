@@ -8,7 +8,7 @@ public nonisolated struct ListSmartSnooze: Sendable {
     /// How long a swipe's sheet waits for suggestions before it shows the usual times alone. A sheet has no spinner
     /// to fill in later, so it can't wait for a busy model the way a menu does.
     static let sheetWait: Duration = .seconds(1)
-    /// How much of `sheetWait` goes to the model before the sheet settles for the email's dates alone.
+    /// The most of `sheetWait` the model gets before the sheet settles for the email's dates alone.
     static let sheetModelWait: Duration = .milliseconds(500)
 
     private static let log = Logger(subsystem: "com.idanbirman.goodmail", category: "smart-snooze")
@@ -27,18 +27,27 @@ public nonisolated struct ListSmartSnooze: Sendable {
     /// The Snooze menu's suggestions for `thread`, `nil` when the person turned Smart Snooze off.
     @MainActor func offer(for thread: ThreadSummary.ID) -> SmartSnoozeOffer? {
         guard SmartSnooze.isOn else { return nil }
-        return SmartSnoozeOffer(snooze: snooze, email: .loaded { [self] in await email(of: thread) })
+        return SmartSnoozeOffer(source: .row { [self] limit in await reading(of: thread, within: limit) })
     }
 
-    /// The reading for a swipe's sheet: what comes within `sheetWait`, `nil` when nothing does, Smart Snooze is off or
-    /// the caller was cancelled.
+    /// The reading for a swipe's sheet, `nil` when none comes within `sheetWait`.
     func sheetReading(for thread: ThreadSummary.ID) async -> SnoozeReading? {
         guard SmartSnooze.isOn else { return nil }
-        let reading = await Deadline.run(within: Self.sheetWait) { [self] in
-            guard let email = await email(of: thread) else { return nil as SnoozeReading? }
-            return await snooze.menuReading(for: email, within: Self.sheetModelWait)
-        }
-        return reading ?? nil
+        return await reading(of: thread, within: Self.sheetWait, modelWait: Self.sheetModelWait)
+    }
+
+    /// `thread`'s reading within `limit`: loading its messages takes what it needs of it, and the model gets the rest,
+    /// at most `modelWait` when given, before the email's dates alone stand in. `nil` when its messages don't come in time or
+    /// can't be loaded, Smart Snooze is off or the caller was cancelled.
+    func reading(
+        of thread: ThreadSummary.ID, within limit: Duration, modelWait: Duration? = nil
+    ) async -> SnoozeReading? {
+        let clock = ContinuousClock()
+        let end = clock.now + limit
+        guard let loaded = await Deadline.run(within: limit, { await email(of: thread) }), let email = loaded
+        else { return nil }
+        let left = max(end - clock.now, .zero)
+        return await snooze.menuReading(for: email, within: modelWait.map { min(left, $0) } ?? left)
     }
 
     /// What smart snooze reads of `thread`: its latest message. `nil` when it has none or they can't be loaded, and
@@ -60,7 +69,7 @@ extension MailboxViewModel {
         return smartSnooze?.offer(for: thread)
     }
 
-    /// The suggested snooze times for a swipe's sheet on `thread`, as many as come in time.
+    /// The suggested snooze times for a swipe's sheet on `thread`, if they come in time.
     func sheetSnoozeReading(for thread: ThreadSummary.ID) async -> SnoozeReading? {
         await smartSnooze?.sheetReading(for: thread)
     }

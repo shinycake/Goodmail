@@ -54,35 +54,35 @@ public struct SmartSnooze: Sendable {
     }
 }
 
-/// One conversation's smart snooze: what to read, worked out when a menu opens.
+/// One conversation's smart snooze, worked out when a menu opens.
 struct SmartSnoozeOffer {
-    /// Where the email to read comes from.
-    enum Email {
-        /// The messages an open conversation shows, read as the menu opens, since they may still be on their way when
-        /// the menu is made.
-        case shown(() -> SnoozeContext?)
-        /// The messages a list's row stands for, loaded as the menu opens, since a list holds only summaries.
-        case loaded(@Sendable () async -> SnoozeContext?)
+    /// Where the reading comes from.
+    enum Source {
+        /// An open conversation's: the messages it shows, read as the menu opens, since they may still be on their
+        /// way when the menu is made.
+        case shown(SmartSnooze, email: () -> SnoozeContext?)
+        /// A list row's, which holds only a summary: loads the conversation and reads it, all within the time given.
+        case row(@Sendable (Duration) async -> SnoozeReading?)
     }
 
-    let snooze: SmartSnooze
-    let email: Email
-
-    /// The reading a menu can show at once, without its spinner: one already kept for the email a conversation shows.
-    func readyReading() -> SnoozeReading? {
-        guard case .shown(let email) = email, let context = email() else { return nil }
-        return snooze.keptReading(for: context)
+    /// What a menu does as it opens.
+    enum Opening {
+        /// Shows this at once, without a spinner: a reading already kept, or `nil` when there is nothing to read.
+        case ready(SnoozeReading?)
+        /// Waits for the reading, at most the time given.
+        case reading(@Sendable (Duration) async -> SnoozeReading?)
     }
 
-    /// The reading for a menu someone opened (`SmartSnooze.menuReading`), `nil` when there is no email to read, Smart
-    /// Snooze is off or the caller was cancelled.
-    func reading(within limit: Duration) async -> SnoozeReading? {
-        let context: SnoozeContext? =
-            switch email {
-            case .shown(let email): email()
-            case .loaded(let load): await load()
-            }
-        guard let context else { return nil }
-        return await snooze.menuReading(for: context, within: limit)
+    let source: Source
+
+    func open() -> Opening {
+        switch source {
+        case .shown(let snooze, let email):
+            guard let email = email() else { return .ready(nil) }
+            if let kept = snooze.keptReading(for: email) { return .ready(kept) }
+            return .reading { limit in await snooze.menuReading(for: email, within: limit) }
+        case .row(let read):
+            return .reading(read)
+        }
     }
 }
