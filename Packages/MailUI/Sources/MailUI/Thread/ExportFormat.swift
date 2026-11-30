@@ -11,6 +11,8 @@ enum ExportFormat: CaseIterable {
     case message
     /// The whole conversation in one `.mbox` file, which mail apps import as a mailbox.
     case archive
+    /// Every format above in one `.zip`, for an app or person that takes a single file.
+    case zip
 
     var title: String {
         switch self {
@@ -28,6 +30,10 @@ enum ExportFormat: CaseIterable {
             String(
                 localized: "Mailbox Archive (.mbox)", table: "Print", bundle: .module,
                 comment: "Share menu: the whole conversation as one .mbox mailbox file")
+        case .zip:
+            String(
+                localized: "All Formats (.zip)", table: "Print", bundle: .module,
+                comment: "Share menu: one .zip file holding the conversation as PDF, text, .eml files and .mbox")
         }
     }
 
@@ -37,6 +43,7 @@ enum ExportFormat: CaseIterable {
         case .text: "doc.plaintext"
         case .message: "envelope"
         case .archive: "archivebox"
+        case .zip: "doc.zipper"
         }
     }
 
@@ -46,6 +53,7 @@ enum ExportFormat: CaseIterable {
         case .text: "txt"
         case .message: "eml"
         case .archive: "mbox"
+        case .zip: "zip"
         }
     }
 }

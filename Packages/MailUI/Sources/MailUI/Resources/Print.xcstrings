@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "All Formats (.zip)" : {
+      "comment" : "Share menu: one .zip file holding the conversation as PDF, text, .eml files and .mbox",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כל הפורמטים (‎.zip)"
+          }
+        }
+      }
+    },
     "Cc:" : {
       "comment" : "Printed header label",
       "localizations" : {
