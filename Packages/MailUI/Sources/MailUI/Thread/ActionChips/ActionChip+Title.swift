@@ -1,0 +1,103 @@
+import Foundation
+import MailCore
+
+extension ActionChip {
+    /// What the chip says: short, since several share a row.
+    var title: String {
+        switch self {
+        case .track:
+            String(
+                localized: "Track Package", table: "ActionChips", bundle: .module,
+                comment: "Chip under a message's subject: opens the carrier's tracking page")
+        case .checkIn(let booking):
+            switch booking.kind {
+            case .flight(let code):
+                String(
+                    localized: "Check In for \(code)", table: "ActionChips", bundle: .module,
+                    comment: "Chip: opens the airline's check-in page; the argument is the flight, as LY 8")
+            case .stay, .table, .event, .car, .train, .bus:
+                String(
+                    localized: "Check In", table: "ActionChips", bundle: .module,
+                    comment: "Chip: opens the hotel's or host's online check-in page")
+            }
+        case .calendar(let entry):
+            "\(entry.shortName) · \(entry.when)"
+        case .directions(let place):
+            place.name.map {
+                String(
+                    localized: "Directions to \($0)", table: "ActionChips", bundle: .module,
+                    comment: "Chip: finds the place in Maps; the argument is its name, as a hotel's")
+            }
+                ?? String(
+                    localized: "Directions", table: "ActionChips", bundle: .module,
+                    comment: "Chip: finds the booking's address in Maps")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .track: "shippingbox"
+        case .checkIn: "checkmark.circle"
+        case .calendar: "calendar.badge.plus"
+        case .directions: "map"
+        }
+    }
+
+    /// VoiceOver says what a tap does, since a calendar chip's title is only what and when.
+    var accessibilityLabel: String {
+        switch self {
+        case .calendar(let entry):
+            String(
+                localized: "Add to Calendar: \(entry.title), \(entry.fullWhen)", table: "ActionChips",
+                bundle: .module,
+                comment: "Accessibility label of a calendar chip; the arguments are the event and its date and time")
+        case .track(let parcel):
+            [title, parcel.carrier].compactMap(\.self).joined(separator: ", ")
+        case .checkIn, .directions:
+            title
+        }
+    }
+
+    var accessibilityIdentifier: String {
+        switch self {
+        case .track: "chip-track"
+        case .checkIn: "chip-check-in"
+        case .calendar: "chip-calendar"
+        case .directions: "chip-directions"
+        }
+    }
+}
+
+extension CalendarEntry {
+    /// What the event is, in a word or two: the flight, the train, or the booking's name.
+    fileprivate var shortName: String {
+        switch source {
+        case .booking(.flight(let code)): code
+        case .booking(.train(let number?)), .booking(.bus(let number?)): number
+        case .booking, .mentioned: title.count > 24 ? String(title.prefix(23)) + "…" : title
+        }
+    }
+
+    /// In the time zone it happens in, so a flight shows the departure time on the boarding pass.
+    private var style: Date.FormatStyle {
+        var style = Date.FormatStyle.dateTime
+        style.timeZone = timeZone ?? .autoupdatingCurrent
+        return style
+    }
+
+    /// "Thu 9:40 AM" in the coming week, "Mar 14, 9:40 AM" after it, or "Mar 14" for a whole day.
+    fileprivate var when: String {
+        let thisWeek = start.timeIntervalSinceNow < 6 * 24 * 3600
+        return switch (isAllDay, thisWeek) {
+        case (true, _): start.formatted(style.month(.abbreviated).day())
+        case (false, true): start.formatted(style.weekday(.abbreviated).hour().minute())
+        case (false, false): start.formatted(style.month(.abbreviated).day().hour().minute())
+        }
+    }
+
+    fileprivate var fullWhen: String {
+        isAllDay
+            ? start.formatted(style.weekday(.wide).month(.wide).day())
+            : start.formatted(style.weekday(.wide).month(.wide).day().hour().minute())
+    }
+}

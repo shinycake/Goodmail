@@ -1,0 +1,72 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Add to Calendar: %@, %@" : {
+      "comment" : "Accessibility label of a calendar chip; the arguments are the event and its date and time",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הוספה ליומן: %1$@, %2$@"
+          }
+        }
+      }
+    },
+    "Check In" : {
+      "comment" : "Chip: opens the hotel's or host's online check-in page",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צ׳ק־אין"
+          }
+        }
+      }
+    },
+    "Check In for %@" : {
+      "comment" : "Chip: opens the airline's check-in page; the argument is the flight, as LY 8",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "צ׳ק־אין לטיסה %@"
+          }
+        }
+      }
+    },
+    "Directions" : {
+      "comment" : "Chip: finds the booking's address in Maps",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הוראות הגעה"
+          }
+        }
+      }
+    },
+    "Directions to %@" : {
+      "comment" : "Chip: finds the place in Maps; the argument is its name, as a hotel's",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הוראות הגעה אל %@"
+          }
+        }
+      }
+    },
+    "Track Package" : {
+      "comment" : "Chip under a message's subject: opens the carrier's tracking page",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מעקב אחר החבילה"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

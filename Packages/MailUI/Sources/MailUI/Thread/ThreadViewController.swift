@@ -7,7 +7,7 @@ public final class ThreadViewController: UIViewController {
     let viewModel: ThreadViewModel
     /// The conversation's row as this reader last read it, which names a window showing it without a store read.
     public var conversation: ThreadSummary { viewModel.thread }
-    private let openURL: (URL) -> Void
+    let openURL: (URL) -> Void
     private let starItem = UIBarButtonItem()
     /// Reply, or Edit Draft while the newest message is an unsent draft.
     private var replyItem = UIBarButtonItem()
@@ -66,6 +66,9 @@ public final class ThreadViewController: UIViewController {
     /// The way off the mailing list the conversation came from, shown under the subject while it applies.
     private let unsubscribeOffer: UnsubscribeOffer?
     private lazy var unsubscribeBanner = UnsubscribeBanner()
+    lazy var actionChipsRow = ActionChipsRow()
+    /// The calendar sheet a chip opened, kept while it shows.
+    var calendarEditing: CalendarEditing?
     /// The glass pill that shows a hovered link's address, and the find bar under the top bar (desktop windows).
     let readerPill = ReaderPill()
     let findBar = ConversationFindBar()
@@ -421,7 +424,7 @@ public final class ThreadViewController: UIViewController {
 
         let header = stack.arrangedSubviews[0]
         let arranged =
-            [header] + unsubscribeViews(messages)
+            [header] + actionChipViews() + unsubscribeViews(messages)
             + (viewModel.layout == .chat
                 ? chatViews(viewModel.transcript) : letterViews(messages) + replyViews(viewModel.replies))
         if arranged != stack.arrangedSubviews {
