@@ -18,15 +18,19 @@ public final class MoveViewModel {
     /// The account's visible user labels, in its order. None when the threads come from several accounts, since
     /// each account has its own labels.
     public let labels: [Choice]
+    /// Up to two of `labels` the reader's earlier filing of the same people suggests, best first
+    /// (`FilingSuggestions`). Shown above the places, and still in `labels` below.
+    public let suggested: [Choice]
     /// Makes a new label to move the threads to; `nil` when they come from several accounts, like `labels`.
     let editor: LabelEditor?
     private let threads: [ThreadSummary.ID]
     private let mailbox: Mailbox
     private let actions: MailActions?
 
-    /// `labels` are those of the threads' account (`account(of:)`), and `editor` gives what changes an account's.
+    /// `labels` are those of the threads' account (`account(of:)`), `suggested` the IDs of those to suggest, and
+    /// `editor` gives what changes an account's.
     public init(
-        threads: [ThreadSummary.ID], from mailbox: Mailbox, labels: [MailLabel],
+        threads: [ThreadSummary.ID], from mailbox: Mailbox, labels: [MailLabel], suggested: [String] = [],
         editor: (AccountID) -> LabelEditor? = { _ in nil }, actions: MailActions?
     ) {
         self.threads = threads
@@ -50,6 +54,8 @@ public final class MoveViewModel {
             account == nil
             ? []
             : labels.filter { $0.kind == .user && !$0.isHidden }.map(Self.choice).filter { $0.destination != current }
+        let offered = self.labels
+        self.suggested = suggested.compactMap { id in offered.first { $0.destination == .label(id) } }
         self.editor = account.flatMap(editor)
     }
 

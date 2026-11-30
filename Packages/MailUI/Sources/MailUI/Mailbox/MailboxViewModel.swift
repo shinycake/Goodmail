@@ -36,10 +36,12 @@ public struct InboxCategories {
     }
 }
 
-/// A part of a mailbox list: pinned threads at the top, then threads just back from snooze, then the time sections.
+/// A part of a mailbox list: pinned threads at the top, then threads just back from snooze, then those nobody
+/// answered, then the time sections.
 nonisolated public enum MailboxSection: Hashable, Sendable {
     case pinned
     case backFromSnooze
+    case noReplyYet
     case time(TimeSection)
 }
 
@@ -131,6 +133,9 @@ public final class MailboxViewModel {
     /// The latest of each stream `sections` is made from, with `listing`'s threads.
     @ObservationIgnored private var woken: [ThreadSummary.ID: Date] = [:]
     @ObservationIgnored private var pinned: Set<ThreadSummary.ID> = []
+    /// The Inbox's no-reply reminders, `nil` for any other list, and the threads they last named.
+    @ObservationIgnored let noReply: NoReplyReminders?
+    @ObservationIgnored private(set) var unanswered: [ThreadSummary] = []
     @ObservationIgnored private let refreshAction: () async throws -> Void
     @ObservationIgnored private let retryAlerts: () async -> Void
     @ObservationIgnored private let olderThreads: OlderThreads
@@ -155,6 +160,7 @@ public final class MailboxViewModel {
         source: MailboxSource,
         woken: (() -> AsyncThrowingStream<[ThreadSummary.ID: Date], any Error>)? = nil,
         pins: (() -> AsyncThrowingStream<Set<ThreadSummary.ID>, any Error>)? = nil,
+        noReply: NoReplyReminders? = nil,
         filter: ListFilter = .none,
         didChangeFilter: ((ListFilter) -> Void)? = nil,
         attachmentThreads: (() -> AsyncThrowingStream<Set<ThreadSummary.ID>, any Error>)? = nil,
@@ -188,6 +194,7 @@ public final class MailboxViewModel {
         self.source = source
         wokenThreads = woken
         pinnedThreads = pins
+        self.noReply = noReply
         visit = FilterVisit(filter)
         window = ListWindow(windowed: source.isWindowed, needs: filter.isOn ? [.filter] : [])
         self.didChangeFilter = didChangeFilter
@@ -206,11 +213,13 @@ public final class MailboxViewModel {
     public func observe() async {
         async let woken: Void = followWoken()
         async let pins: Void = followPins()
+        async let unanswered: Void = followUnanswered()
         async let attachments: Void = followAttachments()
         async let named: Void = followName()
         await followSource()
         await woken
         await pins
+        await unanswered
         await attachments
         await named
     }
@@ -299,6 +308,18 @@ public final class MailboxViewModel {
         } catch {}
     }
 
+    private func followUnanswered() async {
+        guard let noReply else { return }
+        do {
+            for try await unanswered in noReply.threads() {
+                self.unanswered = unanswered
+                regroup()
+            }
+        } catch {
+            Self.log.error("The no-reply reminders stopped: \(error, privacy: .private)")
+        }
+    }
+
     private func followUnreadCounts() async {
         guard case .categorised(let categories, _) = source else { return }
         do {
@@ -329,9 +350,10 @@ public final class MailboxViewModel {
 
     private static let log = Logger(subsystem: "com.idanbirman.goodmail", category: "mailbox")
 
-    /// Pinned threads first, newest on top, then threads back from snooze, latest woken on top, then the rest by
-    /// time. Threads the store held below the window show only in the first two, while the pins and snoozes say they
-    /// belong there: the time sections are the window's alone.
+    /// Pinned threads first, newest on top, then threads back from snooze, latest woken on top, then those nobody
+    /// answered, newest on top, then the rest by time. Threads the store held below the window show only among the
+    /// pinned and those back from snooze, while the pins and snoozes say they belong there; the unanswered ones show
+    /// wherever their messages are, in Primary when the Inbox is split. The time sections are the window's alone.
     func regroup() {
         let now = now()
         let before = rows
@@ -340,8 +362,12 @@ public final class MailboxViewModel {
         hiddenByFilter = listed.count - kept.count
         // Below every thread in the window, so they keep the list's order after it.
         let held = listing.held.filter { (self.pinned.contains($0.id) || woken[$0.id] != nil) && isShown($0) }
-        let pinned = (kept + held).filter { self.pinned.contains($0.id) }
-        let unpinned = (kept + held).filter { !self.pinned.contains($0.id) }
+        let unanswered = (category ?? .primary) == .primary ? self.unanswered.filter(isShown) : []
+        let awaiting = Set(unanswered.map(\.id))
+        // A pinned one stays pinned, whether or not the Inbox lists it.
+        let pinned = ((kept + held).filter { !awaiting.contains($0.id) } + unanswered)
+            .filter { self.pinned.contains($0.id) }
+        let unpinned = (kept + held).filter { !self.pinned.contains($0.id) && !awaiting.contains($0.id) }
         let back = unpinned.compactMap { thread in woken[thread.id].map { (thread, $0) } }
             .sorted { $0.1 > $1.1 }.map(\.0)
         let rest = unpinned.filter { woken[$0.id] == nil }
@@ -355,6 +381,12 @@ public final class MailboxViewModel {
                 title: String(
                     localized: "Back from snooze", table: "Mailbox", bundle: .module, comment: "Mailbox section header"),
                 threads: back),
+            Section(
+                id: .noReplyYet,
+                title: String(
+                    localized: "No reply yet", table: "Mailbox", bundle: .module,
+                    comment: "Mailbox section header for sent questions nobody answered in a few days"),
+                threads: unanswered.filter { !self.pinned.contains($0.id) }),
         ]
         sections =
             leading.filter { !$0.threads.isEmpty }
@@ -578,6 +610,7 @@ public final class MailboxViewModel {
     /// Takes the threads out of the Inbox until `date`.
     public func snooze(_ threads: [ThreadSummary.ID], until date: Date) {
         actions?.snooze(threads, until: date)
+        endReminders(of: threads)
     }
 
     /// Opens the places these threads can move to from this mailbox.
@@ -597,6 +630,7 @@ public final class MailboxViewModel {
 
     public func perform(_ action: ThreadAction, on threads: [ThreadSummary.ID]) {
         actions?.perform(action, on: threads)
+        if [.archive, .trash, .reportSpam, .deleteForever].contains(action) { endReminders(of: threads) }
     }
 
     /// What `thread`'s row shows of its account, or `nil` while the account is gone.
