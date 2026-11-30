@@ -48,6 +48,27 @@ struct DetectedTimeTests {
         #expect(DetectedTime.checked(at("2026-12-02T16:00:00Z"), against: "19:30 or 20:15", in: israel) == nil)
     }
 
+    @Test(arguments: [
+        // A time alone: the day would be the message's own.
+        ("12:30?", true), ("at 7pm", true), ("ב־19:30", true), ("around 9:15 a.m.", true),
+        // A day beside it, or a date.
+        ("Thursday 12:30", false), ("tomorrow at 7pm", false), ("ב־5.12", false), ("12/3 at 8", false),
+        ("מחר ב־19:30", false), ("next week", false), ("ביום שישי בשבע", false),
+    ])
+    func aTimeWithNoDayIsLeftOut(matched: String, onlyATime: Bool) {
+        #expect(DetectedTime.namesOnlyATime(matched) == onlyATime)
+    }
+
+    @Test(arguments: [
+        // Hebrew's spoken hours, in the feminine, read as the day of the month.
+        ("ביום שישי בשבע", 7, true), ("נתראה ב־חמש", 5, true), ("בשתים עשרה בצהריים", 12, true),
+        // The masculine counts days, and another day was read.
+        ("בשבעה בדצמבר", 7, false), ("ביום שישי בשבע", 4, false), ("בעשרה לחודש", 10, false),
+    ])
+    func hebrewsSpokenHourIsNotADay(words: String, day: Int, misread: Bool) {
+        #expect(DetectedTime.readsAnHourAsADay(day, in: words) == misread)
+    }
+
     @Test(arguments: [("היי, נפגשים ב־19:30?", true), ("Coffee on Thursday?", false), ("Re: שלום", true)])
     func hebrewText(text: String, isHebrew: Bool) {
         #expect(DetectedTime.isMostlyHebrew(text) == isHebrew)
