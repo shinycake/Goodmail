@@ -148,12 +148,7 @@ final class SnoozeSheetViewController: UIViewController {
         super.viewDidLayoutSubviews()
         // The bar and the rows down to the last one, which change with the text size. The list's own padding below
         // it is left out: the sheet adds the home indicator's space under its detent.
-        let last = collectionView.numberOfSections - 1
-        let lastRow = last < 0 ? nil : IndexPath(item: collectionView.numberOfItems(inSection: last) - 1, section: last)
-        guard
-            let bottom = lastRow.flatMap({ collectionView.collectionViewLayout.layoutAttributesForItem(at: $0) })?.frame
-                .maxY
-        else { return }
+        guard let bottom = lastRowBottom else { return }
         let height = collectionView.adjustedContentInset.top + bottom + 12
         guard abs(height - fittingHeight) > 0.5 else { return }
         fittingHeight = height
@@ -161,6 +156,14 @@ final class SnoozeSheetViewController: UIViewController {
         guard let sheet = navigationController?.popoverPresentationController?.adaptiveSheetPresentationController
         else { return }
         sheet.animateChanges { sheet.invalidateDetents() }
+    }
+
+    /// Where the last row ends in the list, once it has been laid out.
+    private var lastRowBottom: CGFloat? {
+        let section = collectionView.numberOfSections - 1
+        guard section >= 0, collectionView.numberOfItems(inSection: section) > 0 else { return nil }
+        let last = IndexPath(item: collectionView.numberOfItems(inSection: section) - 1, section: section)
+        return collectionView.collectionViewLayout.layoutAttributesForItem(at: last)?.frame.maxY
     }
 
     private func row(_ item: Int) -> Row? {
