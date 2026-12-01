@@ -336,10 +336,9 @@ public final class MailboxViewController: UIViewController {
                 return
             }
             let cell = dataSource.indexPath(for: id).flatMap(collectionView.cellForItem(at:))
-            let sheet = UIAlertController.snooze(from: self, source: cell ?? collectionView, suggested: suggested) {
+            SnoozeSheetViewController.present(from: self, source: cell ?? collectionView, suggested: suggested) {
                 [weak self] date in self?.viewModel.snooze([id], until: date)
             }
-            present(sheet, animated: true)
         }
     }
 

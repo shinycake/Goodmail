@@ -1,13 +1,13 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "%@, %@" : {
-      "comment" : "Suggested snooze time in a sheet: what it is for, then when, such as Before the event, Tomorrow at 18:30",
+    "2 hours before %@" : {
+      "comment" : "Suggested snooze time two hours before something in the email, such as a meeting",
       "localizations" : {
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@, %2$@"
+            "value" : "שעתיים לפני %@"
           }
         }
       }
@@ -30,17 +30,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "בתחילת %@"
-          }
-        }
-      }
-    },
-    "Before %@" : {
-      "comment" : "Suggested snooze time a couple of hours before something in the email, such as a meeting",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "לפני %@"
           }
         }
       }

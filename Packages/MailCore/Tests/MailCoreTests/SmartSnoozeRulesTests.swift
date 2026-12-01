@@ -83,6 +83,20 @@ struct SmartSnoozeRulesTests {
     }
 
     @Test(arguments: [
+        (22, 30),  // an hour after the end is past 22:00
+        (23, 0),  // an hour after the end is midnight
+        (2, 0),  // ends after midnight, so its own day's morning
+    ])
+    func afterSomethingThatEndsLateComesBackTheNextMorning(hour: Int, minute: Int) {
+        let start = date(12, 1, 19)
+        let end = hour < 12 ? date(12, 2, hour, minute) : date(12, 1, hour, minute)
+        let festival = event(start, end: end)
+        let result = choices([festival], [SnoozePick(candidate: 0, moment: .after)])
+        #expect(result.map(\.date) == [date(12, 2, 8)])
+        #expect(result.map(\.relation) == [.dayAfter])
+    }
+
+    @Test(arguments: [
         (11, 29, 9),  // yesterday
         (11, 30, 10),  // now
         (11, 30, 10),  // within the half hour, as an `at` pick below

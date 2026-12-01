@@ -14,8 +14,8 @@ extension SmartSnoozeChoice {
                 comment: "Suggested snooze time the morning before something in the email, such as a flight")
         case .hoursBefore:
             String(
-                localized: "Before \(subject)", table: "SmartSnooze", bundle: .module,
-                comment: "Suggested snooze time a couple of hours before something in the email, such as a meeting")
+                localized: "2 hours before \(subject)", table: "SmartSnooze", bundle: .module,
+                comment: "Suggested snooze time two hours before something in the email, such as a meeting")
         case .at:
             String(
                 localized: "At the start of \(subject)", table: "SmartSnooze", bundle: .module,
@@ -29,18 +29,6 @@ extension SmartSnoozeChoice {
                 localized: "Morning after \(subject)", table: "SmartSnooze", bundle: .module,
                 comment: "Suggested snooze time the morning after an all-day date in the email")
         }
-    }
-
-    /// The title with when the time is, for a sheet, which has neither subtitles nor images: "✨ Before the event,
-    /// Tomorrow at 18:30". The sparkles mark it as suggested, so it never passes for one of the usual times.
-    var sheetTitle: String {
-        let time = ScheduledTime.text(for: date)
-        return "✨ "
-            + String(
-                localized: "\(title), \(time)", table: "SmartSnooze", bundle: .module,
-                comment:
-                    "Suggested snooze time in a sheet: what it is for, then when, such as Before the event, Tomorrow at 18:30"
-            )
     }
 
     /// The date in the email, for a time without a name or kind: the weekday and day, or for a couple of hours before,
