@@ -12,7 +12,7 @@ public struct SmartSnoozeChoice: Equatable, Sendable {
         case at
         /// An hour after it ends.
         case after
-        /// The morning after an all-day date.
+        /// The morning after an all-day date, or after something that ends late at night.
         case dayAfter
     }
 

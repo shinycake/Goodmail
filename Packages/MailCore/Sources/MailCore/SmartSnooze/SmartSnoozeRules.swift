@@ -11,6 +11,9 @@ public enum SmartSnoozeRules {
     static let soon: TimeInterval = 36 * 3600
     static let hoursBefore: TimeInterval = 2 * 3600
     static let hourAfter: TimeInterval = 3600
+    /// From this hour to the morning, a time after something is put off to the morning: nobody wants their mail
+    /// back at midnight.
+    static let lateNight = 22
     /// Times closer than this are hardly a snooze, and further than this are more likely a misreading.
     static let nearest: TimeInterval = 30 * 60
     static let furthest: TimeInterval = 365 * 24 * 3600
@@ -67,7 +70,10 @@ public enum SmartSnoozeRules {
                 return morning(of: lastDay(of: candidate, calendar: calendar), days: 1, calendar: calendar)
                     .map { [($0, .dayAfter)] } ?? []
             }
-            return [((candidate.end ?? start).addingTimeInterval(hourAfter), .after)]
+            let after = (candidate.end ?? start).addingTimeInterval(hourAfter)
+            let hour = calendar.component(.hour, from: after)
+            guard hour >= lateNight || hour < morning else { return [(after, .after)] }
+            return morning(of: after, days: hour < morning ? 0 : 1, calendar: calendar).map { [($0, .dayAfter)] } ?? []
         }
     }
 

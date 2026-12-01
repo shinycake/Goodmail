@@ -126,12 +126,4 @@ struct ListSmartSnoozeTests {
         #expect(await snooze.sheetReading(for: thread) == nil)
         #expect(clock.now - start < .seconds(5))
     }
-
-    @Test(arguments: [0, 3])
-    func aSheetsSuggestionIsMarkedAndSaysWhenItIs(days: Int) {
-        let event = Calendar.current.date(byAdding: .day, value: days, to: .now)!.addingTimeInterval(3 * 3600)
-        let choice = SmartSnoozeChoice(
-            date: event.addingTimeInterval(-2 * 3600), relation: .hoursBefore, event: event, kind: .event)
-        #expect(choice.sheetTitle == "✨ Before the event, \(ScheduledTime.text(for: choice.date))")
-    }
 }

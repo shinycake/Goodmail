@@ -1,17 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "%@, %@" : {
-      "comment" : "Suggested snooze time in a sheet: what it is for, then when, such as Before the event, Tomorrow at 18:30",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@, %2$@"
-          }
-        }
-      }
-    },
     "After %@" : {
       "comment" : "Suggested snooze time an hour after something in the email ends",
       "localizations" : {

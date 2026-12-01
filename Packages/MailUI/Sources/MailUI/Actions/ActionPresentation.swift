@@ -100,40 +100,6 @@ extension UIMenu {
     }
 }
 
-extension UIAlertController {
-    /// The snooze times as a sheet, for a swipe, which has no menu to open, led by the times the email suggests
-    /// (`suggested`) under their heading. On iPad it points at `source`.
-    static func snooze(
-        from presenter: UIViewController, source: UIView, suggested: SnoozeReading? = nil,
-        until: @escaping (Date) -> Void
-    ) -> UIAlertController {
-        let sheet = UIAlertController(title: SnoozeTitle.until, message: nil, preferredStyle: .actionSheet)
-        let smart = suggested.map { SmartSnooze.choices(for: $0) } ?? []
-        if let suggested, !smart.isEmpty {
-            sheet.message = SmartSnoozeMenu.heading(for: suggested.source)
-            for choice in smart {
-                sheet.addAction(UIAlertAction(title: choice.sheetTitle, style: .default) { _ in until(choice.date) })
-            }
-        }
-        let choices = LaterTime.snoozeChoices(at: .now)
-        for choice in choices {
-            sheet.addAction(UIAlertAction(title: choice.title, style: .default) { _ in until(choice.date) })
-        }
-        sheet.addAction(
-            UIAlertAction(title: SnoozeTitle.chooseTime, style: .default) { [weak presenter] _ in
-                guard let presenter else { return }
-                LaterPickerViewController.presentSnooze(from: presenter, initial: choices.first?.date, pick: until)
-            })
-        sheet.addAction(
-            UIAlertAction(
-                title: String(
-                    localized: "Cancel", table: "Actions", bundle: .module, comment: "Closes a menu without acting"),
-                style: .cancel))
-        sheet.popoverPresentationController?.sourceView = source
-        return sheet
-    }
-}
-
 extension LaterPickerViewController {
     static func presentSnooze(from presenter: UIViewController, initial: Date?, pick: @escaping (Date) -> Void) {
         present(
@@ -145,7 +111,7 @@ extension LaterPickerViewController {
 }
 
 /// The words every way of snoozing shares.
-private enum SnoozeTitle {
+enum SnoozeTitle {
     static var until: String {
         String(
             localized: "Snooze Until", table: "Actions", bundle: .module,
