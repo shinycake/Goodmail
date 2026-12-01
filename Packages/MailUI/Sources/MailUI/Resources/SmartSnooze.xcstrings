@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "2 hours before %@" : {
+      "comment" : "Suggested snooze time two hours before something in the email, such as a meeting",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שעתיים לפני %@"
+          }
+        }
+      }
+    },
     "After %@" : {
       "comment" : "Suggested snooze time an hour after something in the email ends",
       "localizations" : {
@@ -19,17 +30,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "בתחילת %@"
-          }
-        }
-      }
-    },
-    "Before %@" : {
-      "comment" : "Suggested snooze time a couple of hours before something in the email, such as a meeting",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "לפני %@"
           }
         }
       }

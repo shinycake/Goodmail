@@ -146,10 +146,15 @@ final class SnoozeSheetViewController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        // The rows' height with the bar above them, which changes with the text size.
-        let height =
-            collectionView.collectionViewLayout.collectionViewContentSize.height
-            + collectionView.adjustedContentInset.top
+        // The bar and the rows down to the last one, which change with the text size. The list's own padding below
+        // it is left out: the sheet adds the home indicator's space under its detent.
+        let last = collectionView.numberOfSections - 1
+        let lastRow = last < 0 ? nil : IndexPath(item: collectionView.numberOfItems(inSection: last) - 1, section: last)
+        guard
+            let bottom = lastRow.flatMap({ collectionView.collectionViewLayout.layoutAttributesForItem(at: $0) })?.frame
+                .maxY
+        else { return }
+        let height = collectionView.adjustedContentInset.top + bottom + 12
         guard abs(height - fittingHeight) > 0.5 else { return }
         fittingHeight = height
         navigationController?.preferredContentSize = CGSize(width: 375, height: height)

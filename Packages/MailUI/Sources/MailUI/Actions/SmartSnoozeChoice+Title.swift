@@ -14,8 +14,8 @@ extension SmartSnoozeChoice {
                 comment: "Suggested snooze time the morning before something in the email, such as a flight")
         case .hoursBefore:
             String(
-                localized: "Before \(subject)", table: "SmartSnooze", bundle: .module,
-                comment: "Suggested snooze time a couple of hours before something in the email, such as a meeting")
+                localized: "2 hours before \(subject)", table: "SmartSnooze", bundle: .module,
+                comment: "Suggested snooze time two hours before something in the email, such as a meeting")
         case .at:
             String(
                 localized: "At the start of \(subject)", table: "SmartSnooze", bundle: .module,

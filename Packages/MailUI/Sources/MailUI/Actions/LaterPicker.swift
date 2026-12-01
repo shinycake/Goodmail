@@ -25,7 +25,8 @@ final class LaterPickerViewController: UIViewController {
             presenter?.dismiss(animated: true) { pick(date) }
         }
         let navigation = UINavigationController(rootViewController: picker)
-        navigation.sheetPresentationController?.detents = [.medium(), .large()]
+        // Full height: the inline calendar with its time row below doesn't fit in half the screen.
+        navigation.sheetPresentationController?.detents = [.large()]
         presenter.present(navigation, animated: true)
     }
 
