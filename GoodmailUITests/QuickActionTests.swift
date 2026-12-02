@@ -47,10 +47,8 @@ final class QuickActionTests: XCTestCase {
     @MainActor
     private func choose(_ title: String, in app: XCUIApplication) {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        // A new simulator asks to allow notifications on the first launch, and the Home button can't get past the
-        // alert. Its second button allows them, in any language.
-        let permission = springboard.alerts.firstMatch
-        if permission.waitForExistence(timeout: 2) { permission.buttons.element(boundBy: 1).tap() }
+        // The Home button can't get past the alert asking to allow notifications.
+        XCUIApplication.allowNotificationsIfAsked(within: 2)
         XCUIDevice.shared.press(.home)
         let icon = springboard.icons["Goodmail"]
         XCTAssertTrue(icon.waitForExistence(timeout: 5))

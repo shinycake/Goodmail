@@ -179,14 +179,7 @@ final class ArrivalTests: XCTestCase {
             "-GoodmailTestAlertFrom", "Sam <sam@example.com>", "-GoodmailTestAlertSubject", Self.weekendPlans,
             "-GoodmailTestAlertThread", "synthetic-1/t19",
         ])
-        // A new simulator asks to allow notifications on the first launch, a few seconds in. Answer it before the test
-        // taps anything: on iPad it sits over the list, where a tap meant for a row turns notifications off. Allow is
-        // its second button, in any language.
-        let permission = Self.springboard.alerts.firstMatch
-        if permission.waitForExistence(timeout: 10) {
-            let allow = permission.buttons["Allow"]
-            (allow.exists ? allow : permission.buttons.element(boundBy: 1)).tap()
-        }
+        XCUIApplication.allowNotificationsIfAsked(within: 10)
         return app
     }
 

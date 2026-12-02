@@ -56,6 +56,9 @@ final class SwipeTests: XCTestCase {
         if let interval { app.launchArguments += ["-GoodmailSyntheticArrivalEvery", "\(interval)"] }
         app.launch()
         XCTAssertTrue(app.collectionViews["mailbox"].cells.firstMatch.waitForExistence(timeout: 15))
+        // Arrivals move the rows while the alert holds a swipe up, and the swipe then lands on whichever row took
+        // the place.
+        XCUIApplication.allowNotificationsIfAsked(within: 10)
         return app
     }
 
