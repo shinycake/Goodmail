@@ -67,6 +67,14 @@ struct SwipeStateTests {
         #expect(state == .idle)
     }
 
+    @Test func swipingFarEnoughOpensTheButtonsWhenTheEdgeMostActionAsksFirst() {
+        var state = SwipeState<Row>.idle
+        _ = state.begin(on: "a", heading: -5, reveal: reveal("a"))
+        let end = state.end(afterMoving: -350, velocity: 0, layout: layout, cancelled: false, edgeActionFires: false)
+        #expect(end == .opened(a, width: layout.revealDistance))
+        #expect(state == .open(a, .right, width: layout.revealDistance))
+    }
+
     @Test(arguments: [SwipeSide.left, .right])
     func aFastFlickFiresShortOfTheFullSwipePoint(side: SwipeSide) {
         var state = SwipeState<Row>.idle

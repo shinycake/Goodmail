@@ -83,7 +83,13 @@ final class HoverActionButton: ConfiguredButton {
         configuration.baseForegroundColor = .secondaryLabel
         self.configuration = configuration
         toolTip = face.tooltip
-        addAction(UIAction { _ in action.run() }, for: .primaryActionTriggered)
+        switch action.click {
+        case .run(let run):
+            addAction(UIAction { _ in run() }, for: .primaryActionTriggered)
+        case .menu(let menu):
+            self.menu = menu
+            showsMenuAsPrimaryAction = true
+        }
         addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(hovered)))
     }
 

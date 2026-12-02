@@ -25,8 +25,14 @@ final class LaterPickerViewController: UIViewController {
             presenter?.dismiss(animated: true) { pick(date) }
         }
         let navigation = UINavigationController(rootViewController: picker)
-        // Full height: the inline calendar with its time row below doesn't fit in half the screen.
-        navigation.sheetPresentationController?.detents = [.large()]
+        if presenter.traitCollection.interactionStyle == .desktop {
+            // A form sheet takes the size the picker asks for (`viewDidLayoutSubviews`); a page sheet fills the window.
+            navigation.modalPresentationStyle = .formSheet
+            navigation.preferredContentSize = CGSize(width: desktopWidth, height: desktopWidth)
+        } else {
+            // Full height: the inline calendar with its time row below doesn't fit in half the screen.
+            navigation.sheetPresentationController?.detents = [.large()]
+        }
         presenter.present(navigation, animated: true)
     }
 
@@ -61,4 +67,16 @@ final class LaterPickerViewController: UIViewController {
         done.style = .prominent
         navigationItem.rightBarButtonItem = done
     }
+
+    /// A desktop window's form sheet is as tall as the calendar and its time row, with no empty space below.
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard traitCollection.interactionStyle == .desktop, let navigationController else { return }
+        let size = CGSize(width: Self.desktopWidth, height: picker.frame.maxY + view.layoutMargins.bottom)
+        guard navigationController.preferredContentSize != size else { return }
+        navigationController.preferredContentSize = size
+    }
+
+    /// Wide enough for the inline calendar and its time row, with the margins around them.
+    private static let desktopWidth: CGFloat = 420
 }

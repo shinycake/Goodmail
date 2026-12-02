@@ -321,7 +321,13 @@ public final class MailboxViewController: UIViewController {
                 title: String(
                     localized: "Snooze", table: "Actions", bundle: .module,
                     comment: "Hides threads until a later time"),
-                symbol: "clock", tint: button.tint, color: button.choice.color
+                symbol: "clock", tint: button.tint, color: button.choice.color,
+                // A desktop window's button opens the Snooze menu a right-click shows, where the suggestions fill in
+                // as they come; a touch window's opens the sheet, since a swipe has no menu to open.
+                menu: picksWithPointer
+                    ? .snooze(from: self, smart: viewModel.smartSnoozeOffer(for: [id])) {
+                        [weak self] date in self?.viewModel.snooze([id], until: date)
+                    } : nil
             ) { [weak self] _ in self?.askToSnooze(id) }
         }
     }

@@ -10,6 +10,11 @@ struct SwipeAction {
     var color: UIColor
     /// The box the row is seen going into when the action puts it away; `nil` when the buttons just close.
     var stow: StowKind?
+    /// The choices to pick from when the action needs one, as Snooze's times, for a desktop window's buttons to open
+    /// as a menu where they were clicked. Such an action never runs `handler`: its button opens the menu, and a full
+    /// swipe only opens the buttons (`SwipeOverlayView.edgeActionFires`). `nil` where the handler asks itself, as a
+    /// touch window's Snooze opens a sheet, or needs no choice.
+    var menu: UIMenu? = nil
     /// Runs the action. For one that stows, `stowing` carries the opened box on the action's button, and the
     /// buttons stay up until the handler calls its `done`.
     var handler: (_ stowing: Stowing?) -> Void
@@ -108,7 +113,10 @@ final class SwipeActionsController: NSObject {
         case .ended, .cancelled, .failed:
             guard let layout = state.row?.overlay.layout else { return }
             let velocity = pan.velocity(in: nil).x
-            switch state.end(afterMoving: dx, velocity: velocity, layout: layout, cancelled: pan.state != .ended) {
+            switch state.end(
+                afterMoving: dx, velocity: velocity, layout: layout, cancelled: pan.state != .ended,
+                edgeActionFires: state.row?.overlay.edgeActionFires ?? true)
+            {
             case .fired(let row):
                 guard let action = row.overlay.actions.first, let button = row.overlay.buttons.first else { break }
                 // A flick fires short of the full-swipe point, without the tap a full swipe gave on the way.
@@ -198,7 +206,9 @@ final class SwipeActionsController: NSObject {
 
     private func update(distance: CGFloat, row: Row) {
         let overlay = row.overlay
-        let reveal = overlay.layout.reveal(at: distance)
+        // An edge-most action that asks first never fires from a swipe, so its buttons stop at fully open.
+        let reveal = overlay.layout.reveal(
+            at: overlay.edgeActionFires ? distance : min(distance, overlay.layout.revealDistance))
         if reveal.isFullSwipe != overlay.reveal.isFullSwipe {
             row.feedback.impactOccurred()
             overlay.settle(at: reveal, bounce: 0.2)
@@ -367,6 +377,9 @@ final class SwipeOverlayView: UIView {
     /// One for each action, in the same order.
     private(set) var buttons: [GlassActionButton] = []
 
+    /// Whether a full swipe runs the edge-most action. One that opens a menu to choose first waits for a click.
+    var edgeActionFires: Bool { actions.first?.menu == nil }
+
     /// Laid out inside the row's safe area side to side, so no button sits under the bar of controls down the side of
     /// iPhone Duo, or under a landscape iPhone's camera.
     var layout: SwipeLayout {
@@ -388,9 +401,12 @@ final class SwipeOverlayView: UIView {
         }
         for action in actions {
             let button = GlassActionButton(action: action)
-            button.addAction(
-                // A plain `UIControl` sends touch events, not `.primaryActionTriggered`.
-                UIAction { [weak self, unowned button] _ in self?.onAction?(action, button) }, for: .touchUpInside)
+            // A button with a menu opens it instead, and the buttons stay up behind it.
+            if action.menu == nil {
+                button.addAction(
+                    // A plain `UIControl` sends touch events, not `.primaryActionTriggered`.
+                    UIAction { [weak self, unowned button] _ in self?.onAction?(action, button) }, for: .touchUpInside)
+            }
             button.onLongPress = { [weak self] in self?.onSettings?() }
             buttons.append(button)
             // The edge-most button stays on top, so the inner ones fan out from under it.
@@ -458,6 +474,8 @@ final class SwipeOverlayView: UIView {
 final class GlassActionButton: UIControl {
     private let tint: SwipeTint
     private let color: UIColor
+    /// Opened by a click, in place of the action; `nil` for a button that runs its action.
+    private let choices: UIMenu?
     private let effectView = UIVisualEffectView()
     private let imageView = UIImageView()
     private let titleLabel = UILabel()
@@ -485,7 +503,10 @@ final class GlassActionButton: UIControl {
     init(action: SwipeAction) {
         tint = action.tint
         color = action.color
+        choices = action.menu
         super.init(frame: .zero)
+        isContextMenuInteractionEnabled = choices != nil
+        showsMenuAsPrimaryAction = choices != nil
         effectView.cornerConfiguration = .capsule()
         effectView.isUserInteractionEnabled = false
         effectView.frame = bounds
@@ -511,6 +532,13 @@ final class GlassActionButton: UIControl {
         ]
         addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(longPressed)))
         applyGlass()
+    }
+
+    override func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint
+    ) -> UIContextMenuConfiguration? {
+        guard let choices else { return nil }
+        return UIContextMenuConfiguration(actionProvider: { _ in choices })
     }
 
     @objc private func longPressed(_ press: UILongPressGestureRecognizer) {

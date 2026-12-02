@@ -38,6 +38,23 @@ struct HoverAction {
         }
     }
 
+    /// What a click on the button does.
+    enum Click {
+        /// Does the action at once.
+        case run(() -> Void)
+        /// Opens a menu below the button to choose how, as Snooze's times.
+        case menu(UIMenu)
+    }
+
     let face: Face
-    let run: () -> Void
+    let click: Click
+
+    init(face: Face, click: Click) {
+        self.face = face
+        self.click = click
+    }
+
+    init(face: Face, run: @escaping () -> Void) {
+        self.init(face: face, click: .run(run))
+    }
 }

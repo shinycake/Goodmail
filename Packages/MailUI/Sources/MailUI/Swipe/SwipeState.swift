@@ -64,17 +64,22 @@ nonisolated enum SwipeState<Row: Identifiable> {
         return max(0, start + side.towardEdge * dx)
     }
 
-    /// The drag lets go after moving `dx`, at horizontal `velocity`, with buttons laid out by `layout`.
-    mutating func end(afterMoving dx: CGFloat, velocity: CGFloat, layout: SwipeLayout, cancelled: Bool) -> End? {
+    /// The drag lets go after moving `dx`, at horizontal `velocity`, with buttons laid out by `layout`. Where the
+    /// edge-most action asks a question before it acts (`edgeActionFires` false), as a desktop window's Snooze opens
+    /// its menu, a swipe far enough to fire it opens the buttons instead, to click it.
+    mutating func end(
+        afterMoving dx: CGFloat, velocity: CGFloat, layout: SwipeLayout, cancelled: Bool, edgeActionFires: Bool = true
+    ) -> End? {
         guard case .dragging(let row, let side, let start) = self, let distance = distance(afterMoving: dx) else {
             return nil
         }
         let speed = side.towardEdge * velocity
-        if !cancelled, layout.firesOnRelease(at: distance, travelled: distance - start, speed: speed) {
+        let reachedFire = layout.firesOnRelease(at: distance, travelled: distance - start, speed: speed)
+        if !cancelled, reachedFire, edgeActionFires {
             self = .idle
             return .fired(row)
         }
-        if !cancelled, distance + speed * 0.15 > layout.revealDistance / 2 {
+        if !cancelled, reachedFire || distance + speed * 0.15 > layout.revealDistance / 2 {
             self = .open(row, side, width: layout.revealDistance)
             return .opened(row, width: layout.revealDistance)
         }

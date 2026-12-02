@@ -19,7 +19,7 @@ extension MailboxViewController {
             let action = swipeAction(button, for: id)
             return HoverAction(
                 face: HoverAction.Face(title: action.title, symbol: action.symbol, choice: button.choice),
-                run: { action.handler(nil) })
+                click: action.menu.map(HoverAction.Click.menu) ?? .run { action.handler(nil) })
         }
     }
 }
