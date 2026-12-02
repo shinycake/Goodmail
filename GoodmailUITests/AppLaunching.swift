@@ -27,6 +27,18 @@ enum AnimationSpeed {
 }
 
 extension XCUIApplication {
+    /// A fresh install asks to allow notifications a few seconds into its first launch. Answers it with Allow, its
+    /// second button in any language, if it comes within `timeout`. A test answers it before touching the app: the
+    /// alert sits over the list, so a tap meant for a row lands on it, and a gesture it holds up is replayed at the
+    /// place the element was before the list moved.
+    @MainActor
+    static func allowNotificationsIfAsked(within timeout: TimeInterval) {
+        let permission = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        guard permission.waitForExistence(timeout: timeout) else { return }
+        let allow = permission.buttons["Allow"]
+        (allow.exists ? allow : permission.buttons.element(boundBy: 1)).tap()
+    }
+
     /// Launches the app on the synthetic mailbox (`SyntheticMailbox`): `threads` conversations, seeded fresh, with
     /// nothing arriving during the test. Returns once the list shows its rows.
     @MainActor
