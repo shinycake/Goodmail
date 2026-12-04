@@ -49,6 +49,7 @@ final class MessageWebView: UIView {
 
     /// Finds a message's new words (`readWords`).
     private let words: @Sendable (MessageBody) async -> String
+    private let selectionBlend: WebSelectionBlend
 
     /// `attachmentData` fetches a part a `cid:` URL names. `words` finds a message's new words, to show until its
     /// page does; it is awaited off the main actor's time, and the reader's own way runs off the main actor.
@@ -62,6 +63,7 @@ final class MessageWebView: UIView {
         messageHandler = prepared.messageHandler
         cidHandler = prepared.cidHandler
         cidHandler.attachmentData = attachmentData
+        selectionBlend = WebSelectionBlend(webView: webView)
         super.init(frame: .zero)
 
         webView.isOpaque = false
@@ -75,6 +77,9 @@ final class MessageWebView: UIView {
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.navigationDelegate = self
         messageHandler.onMessage = { [weak self] report in self?.handle(report) }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: MessageWebView, _) in
+            view.selectionBlend.apply()
+        }
         preview.font = .preferredFont(forTextStyle: .body)
         preview.adjustsFontForContentSizeCategory = true
         preview.numberOfLines = 8
@@ -99,6 +104,11 @@ final class MessageWebView: UIView {
     isolated deinit {
         body.cancel()
         reading?.cancel()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        selectionBlend.apply()
     }
 
     func show(_ content: Content) {
