@@ -17,7 +17,7 @@ extension Preferences {
                     undoSendKey, unsortedInboxKey, previewLinesKey, showsAvatarsKey, conversationLayoutKey,
                     removalAnimationKey, combinedThemeColorKey, swipeLeftKey, swipeRightKey, swipeTintsKey,
                     showsHoverActionsKey, hoverActionsKey,
-                    showsDoodlesKey, afterRemovalKey,
+                    showsDoodlesKey, afterRemovalKey, loadsAllRemoteImagesKey,
                 ]),
             DefaultsList(name: "imageTrustRules", key: ImageTrustRules.standardKey, storage: .json),
             DefaultsList(name: "unsubscribedLists", key: UnsubscribedLists.standardKey, storage: .strings),

@@ -1,23 +1,39 @@
 import MailCore
 import SwiftUI
 
-/// Where remote images come in from: a link to the rules that always load them.
+/// Where remote images come in from: whether every message loads them or only trusted senders do.
 struct RemoteImagesSection: View {
+    @AppStorage(Preferences.loadsAllRemoteImagesKey) private var loadsAll = false
+
     var body: some View {
         Section {
-            NavigationLink {
-                ImageTrustRulesView(store: ImageTrustRules())
-            } label: {
-                Text(ImageTrustRulesView.title)
+            Toggle(isOn: $loadsAll) {
+                Text(
+                    "Always Load Remote Images", tableName: "RemoteImages", bundle: .module,
+                    comment: "Setting that loads remote images in every message without asking")
+            }
+            if !loadsAll {
+                NavigationLink {
+                    ImageTrustRulesView(store: ImageTrustRules())
+                } label: {
+                    Text(ImageTrustRulesView.title)
+                }
             }
         } header: {
             Text(
                 "Remote Images", tableName: "RemoteImages", bundle: .module,
                 comment: "Settings section for loading images from the web in mail")
         } footer: {
-            Text(
-                "Remote images can tell senders when you open their mail. Goodmail loads them only when you ask, and always for trusted senders.",
-                tableName: "RemoteImages", bundle: .module, comment: "Explains why remote images are blocked")
+            if loadsAll {
+                Text(
+                    "Remote images load in every message without asking. This can tell senders when you open their mail.",
+                    tableName: "RemoteImages", bundle: .module,
+                    comment: "Explains that every remote image loads automatically")
+            } else {
+                Text(
+                    "Remote images can tell senders when you open their mail. Goodmail loads them only when you ask, and always for trusted senders.",
+                    tableName: "RemoteImages", bundle: .module, comment: "Explains why remote images are blocked")
+            }
         }
     }
 }

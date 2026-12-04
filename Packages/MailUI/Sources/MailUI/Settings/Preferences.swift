@@ -97,6 +97,14 @@ public enum Preferences {
         set { defaults.set(newValue.map(\.rawValue).sorted(), forKey: declinedSharedKey) }
     }
 
+    /// Whether remote images load in every message without asking.
+    public static var loadsAllRemoteImages: Bool {
+        get { defaults.bool(forKey: loadsAllRemoteImagesKey) }
+        set { defaults.set(newValue, forKey: loadsAllRemoteImagesKey) }
+    }
+
+    nonisolated public static let loadsAllRemoteImagesKey = "loadsAllRemoteImages"
+
     /// Whether faint doodles decorate Settings and Mailboxes, read where they're drawn. The welcome screen and Inbox
     /// Zero keep theirs.
     nonisolated static let showsDoodlesKey = "showsDoodles"

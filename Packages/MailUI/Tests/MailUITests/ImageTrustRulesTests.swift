@@ -115,4 +115,18 @@ struct ImageTrustRulesTests {
         await model.observe()
         #expect(model.remoteContentAllowed.isEmpty)
     }
+
+    @Test func loadingAllRemoteImagesAllowsEverySenderWithoutRules() async {
+        rules.loadsAll = true
+        let messages = [message("1", from: "stranger@other.example"), message("2", from: "news@shop.example")]
+        let model = model(messages)
+        await model.observe()
+        #expect(model.remoteContentAllowed == Set(messages.map(\.id)))
+
+        rules.loadsAll = false
+        rules.add(.sender("news@shop.example"))
+        let later = self.model(messages)
+        await later.observe()
+        #expect(later.remoteContentAllowed == [messages[1].id])
+    }
 }

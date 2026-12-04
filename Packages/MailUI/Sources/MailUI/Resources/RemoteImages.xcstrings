@@ -34,6 +34,17 @@
         }
       }
     },
+    "Always Load Remote Images" : {
+      "comment" : "Setting that loads remote images in every message without asking",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "טעינת תמונות מרוחקות תמיד"
+          }
+        }
+      }
+    },
     "Always Load from This Domain" : {
       "comment" : "Menu item: always load remote images in mail from any address at the sender's domain",
       "localizations" : {
@@ -206,6 +217,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "תמונות מרוחקות יכולות לגלות לשולחים מתי פתחת את הדואר שלהם. Goodmail טוען אותן רק כשביקשת, ותמיד משולחים מהימנים."
+          }
+        }
+      }
+    },
+    "Remote images load in every message without asking. This can tell senders when you open their mail." : {
+      "comment" : "Explains that every remote image loads automatically",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תמונות מרוחקות ייטענו בכל הודעה בלי לשאול. הדבר עלול לגלות לשולחים מתי פתחת את הדואר שלהם."
           }
         }
       }

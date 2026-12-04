@@ -21,6 +21,12 @@ public struct ImageTrustRules {
     /// Where the rules are kept, unless a test names another key.
     nonisolated public static let standardKey = "imageTrustRules"
 
+    /// Whether remote images load in every message without asking.
+    public var loadsAll: Bool {
+        get { defaults.bool(forKey: Preferences.loadsAllRemoteImagesKey) }
+        nonmutating set { defaults.set(newValue, forKey: Preferences.loadsAllRemoteImagesKey) }
+    }
+
     public var all: [ImageTrustRule] {
         if let data = defaults.data(forKey: key),
             let rules = try? JSONDecoder().decode([ImageTrustRule].self, from: data)

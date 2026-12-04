@@ -24,6 +24,8 @@ public final class ThreadViewModel {
     private var loadedOnce: Set<Message.ID> = []
     /// The rules that load remote images without asking, as of opening the thread and trusting from it.
     private var trustRules: [ImageTrustRule]
+    /// Whether the reader chose to load remote images in every message without asking, as of opening the thread.
+    private let loadsAllRemoteImages: Bool
     /// How this conversation reads. It opens in the reader's chosen layout, and the toolbar switches it.
     public private(set) var layout: ConversationLayout
     /// The messages as chat bubbles, with my replies still on their way at the end, worked out off the main actor
@@ -134,6 +136,7 @@ public final class ThreadViewModel {
         // Only an unread conversation can catch up; reading it waits for the card's decision (`markOpenedIfOwed`).
         catchUpState = catchUpReader != nil && thread.isUnread ? .waitingForMessages : .decided(.hidden)
         trustRules = imageTrust.all
+        loadsAllRemoteImages = imageTrust.loadsAll
         self.layout = layout
         transcript = ChatTranscript(messages: [], accountEmail: accountEmail, aliases: accountAliases)
         self.actions = actions
@@ -376,7 +379,8 @@ public final class ThreadViewModel {
     }
 
     public func allowsRemoteContent(in message: Message) -> Bool {
-        loadedOnce.contains(message.id)
+        loadsAllRemoteImages
+            || loadedOnce.contains(message.id)
             || trustRules.trust(message.from.address)
     }
 
