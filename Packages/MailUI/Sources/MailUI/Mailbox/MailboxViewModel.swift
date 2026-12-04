@@ -519,8 +519,9 @@ public final class MailboxViewModel {
     /// The one place `selection` changes. `revealing` is for a pick made with a pointer or keys, which the reader
     /// follows: it opens the thread being read, or counts several. Touch opens threads itself, as before.
     func pick(_ new: ListSelection, revealing: Bool) {
-        guard new != selection else { return }
-        listPick.pick(new, from: rows)
+        let mode: ListPick.SeveralMode = revealing ? .pointer : .selectMode
+        guard new != selection || (listPick.severalMode != nil && listPick.severalMode != mode) else { return }
+        listPick.pick(new, from: rows, revealing: revealing)
         // Select All keeps every thread listed only while several stay picked.
         if case .several(let ids, _) = new, !ids.isEmpty {} else { letGo(.selectAll) }
         if case .reading(let id) = new { visit.read(id) }

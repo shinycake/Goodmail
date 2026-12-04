@@ -1,10 +1,19 @@
 import MailCore
 import UIKit
 
-/// Select mode on touch: picking several threads with taps, Select All, and acting on the pick from the toolbar. The
+/// Select mode: picking several threads with checkmarks, Select All, and acting on the pick from the toolbar. The
 /// view model holds the pick from the moment the mode begins until it ends (`ListSelection`), and the rows on screen
 /// show it (`showPick`).
 extension MailboxViewController {
+    /// Starts Select mode with `initial` rows already checked, as from a ⌘-click or ⇧-click on a desktop window.
+    func beginSelecting(_ initial: [ThreadSummary.ID], animated: Bool = true) {
+        if !isEditing { setEditing(true, animated: animated) }
+        guard !initial.isEmpty else { return }
+        viewModel.pick(only: initial)
+        showPick()
+        updateSelectionChrome()
+    }
+
     public override func setEditing(_ editing: Bool, animated: Bool) {
         let wasEditing = isEditing
         super.setEditing(editing, animated: animated)
@@ -29,12 +38,24 @@ extension MailboxViewController {
                     systemItem: .done,
                     primaryAction: UIAction { [weak self] _ in self?.setEditing(false, animated: true) })
             ]
+            if let selectionToolbar {
+                selectionToolbar.isHidden = false
+                let height = selectionToolbar.intrinsicContentSize.height
+                additionalSafeAreaInsets.bottom = height > 0 ? height : 36
+            }
             updateSelectionChrome()
         } else {
             navigationItem.rightBarButtonItems = browsingTrailingItems
             navigationItem.leftBarButtonItems = browsingLeadingItems
             title = viewModel.title
-            setToolbarItems(browsingToolbarItems, animated: animated)
+            if let selectionToolbar {
+                selectionToolbar.isHidden = true
+                selectionToolbar.setItems([], animated: false)
+                additionalSafeAreaInsets.bottom = 0
+            } else {
+                setToolbarItems(browsingToolbarItems, animated: animated)
+            }
+            if picksWithPointer { becomeFirstResponder() }
         }
         toolbarEndsChanged()
     }
@@ -89,7 +110,12 @@ extension MailboxViewController {
             item.isEnabled = chrome.allows(organizer)
             return item
         }
-        setToolbarItems(Array(items.prefix(1)) + organizers + [.flexibleSpace()] + items.dropFirst(), animated: false)
+        let barItems = Array(items.prefix(1)) + organizers + [.flexibleSpace()] + items.dropFirst()
+        if let selectionToolbar {
+            selectionToolbar.setItems(barItems, animated: false)
+        } else {
+            setToolbarItems(barItems, animated: false)
+        }
     }
 
     /// Does `act` to the picked threads and stops selecting.
@@ -112,7 +138,7 @@ extension MailboxViewController {
     }
 
     /// Performs `action` on the selected threads, or with `all` empties Trash, and stops selecting.
-    private func performOnSelection(_ action: ThreadAction, all: Bool = false) {
+    func performOnSelection(_ action: ThreadAction, all: Bool = false) {
         if all { return emptyTrash() }
         let ids = selectedIDs
         guard let kind = action.stow, Motion.playsRemovals, let window = view.window else {

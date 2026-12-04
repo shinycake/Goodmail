@@ -148,4 +148,70 @@ struct PickMirrorTests {
         mailbox.show()
         #expect(mailbox.shownAsPicked == [ids[4]])
     }
+
+    @Test func desktopSelectModeShowsCheckmarksToolbarAndSelectAll() async throws {
+        let actions = MailActions(commands: MailCommands(store: NoStore(), replay: { _ in }))
+        let mailbox = await ShownMailbox(interaction: .desktop, actions: actions)
+        let controller = mailbox.controller
+
+        #expect(controller.browsingTrailingItems.contains { $0 === controller.select.item })
+        let toolbar = try #require(controller.selectionToolbar)
+        #expect(toolbar.isHidden)
+        #expect(controller.additionalSafeAreaInsets.bottom == 0)
+
+        controller.setEditing(true, animated: false)
+        mailbox.show()
+        #expect(controller.isEditing)
+        #expect(controller.collectionView.isEditing)
+        #expect(!toolbar.isHidden)
+        #expect(controller.additionalSafeAreaInsets.bottom > 0)
+        #expect(toolbar.items?.isEmpty == false)
+        #expect(mailbox.selectAllTitle == "Select All")
+
+        try mailbox.tap(ids[0])
+        try mailbox.tap(ids[2])
+        #expect(mailbox.list.selectedIDs == [ids[0], ids[2]])
+        #expect(controller.title == "2 Selected")
+        #expect(mailbox.shownAsPicked == [ids[0], ids[2]])
+
+        try await mailbox.tapSelectAll()
+        #expect(mailbox.list.selectedIDs == ids)
+        #expect(controller.title == "300 Selected")
+        #expect(mailbox.selectAllTitle == "Deselect All")
+
+        mailbox.done()
+        #expect(!controller.isEditing)
+        #expect(!controller.collectionView.isEditing)
+        #expect(toolbar.isHidden)
+        #expect(controller.additionalSafeAreaInsets.bottom == 0)
+        #expect(mailbox.list.selectedIDs.isEmpty)
+    }
+
+    @Test func desktopModifierClickAndSelectAllEnterSelectMode() async throws {
+        let actions = MailActions(commands: MailCommands(store: NoStore(), replay: { _ in }))
+        let mailbox = await ShownMailbox(interaction: .desktop, actions: actions)
+        let controller = mailbox.controller
+
+        controller.click(ids[0], .plain)
+        #expect(!controller.isEditing)
+        #expect(mailbox.list.selection == .reading(ids[0]))
+
+        controller.click(ids[2], .toggle)
+        mailbox.show()
+        #expect(controller.isEditing)
+        #expect(controller.collectionView.isEditing)
+        #expect(mailbox.list.selectedIDs == [ids[0], ids[2]])
+        #expect(controller.title == "2 Selected")
+
+        controller.setEditing(false, animated: false)
+        mailbox.show()
+        #expect(!controller.isEditing)
+
+        controller.selectAll(nil)
+        await controller.everyThreadWait?.value
+        mailbox.show()
+        #expect(controller.isEditing)
+        #expect(mailbox.list.selectedIDs == ids)
+        #expect(controller.title == "300 Selected")
+    }
 }

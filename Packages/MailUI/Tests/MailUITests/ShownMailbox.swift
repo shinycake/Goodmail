@@ -34,7 +34,7 @@ struct ShownMailbox {
     /// it is the root of a navigation stack, as a mailbox's list is and a results list isn't.
     init(
         _ threads: [ThreadSummary] = threads(), interaction: InteractionStyle = .touch, windowed: Bool = false,
-        inNavigation: Bool = false
+        inNavigation: Bool = false, actions: MailActions? = nil
     ) async {
         let source: ThreadSource =
             windowed
@@ -52,7 +52,8 @@ struct ShownMailbox {
         self.attachments = attachments
         list = MailboxViewModel(
             accounts: [Self.account], source: .flat(source), didChangeFilter: { _ in },
-            attachmentThreads: { holdingFiles }, refresh: {}, interaction: interaction, now: { Self.now })
+            attachmentThreads: { holdingFiles }, refresh: {}, actions: actions, interaction: interaction,
+            now: { Self.now })
         controller = MailboxViewController(viewModel: list)
         navigation = inNavigation ? UINavigationController(rootViewController: controller) : nil
         controller.loadViewIfNeeded()

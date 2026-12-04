@@ -65,6 +65,8 @@ public final class MailboxViewController: UIViewController {
     lazy var filterButton = FilterButton { [weak self] in self?.setFilter($0) }
     /// New Message at the top of the list on a desktop window, whose list has no toolbar at the bottom.
     private var windowCompose: UIBarButtonItem?
+    /// Action bar shown along the bottom of a desktop window's list while Select mode is on.
+    private(set) var selectionToolbar: UIToolbar?
 
     /// `searchResults`, when given, adds search to the navigation bar. `empty` is what an empty list shows: by
     /// default the mailbox's symbol and "No Mail". `display` is how its rows look. `draftsDock`, when given, puts the
@@ -128,6 +130,19 @@ public final class MailboxViewController: UIViewController {
         installSearch()
         // Each bar gets its own item: one item in two bars has one view, which the hidden bar can take.
         windowCompose = picksWithPointer ? windowComposeItem() : nil
+        if picksWithPointer {
+            if let title = select.item.title { BarToolTips.set(select.item, title) }
+            let bar = UIToolbar()
+            bar.isHidden = true
+            bar.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(bar)
+            NSLayoutConstraint.activate([
+                bar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                bar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            ])
+            selectionToolbar = bar
+        }
         filterButton.look = picksWithPointer ? .desktop : .touch
         // A Mac toolbar's controls are plain glyphs and text, so the category reads in the label color there.
         categoryButton?.configuration?.baseForegroundColor = picksWithPointer ? .label : nil
@@ -229,13 +244,12 @@ public final class MailboxViewController: UIViewController {
         definesPresentationContext = true
     }
 
-    /// The trailing items while browsing: Select, while there are threads to select, on touch; a desktop window picks
-    /// several without a mode. The system places the search button beside it, at the corner. Placed
-    /// by hand among these items, the search button's pressed glass outlived its morph into the field and hung under
-    /// the field's leading end as a blank capsule until the field took focus.
+    /// The trailing items while browsing: Select, while there are threads to select, beside New Message on a desktop
+    /// window. The system places the search button beside them, at the corner. Placed by hand among these items, the
+    /// search button's pressed glass outlived its morph into the field and hung under the field's leading end as a blank
+    /// capsule until the field took focus.
     var browsingTrailingItems: [UIBarButtonItem] {
-        // A desktop window picks with the pointer, so New Message stands where Select would.
-        let lead = windowCompose.map { [$0] } ?? (viewModel.actions == nil ? [] : [select.item])
+        let lead = [windowCompose, viewModel.actions == nil ? nil : select.item].compactMap(\.self)
         return lead + (viewModel.offersFilter ? [filterButton.item] : [])
     }
 
@@ -499,13 +513,14 @@ extension MailboxViewController: UICollectionViewDelegate {
     }
 
     public func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
-        // A tap while actions are open just closes them. A desktop window's clicks pick through the view model.
-        !picksWithPointer && !swipes.close()
+        // In Select mode the collection view toggles checkmarks directly; otherwise a tap while swipe actions are open
+        // just closes them, and a desktop window's clicks go through `RowClicks`.
+        isEditing ? true : (!picksWithPointer && !swipes.close())
     }
 
-    /// A desktop window's clicks pick through the view model, so a click never deselects a row here.
+    /// A desktop window's clicks pick through the view model while browsing, so only Select mode deselects here.
     public func collectionView(_ collectionView: UICollectionView, shouldDeselectItemAt indexPath: IndexPath) -> Bool {
-        !picksWithPointer
+        isEditing ? true : !picksWithPointer
     }
 
     /// A row held under the finger is likely to open, so its bodies start downloading before the tap ends.

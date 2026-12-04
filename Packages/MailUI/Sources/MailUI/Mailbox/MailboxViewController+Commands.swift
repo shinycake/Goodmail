@@ -20,7 +20,7 @@ extension MailboxViewController: CommandScreen {
             // As pull to refresh: the view model owns the sync, and its failure shows on the health board.
             return .ready(perform: { [viewModel] in viewModel.getMail() })
         case .search:
-            guard let search else { return .unavailable }
+            guard let search, !isEditing else { return .unavailable }
             // Typing goes straight into the field, as after a tap on it.
             return .ready(perform: {
                 search.isActive = true

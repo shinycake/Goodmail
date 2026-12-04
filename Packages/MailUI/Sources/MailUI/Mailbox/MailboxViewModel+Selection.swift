@@ -22,9 +22,14 @@ extension MailboxViewModel {
         pick(selection.clicking(row, click, in: rows), revealing: true)
     }
 
+    /// What ↓ (`offset` 1) or ↑ (-1), with ⇧ when `extending`, would pick.
+    func movedSelection(_ offset: Int, extending: Bool) -> ListSelection {
+        selection.moving(offset, extending: extending, in: rows, trail: listPick.trail)
+    }
+
     /// ↓ (`offset` 1) or ↑ (-1), with ⇧ when `extending`.
     func move(_ offset: Int, extending: Bool) {
-        pick(selection.moving(offset, extending: extending, in: rows, trail: listPick.trail), revealing: true)
+        pick(movedSelection(offset, extending: extending), revealing: true)
     }
 
     /// ⌘A, once every thread is listed (`listEveryThreadToSelect`).
@@ -101,12 +106,12 @@ extension MailboxViewModel {
 
     /// After the rows changed from `before`: rows that left drop out of the pick, and nothing opens, whatever took them away. Where
     /// the reader goes after an action is the window's to say (`mark(reading:)`), and sync or another device never
-    /// moves it (R6). A desktop window counts what is left of several beside the list, and nothing once none is.
+    /// moves it (R6). A pointer pick counts what is left of several beside the list, and nothing once none is.
     func pickAfterRowsChanged(from before: [ThreadSummary.ID]) {
         let kept = selection.dropping(Set(before).subtracting(rows))
-        switch (interaction, kept) {
-        case (.desktop, .several(let ids, _)): pick(ids.isEmpty ? .none : kept, revealing: true)
-        case (.desktop, _), (.touch, _): pick(kept, revealing: false)
+        switch (listPick.severalMode, kept) {
+        case (.pointer, .several(let ids, _)): pick(ids.isEmpty ? .none : kept, revealing: true)
+        default: pick(kept, revealing: false)
         }
     }
 }

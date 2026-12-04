@@ -32,6 +32,16 @@ extension MailboxViewController {
         guard !swipes.close() else { return }
         // The keys go to the list after a click in it, as after a click in the reader they go there.
         becomeFirstResponder()
+        if isEditing {
+            viewModel.tapped(id, picked: !viewModel.selection.ids.contains(id))
+            showPick()
+            return
+        }
+        if click != .plain, viewModel.actions != nil {
+            let next = viewModel.selection.clicking(id, click, in: viewModel.rows)
+            beginSelecting(next.ids(in: viewModel.rows), animated: true)
+            return
+        }
         viewModel.click(id, click)
     }
 
@@ -54,7 +64,10 @@ extension MailboxViewController {
         swipes.close()
         if threads.count > 1 {
             return ThreadMenu.configuration(forSeveral: threads, viewModel: viewModel, presenter: self) {
-                [weak self] in self?.perform($0, on: ids)
+                [weak self] action in
+                self?.perform(action, on: ids) { [weak self] in
+                    if self?.isEditing == true { self?.setEditing(false, animated: true) }
+                }
             }
         }
         guard let thread = shown[row] else { return nil }
@@ -76,18 +89,34 @@ extension MailboxViewController {
 
     /// Whether `key` does anything now.
     private func answers(_ key: ListKey) -> Bool {
-        viewModel.answers(key, opensWindows: UIApplication.shared.supportsMultipleScenes)
+        if isEditing {
+            return switch key {
+            case .drop: true
+            case .delete: viewModel.actions != nil && !selectedIDs.isEmpty
+            case .up, .down, .extendUp, .extendDown, .openWindow: false
+            }
+        }
+        return viewModel.answers(key, opensWindows: UIApplication.shared.supportsMultipleScenes)
     }
 
     @objc private func press(_ command: UIKeyCommand) {
         guard let key = ListKey(command), answers(key) else { return }
+        if isEditing {
+            switch key {
+            case .drop:
+                setEditing(false, animated: true)
+            case .delete:
+                performOnSelection(DesktopPreferences.deleteKey.action(in: viewModel.mailbox))
+            case .up, .down, .extendUp, .extendDown, .openWindow:
+                break
+            }
+            return
+        }
         switch key {
         case .up, .extendUp:
-            viewModel.move(-1, extending: key.extends)
-            reveal(downward: false)
+            moveSelection(-1, extending: key.extends, downward: false)
         case .down, .extendDown:
-            viewModel.move(1, extending: key.extends)
-            reveal(downward: true)
+            moveSelection(1, extending: key.extends, downward: true)
         case .drop:
             viewModel.dropSelection()
         case .openWindow:
@@ -96,6 +125,19 @@ extension MailboxViewController {
             // In Trash, Delete is for good and asks first; elsewhere it does what this Mac's setting says.
             perform(DesktopPreferences.deleteKey.action(in: viewModel.mailbox), on: viewModel.selectedIDs)
         }
+    }
+
+    private func moveSelection(_ offset: Int, extending: Bool, downward: Bool) {
+        if extending, viewModel.actions != nil {
+            let next = viewModel.movedSelection(offset, extending: true)
+            if case .several = next {
+                beginSelecting(next.ids(in: viewModel.rows), animated: true)
+                reveal(downward: downward)
+                return
+            }
+        }
+        viewModel.move(offset, extending: extending)
+        reveal(downward: downward)
     }
 
     /// Scrolls the end of the pick the arrows moved into view, when it isn't.
@@ -112,6 +154,14 @@ extension MailboxViewController {
     /// ⌘A, from Edit > Select All: every conversation in the list, once the store has listed every one.
     public override func selectAll(_ sender: Any?) {
         guard picksWithPointer else { return }
+        if viewModel.actions != nil {
+            if !isEditing { setEditing(true, animated: true) }
+            pickOfEveryThread { [weak self] list in
+                guard self?.isEditing == true else { return list.letGo(.selectAll) }
+                list.pick(only: list.rows)
+            }
+            return
+        }
         pickOfEveryThread { $0.selectAll() }
     }
 

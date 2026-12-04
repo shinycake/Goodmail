@@ -24,4 +24,12 @@ struct RowClicksTests {
         #expect(!RowClicks.isOnRowButtons(label))
         #expect(!RowClicks.isOnRowButtons(nil))
     }
+
+    @Test func selectModeLeavesClicksToTheCollectionView() {
+        let list = UICollectionView(frame: .zero, collectionViewLayout: UICollectionViewFlowLayout())
+        let row = UICollectionViewCell()
+        #expect(RowClicks.receives(row.contentView, in: list))
+        list.isEditing = true
+        #expect(!RowClicks.receives(row.contentView, in: list))
+    }
 }
