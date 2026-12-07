@@ -46,7 +46,7 @@ Removing an account (`AppModel.removeAccount`) deletes its refresh token, its ro
 | `accounts.google.com`, `oauth2.googleapis.com` | Sign-in (PKCE in `ASWebAuthenticationSession`) and token refresh | OAuth code and refresh token |
 | `gmail.googleapis.com` | Mail: read, send, modify, delete forever, settings (`https://mail.google.com/`, `gmail.settings.basic`) | The user's own mail, to the user's own provider |
 | `people.googleapis.com` | Contacts for address completion (`contacts.readonly`, `contacts.other.readonly`) | Read only |
-| Remote content in messages | Images, only when the reader allows them for a message | The image request (IP address, user agent). Blocked by default |
+| Remote content in messages | Images, only when the reader allows them for a message (`NSAllowsArbitraryLoadsInWebContent` allows plain `http://` images inside message `WKWebView`s once allowed; app `URLSession` traffic keeps strict ATS) | The image request (IP address, user agent). Blocked by default |
 | `gmail.googleapis.com`, `oauth2.googleapis.com`, `graph.microsoft.com`, `login.microsoftonline.com`, from the watch | The watch reads, archives, trashes, marks and answers Gmail and Outlook itself when Mail Without iPhone is on (ADR-023). iCloud and IMAP stay relayed through the iPhone | The user's own mail, to the user's own provider |
 | The push Worker | Push registration | Gmail: Google ID token, APNs device token, and the account's refresh token. Outlook: the Graph subscription's ID and secret, the app's account ID, the device token. iCloud/IMAP: the server, user name and app password, the app's account ID, the device token. Each also carries the paired watch's APNs token. The notification extension posts each alert's random ID back (`/v1/acks`) |
 

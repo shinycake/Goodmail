@@ -31,6 +31,7 @@ The owner decided these on 2026-10-20 after talking through the options. Each en
   - Collapsed messages aren't rendered.
   - Email JavaScript is off.
   - A `WKContentRuleList` blocks remote content by default. The reader loads it once per message, or always for a sender they trust, kept on the device by address (`TrustedImageSenders`).
+  - `Config/Goodmail-Info.plist` sets `NSAppTransportSecurity` → `NSAllowsArbitraryLoadsInWebContent = true` so `WKWebView` can load plain `http://` images that senders still embed once the reader allows remote content, while remote content stays blocked by default (`MessageDocument.remoteContentPolicy` and `RemoteContentBlocker`) and all app `URLSession` networking keeps strict App Transport Security.
   - `cid:` images are served by a `WKURLSchemeHandler`.
   - Our own script, in an isolated `WKContentWorld`, measures height and applies `dir=auto`.
 - **Why:** per-message actions, accessibility and RTL stay simple, and it matches Apple Mail.
