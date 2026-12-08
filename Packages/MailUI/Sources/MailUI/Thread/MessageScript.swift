@@ -20,11 +20,12 @@ nonisolated enum MessageScript {
         case paper
     }
 
-    /// The parts after `shared`, in the order they run. The order matters for what each leaves in the page: size comes
-    /// first, so fonts reads the body's pinned system font, the fold comes before contrast, which skips our fold
-    /// control, layout measures the finished page, and ready comes last, as a PDF's page is printed once it reports.
+    /// The parts after `shared`, in the order they run. The order matters for what each leaves in the page: show comes
+    /// first, so the page shows while the other parts run, size comes before fonts, which reads the body's pinned
+    /// system font, the fold comes before contrast, which skips our fold control, layout measures the finished page,
+    /// and ready comes last, as a PDF's page is printed once it reports.
     private static let parts = [
-        "size", "direction", "fold", "fonts", "contrast", "dark", "links", "find", "layout", "ready",
+        "show", "size", "direction", "fold", "fonts", "contrast", "dark", "links", "find", "layout", "ready",
     ]
 
     /// The script after its header, read from the bundle once. A part missing from the bundle is a broken build, so it

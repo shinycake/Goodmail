@@ -14,7 +14,7 @@ nonisolated enum MessageDocument {
             (allowsRemoteContent ? "" : remoteContentPolicy) + baseHead
             + #"<meta name="goodmail-palette" content="\#(palette.rawValue)">"# + palette.style
         if let html = body.markup {
-            return inject(head: head, into: html)
+            return inject(head: head, into: swappingFonts(in: html))
         }
         return "<!doctype html><html><head>\(head)\(plainStyle)</head><body>\(plainToHTML(body.plain ?? ""))"
             + "</body></html>"
@@ -25,6 +25,16 @@ nonisolated enum MessageDocument {
     static func zoomed(_ html: String, by zoom: ReaderZoom) -> String {
         guard !zoom.isStandard else { return html }
         return inject(head: #"<meta name="goodmail-zoom" content="\#(zoom.factor)">"#, into: html)
+    }
+
+    /// A sender's web fonts show their text in a fallback font while they load, rather than leave it invisible for up
+    /// to three seconds, WebKit's default. A sender's own `font-display` still wins, as it comes later in its rule.
+    /// The reader builds its document on the main actor, so most bodies, which have no web fonts, skip the pattern.
+    static func swappingFonts(in html: String) -> String {
+        guard html.range(of: "@font-face", options: .caseInsensitive) != nil else { return html }
+        return html.replacingOccurrences(
+            of: #"@font-face\s*\{"#, with: "@font-face { font-display: swap;",
+            options: [.regularExpression, .caseInsensitive])
     }
 
     /// Loads only what the message carries itself: `cid:` parts and `data:` URLs. Inline styles stay, so the
