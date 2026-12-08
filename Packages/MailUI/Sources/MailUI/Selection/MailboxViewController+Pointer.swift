@@ -3,7 +3,7 @@ public import UIKit
 
 /// Picking rows in a desktop window, without a Select mode: clicks with ⌘ and ⇧, the arrows, ⌘A, Escape, Return and
 /// Delete. The view model holds the pick (`ListSelection`) and the list only shows it (`showPick`); the collection
-/// view never picks a row itself here (`shouldSelectItemAt`).
+/// view never picks a row itself here, in Select mode either (`shouldSelectItemAt`).
 extension MailboxViewController {
     /// Whether this list picks with a pointer and keys, as its window does.
     var picksWithPointer: Bool { viewModel.interaction == .desktop }
@@ -32,6 +32,7 @@ extension MailboxViewController {
         guard !swipes.close() else { return }
         // The keys go to the list after a click in it, as after a click in the reader they go there.
         becomeFirstResponder()
+        // In Select mode every click checks or unchecks its row alone and keeps the others, as a tap does.
         if isEditing {
             viewModel.tapped(id, picked: !viewModel.selection.ids.contains(id))
             showPick()
@@ -46,7 +47,8 @@ extension MailboxViewController {
     }
 
     private func openWindow(at indexPath: IndexPath) {
-        guard DesktopPreferences.doubleClickOpensWindow, UIApplication.shared.supportsMultipleScenes,
+        // A double click in Select mode is two checkmark clicks.
+        guard !isEditing, DesktopPreferences.doubleClickOpensWindow, UIApplication.shared.supportsMultipleScenes,
             let id = dataSource.itemIdentifier(for: indexPath)
         else {
             return

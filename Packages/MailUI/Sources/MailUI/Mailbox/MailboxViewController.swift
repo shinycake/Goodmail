@@ -512,15 +512,16 @@ extension MailboxViewController: UICollectionViewDelegate {
         placeInboxZero()
     }
 
+    /// A desktop window's clicks pick through `RowClicks` in every mode: a Mac collection view's own click picks that
+    /// row alone, even in Select mode. On touch a tap in Select mode toggles its checkmark; otherwise a tap while
+    /// swipe actions are open just closes them.
     public func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
-        // In Select mode the collection view toggles checkmarks directly; otherwise a tap while swipe actions are open
-        // just closes them, and a desktop window's clicks go through `RowClicks`.
-        isEditing ? true : (!picksWithPointer && !swipes.close())
+        guard !picksWithPointer else { return false }
+        return isEditing || !swipes.close()
     }
 
-    /// A desktop window's clicks pick through the view model while browsing, so only Select mode deselects here.
     public func collectionView(_ collectionView: UICollectionView, shouldDeselectItemAt indexPath: IndexPath) -> Bool {
-        isEditing ? true : !picksWithPointer
+        !picksWithPointer
     }
 
     /// A row held under the finger is likely to open, so its bodies start downloading before the tap ends.

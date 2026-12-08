@@ -40,12 +40,7 @@ final class RowClicks: NSObject, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        Self.receives(touch.view, in: gestureRecognizer.view as? UICollectionView)
-    }
-
-    /// In Select mode the collection view handles clicks directly to toggle checkmarks, matching touch.
-    static func receives(_ view: UIView?, in collectionView: UICollectionView?) -> Bool {
-        collectionView?.isEditing != true && !isOnRowButtons(view)
+        !Self.isOnRowButtons(touch.view)
     }
 
     /// Whether a click on `view` lands on buttons laid over a row, its quick actions or its open swipe actions. Such

@@ -168,8 +168,19 @@ struct PickMirrorTests {
         #expect(toolbar.items?.isEmpty == false)
         #expect(mailbox.selectAllTitle == "Select All")
 
-        try mailbox.tap(ids[0])
-        try mailbox.tap(ids[2])
+        // A plain click checks its row and keeps the others, as a tap does. The collection view never picks itself:
+        // on the Mac its own click would pick that row alone.
+        let first = try #require(controller.dataSource.indexPath(for: ids[0]))
+        #expect(!controller.collectionView(controller.collectionView, shouldSelectItemAt: first))
+        controller.click(ids[0], .plain)
+        controller.click(ids[2], .plain)
+        controller.click(ids[4], .plain)
+        mailbox.show()
+        #expect(mailbox.list.selectedIDs == [ids[0], ids[2], ids[4]])
+        #expect(mailbox.shownAsPicked == [ids[0], ids[2], ids[4]])
+
+        controller.click(ids[4], .plain)
+        mailbox.show()
         #expect(mailbox.list.selectedIDs == [ids[0], ids[2]])
         #expect(controller.title == "2 Selected")
         #expect(mailbox.shownAsPicked == [ids[0], ids[2]])
