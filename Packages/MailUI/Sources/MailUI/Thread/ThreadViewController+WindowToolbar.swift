@@ -99,10 +99,15 @@ extension ThreadViewController {
         let spam = UIAction(
             title: ThreadAction.reportSpam.title, image: UIImage(systemName: ThreadAction.reportSpam.symbol)
         ) { [weak self] _ in self?.viewModel.perform(.reportSpam) }
+        // The Share button's menu has no title of its own, as the button names it; as a submenu it takes the button's
+        // name and symbol, or its row is blank.
+        let share = shareItem.menu.map {
+            UIMenu(title: shareItem.title ?? "", image: shareItem.image, children: $0.children)
+        }
         let sections: [UIMenuElement] = [
             UIMenu(options: .displayInline, children: [marks]),
             UIMenu(options: .displayInline, children: (organize.menu?.children ?? []) + [spam]),
-            shareItem.menu.map { UIMenu(options: .displayInline, children: [$0]) },
+            share.map { UIMenu(options: .displayInline, children: [$0]) },
         ].compactMap(\.self)
         let title = String(
             localized: "More", table: "Thread", bundle: .module,

@@ -343,6 +343,37 @@ struct AttachmentPreviewerTests {
 @MainActor
 struct ReaderBarsTests {
     @Test func theShareSheetFollowsTheBarsAfterAWindowLeavesTheDesktop() {
+        let (reader, window) = Self.desktopReader()
+        #expect(reader.traitCollection.interactionStyle == .desktop)
+        #expect(reader.exportAnchor !== reader.shareItem, "More, which holds Share")
+
+        // The window's change reaches the reader as a trait change, which lays its bars out again.
+        window.traitOverrides.interactionStyle = .touch
+        window.updateTraitsIfNeeded()
+        reader.updateTraitsIfNeeded()
+        #expect(reader.traitCollection.interactionStyle == .touch)
+        #expect(reader.exportAnchor === reader.shareItem)
+    }
+
+    /// Share sits in More as a submenu, which shows the Share button's name and symbol, since the button's own menu
+    /// has neither. Every submenu that isn't inline has a name, or its row is blank.
+    @Test func shareInMoreHasItsName() throws {
+        let (reader, _) = Self.desktopReader()
+        let more = try #require(reader.exportAnchor.menu)
+        let submenus = Self.submenus(of: more)
+        let share = try #require(submenus.first { $0.title == reader.shareItem.title })
+        #expect(share.image != nil)
+        #expect(!share.children.isEmpty)
+        #expect(submenus.allSatisfy { $0.options.contains(.displayInline) || !$0.title.isEmpty })
+    }
+
+    /// Every menu nested in `menu`, at any depth.
+    private static func submenus(of menu: UIMenu) -> [UIMenu] {
+        menu.children.compactMap { $0 as? UIMenu }.flatMap { [$0] + submenus(of: $0) }
+    }
+
+    /// A reader in a desktop window, whose toolbar holds More, and the window.
+    private static func desktopReader() -> (ThreadViewController, UIViewController) {
         let model = ThreadViewModel(
             thread: ThreadSummary(
                 id: .init(accountID: AccountID(rawValue: "a"), threadID: "t"), subject: "Plan", snippet: "",
@@ -361,14 +392,6 @@ struct ReaderBarsTests {
         reader.didMove(toParent: window)
         window.updateTraitsIfNeeded()
         reader.updateTraitsIfNeeded()
-        #expect(reader.traitCollection.interactionStyle == .desktop)
-        #expect(reader.exportAnchor !== reader.shareItem, "More, which holds Share")
-
-        // The window's change reaches the reader as a trait change, which lays its bars out again.
-        window.traitOverrides.interactionStyle = .touch
-        window.updateTraitsIfNeeded()
-        reader.updateTraitsIfNeeded()
-        #expect(reader.traitCollection.interactionStyle == .touch)
-        #expect(reader.exportAnchor === reader.shareItem)
+        return (reader, window)
     }
 }
