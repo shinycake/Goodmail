@@ -209,7 +209,8 @@ final class MessageWebView: UIView {
         case .hover(nil):
             // Leaving a link is true of any page, the one going too.
             leaveLink()
-        case nil:
+        case .ready, nil:
+            // Only a PDF's page says it is ready; the reader shows its page as it comes.
             break
         }
     }

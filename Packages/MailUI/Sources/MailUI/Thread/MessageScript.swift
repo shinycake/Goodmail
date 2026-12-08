@@ -15,14 +15,17 @@ nonisolated enum MessageScript {
         /// The reader's card: it folds quoted history behind a control labeled `foldLabel`, and reports the body's
         /// height to size the card.
         case reader(foldLabel: String)
-        /// A page of a PDF: every quote shows, and the page's height is its own, so nothing is reported.
+        /// A page of a PDF: every quote shows, and the page's height is its own, so it reports only once what it shows
+        /// has loaded.
         case paper
     }
 
     /// The parts after `shared`, in the order they run. The order matters for what each leaves in the page: size comes
     /// first, so fonts reads the body's pinned system font, the fold comes before contrast, which skips our fold
-    /// control, and layout comes last, since it measures the finished page.
-    private static let parts = ["size", "direction", "fold", "fonts", "contrast", "dark", "links", "find", "layout"]
+    /// control, layout measures the finished page, and ready comes last, as a PDF's page is printed once it reports.
+    private static let parts = [
+        "size", "direction", "fold", "fonts", "contrast", "dark", "links", "find", "layout", "ready",
+    ]
 
     /// The script after its header, read from the bundle once. A part missing from the bundle is a broken build, so it
     /// stops the app rather than show mail without its script.

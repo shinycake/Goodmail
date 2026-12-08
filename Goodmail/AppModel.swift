@@ -349,6 +349,8 @@ final class AppModel {
         // Takes every thread and body of the account with it, which can be most of the database.
         try await changeAccounts { try $0.removeAccount(id) }
         try? FileManager.default.removeItem(at: attachmentsDirectory.appending(path: id.rawValue))
+        // Every account's remote images are kept together, so all of them go; the other accounts' load again.
+        await MessageWebViewPool.removeRemoteContent()
         // Its sign-in is gone, so a reinstall's offer can't bring it back.
         sharingFindings.removed(id)
         health.forget(id)

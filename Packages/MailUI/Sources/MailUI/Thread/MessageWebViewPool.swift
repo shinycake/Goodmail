@@ -47,14 +47,24 @@ public final class MessageWebViewPool {
     static let spareCount = 2
     /// How long a spare waits to be made, so making it never holds up the frames of a thread that is opening.
     static let pause = Duration.milliseconds(400)
-    /// One ephemeral store for every body, so the remote images a reader allowed stay cached for the session. Nothing a
-    /// body loads outlives the app, and it keeps no cookies: one set by an image in one message must not follow the
-    /// reader into the next.
+    /// One store for every body and PDF page, kept on disk, so the remote images, fonts and styles a reader allowed
+    /// download once rather than each time their message opens, the next launch included. It keeps no cookies: one set
+    /// by an image in one message must not follow the reader into the next. What it holds goes with the downloaded
+    /// mail (`removeRemoteContent`).
     static let dataStore: WKWebsiteDataStore = {
-        let store = WKWebsiteDataStore.nonPersistent()
+        let store = WKWebsiteDataStore(forIdentifier: storeIdentifier)
         store.httpCookieStore.setCookiePolicy(.disallow)
         return store
     }()
+
+    /// The store's name on disk, the same every launch so each finds what the last one kept.
+    private static let storeIdentifier = UUID(uuidString: "95D87F7D-55C9-4461-8665-3494ADC052B7")!
+
+    /// Removes what message bodies loaded from the network, as when the reader removes the downloaded mail or an
+    /// account. A message that loads remote content again downloads it again.
+    public static func removeRemoteContent() async {
+        await dataStore.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+    }
 
     private var spares: [PreparedWebView] = []
     /// How many spares are ready now.

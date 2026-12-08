@@ -17,6 +17,8 @@ extension AppModel {
                 },
                 trim: { limit in
                     try await database.offMain { _ = try $0.trimCache(to: limit, attachments: attachments) }
+                    // Removing all the mail removes the remote images its messages loaded too.
+                    if limit == 0 { await MessageWebViewPool.removeRemoteContent() }
                     // The reader is on the page, so a file made before ADR-044 may be rewritten now.
                     await AppModel.reclaimDisk(database, .readerAsked, mayRewrite: true)
                 }),

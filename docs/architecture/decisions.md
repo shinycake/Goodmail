@@ -32,6 +32,7 @@ The owner decided these on 2026-10-20 after talking through the options. Each en
   - Email JavaScript is off.
   - A `WKContentRuleList` blocks remote content by default. The reader loads it once per message, or always for a sender they trust, kept on the device by address (`TrustedImageSenders`).
   - `Config/Goodmail-Info.plist` sets `NSAppTransportSecurity` → `NSAllowsArbitraryLoadsInWebContent = true` so `WKWebView` can load plain `http://` images that senders still embed once the reader allows remote content, while remote content stays blocked by default (`MessageDocument.remoteContentPolicy` and `RemoteContentBlocker`) and all app `URLSession` networking keeps strict App Transport Security.
+  - Remote content that a message loads is kept in one website data store on disk (`MessageWebViewPool.dataStore`), so reopening a newsletter doesn't download its images again. The store takes no cookies, and removing the downloaded mail or an account empties it. WebKit sizes this cache itself, so the Storage page's figure leaves it out. Accepted trade-off: a cached response keeps its `ETag`, which a sender could use to recognize a later load of the same URL until the cache is emptied; a cookie would follow the reader everywhere, and a fresh cached pixel isn't asked for again at all.
   - `cid:` images are served by a `WKURLSchemeHandler`.
   - Our own script, in an isolated `WKContentWorld`, measures height and applies `dir=auto`.
 - **Why:** per-message actions, accessibility and RTL stay simple, and it matches Apple Mail.

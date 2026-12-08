@@ -170,4 +170,53 @@ struct ConversationPDFTests {
             #expect(panel.allSatisfy { $0 > 245 }, "the sender's dark styles stay out of a light page: \(panel)")
         }
     }
+
+    /// A newsletter's tracking pixel can take its server seconds to answer, and the document's load waits for it. The
+    /// PDF waits only for what the page shows: the photo is in it, and the pixel that never answers holds nothing up.
+    @Test(.timeLimit(.minutes(1)))
+    func aTrackingPixelDoesntHoldUpThePDFButAPhotoDoes() async throws {
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).pngData { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        let data = try await newsletterPDF(
+            #"<img src="cid:late" style="display: block; width: 100%; height: 600px">"#,
+            late: MailCore.Attachment(
+                id: "late", filename: "photo.png", mimeType: "image/png", size: 68, contentID: "late", isInline: true),
+            data: photo)
+
+        let shown = try color(of: data, at: CGPoint(x: 300, y: 450))
+        #expect(shown[0] > 200 && shown[1] < 80 && shown[2] < 80, "the photo is in the PDF: \(shown)")
+    }
+
+    /// The page is parsed without waiting for its stylesheets, which can bring its colors, fonts and layout.
+    @Test(.timeLimit(.minutes(1)))
+    func aStylesheetThatComesLateStillStylesThePDF() async throws {
+        let data = try await newsletterPDF(
+            #"<link rel="stylesheet" href="cid:late"><div class="panel" style="height: 600px"></div>"#,
+            late: MailCore.Attachment(
+                id: "late", filename: "style.css", mimeType: "text/css", size: 40, contentID: "late", isInline: true),
+            data: Data(".panel { background-color: #0000ff; }".utf8))
+
+        let shown = try color(of: data, at: CGPoint(x: 300, y: 450))
+        #expect(shown[0] < 80 && shown[1] < 80 && shown[2] > 200, "the panel is styled: \(shown)")
+    }
+
+    /// The PDF of a newsletter whose `body` loads the part `late`, which comes a moment late, and a tracking pixel
+    /// that never comes: ten minutes, which the tests' time limit doesn't wait out.
+    private func newsletterPDF(_ body: String, late: MailCore.Attachment, data: Data) async throws -> Data {
+        let pixel = MailCore.Attachment(
+            id: "pixel", filename: "pixel.gif", mimeType: "image/gif", size: 43, contentID: "pixel", isInline: true)
+        let html = #"<html><body>\#(body)<img src="cid:pixel" width="1" height="1"></body></html>"#
+        let newsletter = Message(
+            id: Message.ID(accountID: AccountID(rawValue: "a"), messageID: "news"), threadID: "t",
+            from: Contact(name: "News", address: "news@example.com"), subject: "This week",
+            date: Date(timeIntervalSince1970: 1_800_000_000), body: MessageBody(html: html), attachments: [late, pixel])
+        return try await ConversationPDF.data(
+            for: [newsletter], subject: "This week", appearance: { _ in .light }, allowsRemoteContent: [],
+            attachmentData: { attachment, _ in
+                try await Task.sleep(for: attachment.id == "late" ? .milliseconds(500) : .seconds(600))
+                return data
+            })
+    }
 }

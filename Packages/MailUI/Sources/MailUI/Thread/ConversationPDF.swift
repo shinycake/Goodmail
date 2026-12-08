@@ -117,9 +117,17 @@ enum ConversationPDF {
         if !allowsRemoteContent, let blocker = await RemoteContentBlocker.shared.ruleList() {
             configuration.userContentController.add(blocker)
         }
+        // The script says when the page has what it shows, which a tracking pixel can leave the document's load
+        // seconds behind. The controller holds its handler, which holds the page weakly.
+        let script = MessageHandler()
+        configuration.userContentController.add(
+            script, contentWorld: PreparedWebView.world, name: MessageScript.handlerName)
         // As short as can be, so the content sets the height of its PDF and no blank paper follows a short message.
         let page = PrintPage(
             WKWebView(frame: CGRect(x: 0, y: 0, width: width, height: 1), configuration: configuration))
+        script.onMessage = { [weak page] report in
+            if MessageReport(report) == .ready { page?.showsItsContent() }
+        }
         try await page.load(html)
         return page
     }
@@ -139,7 +147,8 @@ final class PrintPage: NSObject, WKNavigationDelegate {
         case notAsked
         /// Loading, the only time the page lets a navigation through, with whoever waits for it.
         case loading(CheckedContinuation<Void, any Error>)
-        /// It loaded, failed or was stopped, and whoever waited was told. Nothing loads any more.
+        /// It loaded, failed or was stopped, or the script said it shows its content, and whoever waited was told.
+        /// Nothing loads any more.
         case ended
     }
 
@@ -149,7 +158,8 @@ final class PrintPage: NSObject, WKNavigationDelegate {
         view.navigationDelegate = self
     }
 
-    /// Loads `html` and returns once it has finished, or throws what stopped it, a cancelled task included.
+    /// Loads `html` and returns once it has finished, or once its script says the page shows its content, or throws
+    /// what stopped it, a cancelled task included.
     func load(_ html: String) async throws {
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { waiting in
@@ -173,6 +183,11 @@ final class PrintPage: NSObject, WKNavigationDelegate {
         guard case .loading(let waiting) = document else { return }
         document = .ended
         waiting.resume(with: result)
+    }
+
+    /// The page has its fonts and the images it shows, so whoever waits needn't wait for the rest of its loads.
+    func showsItsContent() {
+        end(.success(()))
     }
 
     /// Stops the load and resumes the waiting caller with `CancellationError`, unless it already ended.

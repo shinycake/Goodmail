@@ -20,6 +20,10 @@ struct MessageReportTests {
         #expect(MessageReport(["link": NSNull()]) == .hover(link: nil))
     }
 
+    @Test func readyIsAPDFPageShowingItsContent() {
+        #expect(MessageReport(["ready": true]) == .ready)
+    }
+
     @Test func anythingElseIsIgnored() {
         #expect(MessageReport(["other": 1]) == nil)
         #expect(MessageReport("height") == nil)

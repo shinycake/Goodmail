@@ -3,7 +3,7 @@ import UIKit
 
 /// The reader's Share menu: the conversation as a PDF, plain text, `.eml` files, an `.mbox` archive or all of them
 /// in one `.zip` through the share sheet, or printed. One export at a time: it owns the task that makes the files,
-/// and cancels it when the reader leaves.
+/// cancels it when the reader leaves or Cancel is tapped, and says it is under way meanwhile (`ExportProgressView`).
 final class ConversationExporter {
     enum Destination {
         case print
@@ -71,20 +71,31 @@ final class ConversationExporter {
 
     func export(_ conversation: Conversation, to destination: Destination, anchor: UIBarButtonItem) {
         guard exporting == nil, !conversation.messages.isEmpty else { return }
+        let progress = ExportProgressView { [weak self] in self?.exporting?.cancel() }
+        if let presenter { progress.present(in: presenter.view) }
         exporting = Task { [weak self] in
-            defer { self?.exporting = nil }
+            defer {
+                progress.dismiss()
+                self?.exporting = nil
+            }
             do {
                 switch destination {
                 case .print:
-                    self?.printPDF(try await Self.pdf(of: conversation), named: conversation.subject, anchor: anchor)
+                    let pdf = try await Self.pdf(of: conversation)
+                    try Task.checkCancellation()
+                    self?.printPDF(pdf, named: conversation.subject, anchor: anchor)
                 case .share(let format):
                     let files = try await Self.files(of: conversation, as: format)
                     guard let directory = self?.directory else { return }
                     let urls = try await Self.written(files, to: directory)
+                    // Cancel came as the last of the work finished, which then offers nothing.
+                    try Task.checkCancellation()
                     self?.share(urls, anchor: anchor)
                 }
-            } catch is CancellationError {
             } catch {
+                // A cancelled export stops with whatever error its work threw, a fetch's own included, and was
+                // asked for: nothing failed.
+                guard !Task.isCancelled else { return }
                 self?.presentFailure(error)
             }
         }

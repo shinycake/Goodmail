@@ -12,6 +12,17 @@
         }
       }
     },
+    "Cancel" : {
+      "comment" : "Stops making the files to share or print",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ביטול"
+          }
+        }
+      }
+    },
     "Cc:" : {
       "comment" : "Printed header label",
       "localizations" : {
@@ -118,6 +129,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "טקסט פשוט"
+          }
+        }
+      }
+    },
+    "Preparing…" : {
+      "comment" : "Shown while the conversation's files are made for sharing or print",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מכין…"
           }
         }
       }
