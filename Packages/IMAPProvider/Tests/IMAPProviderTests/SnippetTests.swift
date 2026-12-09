@@ -68,6 +68,66 @@ struct SnippetTests {
         #expect(header.snippet == .found("Our only sale of the year!"))
     }
 
+    static let styleSheet = String(
+        repeating: "@media (max-width:720px){table.body{min-width:320px!important}.logo{width:90%!important}}",
+        count: 30)
+    /// An alternative whose plain part is its HTML with only the tags taken out, as App Store Connect sends:
+    /// the title, a number from Outlook's settings and the whole style sheet are left in as text.
+    static let tagStrippedAlternative =
+        "--b\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n"
+        + "<html lang=\"en\">\r\n    Pending Verification Email\r\n    96\r\n    \(styleSheet)\r\n"
+        + "    Hello Dana,\r\n    Thank you for your trader contact information.\r\n"
+        + "--b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n"
+        + "<html><head><title>Pending Verification Email</title><!--[if gte mso 9]><xml>96</xml><![endif]--></head>"
+        + "<body><style>\(styleSheet)</style><p>Hello Dana,</p><p>Thank you for your trader contact information.</p>"
+        + "</body></html>\r\n--b--\r\n"
+    static let alternativeFields = "Content-Type: multipart/alternative; boundary=\"b\"\r\n\r\n"
+
+    static let tagStrippedCut = String(
+        decoding: tagStrippedAlternative.utf8.prefix(IMAPCommand.snippetBytes), as: UTF8.self)
+
+    /// Cut before its HTML part, the plain part's words would be its title and style sheet, so it waits for more.
+    @Test func plainPartThatIsMarkupCutBeforeTheHTMLPartHasNoWordsYet() throws {
+        let header = try Self.header(
+            uid: 40, text: Self.tagStrippedCut, fields: Self.alternativeFields,
+            fetchedTextBytes: IMAPCommand.snippetBytes)
+        #expect(header.snippet == .pastFetchedBytes)
+    }
+
+    @Test func plainPartThatIsMarkupGivesTheHTMLPartsWords() throws {
+        let header = try Self.header(
+            uid: 40, text: Self.tagStrippedAlternative, fields: Self.alternativeFields,
+            fetchedTextBytes: IMAPCommand.longSnippetBytes)
+        #expect(header.snippet == .found("Hello Dana, Thank you for your trader contact information."))
+    }
+
+    /// Still cut inside the style sheet after the longer fetch, it shows no words rather than CSS.
+    @Test func plainPartThatIsMarkupStillInItsStyleSheetHasNoWords() throws {
+        let long = Self.tagStrippedAlternative.replacing(
+            Self.styleSheet, with: String(repeating: Self.styleSheet, count: 15), maxReplacements: 1)
+        let cut = String(decoding: long.utf8.prefix(IMAPCommand.longSnippetBytes), as: UTF8.self)
+        let header = try Self.header(
+            uid: 40, text: cut, fields: Self.alternativeFields, fetchedTextBytes: IMAPCommand.longSnippetBytes)
+        #expect(header.snippet.text == "")
+    }
+
+    /// A plain part that is really markup with no alternative to wait for has its words read even when cut short:
+    /// alone, or before a file in a mixed message.
+    @Test(arguments: [
+        (fields: "Content-Type: text/plain; charset=utf-8\r\n\r\n", partHeaders: ""),
+        (
+            fields: "Content-Type: multipart/mixed; boundary=\"b\"\r\n\r\n",
+            partHeaders: "--b\r\nContent-Type: text/plain\r\n\r\n"
+        ),
+    ])
+    func plainPartThatIsMarkupWithoutAlternativesKeepsItsWordsCutShort(fields: String, partHeaders: String) throws {
+        let text =
+            partHeaders + "<html><body><p>Lunch at noon?</p><p>" + String(repeating: "See you there. ", count: 200)
+        let cut = String(decoding: text.utf8.prefix(IMAPCommand.snippetBytes), as: UTF8.self)
+        let header = try Self.header(uid: 40, text: cut, fields: fields, fetchedTextBytes: IMAPCommand.snippetBytes)
+        #expect(header.snippet.text.hasPrefix("Lunch at noon? See you there."))
+    }
+
     @Test func headersFetchMoreTextForMessagesWhoseStartHoldsNoWords() async throws {
         let transcript =
             """
@@ -85,6 +145,12 @@ struct SnippetTests {
             C: A4 UID FETCH 40 \(IMAPCommand.headerItems(textBytes: IMAPCommand.longSnippetBytes))
             \(Self.fetchLine(uid: 40, text: Self.html))
             S: A4 OK FETCH completed
+            C: A5 UID FETCH 42 \(IMAPCommand.headerItems(textBytes: IMAPCommand.snippetBytes))
+            \(Self.fetchLine(uid: 42, text: Self.tagStrippedCut, fields: Self.alternativeFields))
+            S: A5 OK FETCH completed
+            C: A6 UID FETCH 42 \(IMAPCommand.headerItems(textBytes: IMAPCommand.longSnippetBytes))
+            \(Self.fetchLine(uid: 42, text: Self.tagStrippedAlternative, fields: Self.alternativeFields))
+            S: A6 OK FETCH completed
             """
         let connection = try await IMAPConnection(
             transport: ScriptedTransport(transcript: transcript), security: .tls)
@@ -98,5 +164,7 @@ struct SnippetTests {
             headers.map(\.snippet) == [
                 .found("Goodmail 1.0 (18) for iOS is now available to test."), .found("Lunch at noon?"),
             ])
+        let tagStripped = try await connection.headers(of: [42])
+        #expect(tagStripped.map(\.snippet) == [.found("Hello Dana, Thank you for your trader contact information.")])
     }
 }

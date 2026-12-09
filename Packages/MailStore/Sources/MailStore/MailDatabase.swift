@@ -447,6 +447,8 @@ public final class MailDatabase: Sendable {
         migrator.registerMigration("v43-reply-watches", foreignKeyChecks: .immediate, migrate: createReplyWatches)
         migrator.registerMigration("v44-thread-gists", foreignKeyChecks: .immediate, migrate: createThreadGists)
         migrator.registerMigration("v45-added-events", foreignKeyChecks: .immediate, migrate: createAddedEvents)
+        migrator.registerMigration(
+            "v46-style-sheet-snippets", foreignKeyChecks: .immediate, migrate: repairStyleSheetSnippets)
         return migrator
     }
 }

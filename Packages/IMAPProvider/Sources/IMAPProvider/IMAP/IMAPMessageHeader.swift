@@ -81,8 +81,18 @@ struct IMAPMessageHeader: Equatable, Sendable {
         references = Message.messageIDs(in: String(decoding: fields, as: UTF8.self))
         // The start of the text under the headers that say how to read it parses like a message cut short.
         let text = fetch.item(prefixed: "BODY[TEXT]").flatMap(\.bytes) ?? Data()
-        let words = MIMEPart(parsing: fields + text).content().body.snippet
-        snippet = words.isEmpty && text.count >= fetchedTextBytes ? .pastFetchedBytes : .found(words)
+        let body = MIMEPart(parsing: fields + text).content().body
+        let words = body.snippet
+        let isCut = text.count >= fetchedTextBytes
+        snippet =
+            isCut && (words.isEmpty || Self.isStyleSheetForHTML(words, of: body)) ? .pastFetchedBytes : .found(words)
+    }
+
+    /// Whether the words are a style sheet from a plain part that is really markup, read because the bytes ended
+    /// before the HTML part. Such a plain part can be the HTML with only its tags taken out, as App Store Connect
+    /// sends, so its words start with the page's title and CSS; more bytes reach the HTML part and its words.
+    private static func isStyleSheetForHTML(_ words: String, of body: MessageBody) -> Bool {
+        body.html == nil && body.markup != nil && SnippetText.isStyleSheet(words)
     }
 
     private static func text(_ value: IMAPValue) -> String? {

@@ -12,4 +12,11 @@ public enum SnippetText {
     public static func oneLine(_ text: String) -> String {
         InvisibleCharacters.removed(from: text).split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
+
+    /// Whether a snippet holds a CSS rule, a selector followed by `{` and a property, as `a:hover{color:#08c}`: the
+    /// words of a plain part that is its HTML with only the tags taken out, as App Store Connect sends. Text that
+    /// reads like one, as `Agenda{Note: bring}`, counts too; it is rare, and a snippet without it loses little.
+    public static func isStyleSheet(_ text: String) -> Bool {
+        text.contains(/[\w\]\)*#.\-]\s*\{\s*-?[a-zA-Z][\w-]*\s*:/)
+    }
 }
