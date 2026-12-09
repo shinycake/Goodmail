@@ -11,6 +11,9 @@ public enum ActionChips {
     public static let readMessages = 5
     /// How long after its message a package is still tracked: by then it has come or is lost.
     static let parcelLasts: TimeInterval = 30 * 24 * 3600
+    /// How long after its message a one-time code is still offered: most run out in ten or fifteen minutes, and
+    /// AutoFill offers one for only three.
+    static let codeLasts: TimeInterval = 30 * 60
 
     /// What one message contributes.
     public struct Found: Hashable, Sendable {
@@ -82,7 +85,8 @@ public enum ActionChips {
         }
     }
 
-    /// The chips, newest message first: tracking, check-in, calendar, then directions, each offered once.
+    /// The chips, newest message first: the code to copy, tracking, check-in, calendar, then directions, each offered
+    /// once.
     /// `mentioned` is the event `mentioned(in:reader:now:)` found, offered when no booking offers the calendar; without
     /// one, an event the reader added whose time the messages still name shows in its place. An event among `added`
     /// shows as in the calendar rather than offered again.
@@ -98,6 +102,7 @@ public enum ActionChips {
         func add(_ chip: ActionChip) {
             if !chips.contains(chip) { chips.append(chip) }
         }
+        if let code = code(in: found, now: now) { add(.copyCode(code.code)) }
         var trackedURLs: Set<URL> = []
         var trackedNumbers: Set<String> = []
         for parcel in parcels where trackedURLs.insert(parcel.trackingURL).inserted {
@@ -116,6 +121,14 @@ public enum ActionChips {
             if let place = booking.place, place.query != nil, booking.kind.isPlace { add(.directions(place)) }
         }
         return Array(chips.prefix(limit))
+    }
+
+    /// The one-time code the newest message gives, while it may still work. Only the newest: a code in an older one
+    /// was used or replaced by the time another came.
+    static func code(in found: [Found], now: Date) -> OneTimeCode? {
+        guard let newest = found.max(by: { $0.date < $1.date }), now.timeIntervalSince(newest.date) < codeLasts
+        else { return nil }
+        return OneTimeCode(in: "\(newest.subject)\n\(newest.text)")
     }
 
     /// The soonest of `added` still to come whose time a personal message among `found` still names, as an entry.

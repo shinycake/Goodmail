@@ -5,6 +5,13 @@ extension ActionChip {
     /// What the chip says: short, since several share a row.
     var title: String {
         switch self {
+        case .copyCode(let code):
+            // The code itself, as the Mac's Messages alerts show it, so the reader sees it's the one they're asked for.
+            String(
+                localized: "Copy \u{2068}\(code)\u{2069}", table: "ActionChips", bundle: .module,
+                comment:
+                    "Chip: copies a sign-in code from the message, as 'Copy 482913'. Keep the invisible marks around it."
+            )
         case .track:
             String(
                 localized: "Track Package", table: "ActionChips", bundle: .module,
@@ -42,12 +49,13 @@ extension ActionChip {
     var isDone: Bool {
         switch self {
         case .inCalendar: true
-        case .track, .checkIn, .calendar, .directions: false
+        case .copyCode, .track, .checkIn, .calendar, .directions: false
         }
     }
 
     var symbol: String {
         switch self {
+        case .copyCode: "doc.on.doc"
         case .track: "shippingbox"
         case .checkIn: "checkmark.circle"
         case .calendar: "calendar.badge.plus"
@@ -59,6 +67,12 @@ extension ActionChip {
     /// VoiceOver says what a tap does, since a calendar chip's title is only what and when.
     var accessibilityLabel: String {
         switch self {
+        case .copyCode(let code):
+            // Digit by digit, as the reader will type or check it.
+            String(
+                localized: "Copy Code \(code.map(String.init).joined(separator: " "))", table: "ActionChips",
+                bundle: .module,
+                comment: "Accessibility label of the chip that copies a sign-in code; the argument is the code")
         case .calendar(let entry):
             String(
                 localized: "Add to Calendar: \(entry.title), \(entry.fullWhen)", table: "ActionChips",
@@ -88,6 +102,7 @@ extension ActionChip {
 
     var accessibilityIdentifier: String {
         switch self {
+        case .copyCode: "chip-copy-code"
         case .track: "chip-track"
         case .checkIn: "chip-check-in"
         case .calendar: "chip-calendar"

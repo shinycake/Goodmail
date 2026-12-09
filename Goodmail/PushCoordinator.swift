@@ -37,7 +37,7 @@ final class PushCoordinator {
     /// Call once, when the database has opened. `AlertResponder` answers the alerts from launch on, and hands them
     /// here.
     func start(_ application: UIApplication) {
-        UNUserNotificationCenter.current().setNotificationCategories([NewMailAlert.category])
+        UNUserNotificationCenter.current().setNotificationCategories(NewMailAlert.categories)
         badge.start(accounts: { [model] in model.accounts }, presence: presence)
         // Rules post alerts too, so this runs with or without a push relay.
         handled.start()
@@ -98,7 +98,8 @@ final class PushCoordinator {
         }
     }
 
-    /// What the reader chose on an alert about `thread`.
+    /// What the reader chose on an alert about `thread`, with the text of a reply typed in it. Copy Code is
+    /// `AlertResponder`'s, since it needs no database.
     func answer(_ thread: ThreadSummary.ID, action: String, reply: String?) async {
         if action == UNNotificationDefaultActionIdentifier {
             routes.open(.thread(thread, in: .inbox))
@@ -115,7 +116,7 @@ final class PushCoordinator {
         case .markRead: await model.perform(.markRead(true), onAlerted: thread)
         case .archive: await model.perform(.archive, onAlerted: thread)
         case .trash: await model.perform(.trash, onAlerted: thread)
-        case nil: break
+        case .copyCode, nil: break
         }
     }
 }

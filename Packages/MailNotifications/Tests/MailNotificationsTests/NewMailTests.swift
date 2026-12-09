@@ -60,6 +60,41 @@ struct NewMailAlertTests {
         #expect(NewMailAlert.content(for: NewMail(thread: thread()), in: account).body == "Tomorrow at one")
     }
 
+    /// The Mac's AutoFill doesn't read codes from alerts, so an alert with a code offers to copy it.
+    @Test func anAlertWithACodeOffersToCopyIt() throws {
+        let code = try #require(OneTimeCode(in: "Use this code to sign in: 482913"))
+        let alert = NewMailAlert.content(for: NewMail(thread: thread(), code: code), in: account)
+        #expect(alert.categoryIdentifier == NewMailAlert.codeCategoryID)
+        #expect(NewMailAlert.code(in: alert.userInfo) == "482913")
+        #expect(NewMailAlert.thread(in: alert.userInfo) == thread().id)
+
+        let plain = NewMailAlert.content(for: NewMail(thread: thread()), in: account)
+        #expect(plain.categoryIdentifier == NewMailAlert.categoryID)
+        #expect(NewMailAlert.code(in: plain.userInfo) == nil)
+    }
+
+    /// Known without reading the body, so even the alert handed over before any lookup ends offers it.
+    @Test(arguments: [
+        ("Acme", "Hi Idan, your code is 482913. It expires soon."),
+        ("482913 is your Acme code", "Hi Idan, someone asked to sign in."),
+    ])
+    func aCodeTheSubjectOrSnippetShowsIsOfferedWithTheSnippet(subject: String, snippet: String) {
+        let mail = ThreadSummary(
+            id: thread().id, subject: subject, snippet: snippet, sender: thread().sender, date: .now,
+            isUnread: true, messageCount: 1, labelIDs: [SystemLabel.inbox])
+        let alert = NewMailAlert.content(for: mail, in: account)
+        #expect(alert.body == snippet)
+        #expect(alert.categoryIdentifier == NewMailAlert.codeCategoryID)
+        #expect(NewMailAlert.code(in: alert.userInfo) == "482913")
+    }
+
+    @Test func copyComesFirstAmongACodeAlertsActions() throws {
+        let categories = Dictionary(uniqueKeysWithValues: NewMailAlert.categories.map { ($0.identifier, $0) })
+        let withCode = try #require(categories[NewMailAlert.codeCategoryID])
+        let plain = try #require(categories[NewMailAlert.categoryID])
+        #expect(withCode.actions.map(\.identifier) == ["copyCode"] + plain.actions.map(\.identifier))
+    }
+
     /// An alert that takes the place of the plain one its thread already shows must not announce the mail twice.
     @Test func anAlertThatReplacesItsThreadsPlainOneIsQuiet() {
         let plain = NewMailAlert.content(for: thread(), in: account)
@@ -85,7 +120,7 @@ struct NewMailAlertTests {
 
     @Test func theActionsPutTrashLastAsDestructive() {
         let actions = NewMailAlert.category.actions
-        #expect(actions.map(\.identifier) == NewMailAlert.Action.allCases.map(\.rawValue))
+        #expect(actions.map(\.identifier) == NewMailAlert.Action.allCases.filter { $0 != .copyCode }.map(\.rawValue))
         #expect(actions.last?.options.contains(.destructive) == true)
     }
 }

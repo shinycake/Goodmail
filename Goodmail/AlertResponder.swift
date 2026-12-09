@@ -1,5 +1,6 @@
 import MailCore
 import MailNotifications
+import UIKit
 import UserNotifications
 
 /// Answers taps and actions on alerts from the moment the app launches: a tap that launched the app reaches the
@@ -38,12 +39,17 @@ extension AlertResponder: UNUserNotificationCenterDelegate {
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         // The bare push, shown when the extension couldn't fetch, opens the app as it is.
-        let thread = NewMailAlert.thread(in: response.notification.request.content.userInfo)
+        let userInfo = response.notification.request.content.userInfo
+        let thread = NewMailAlert.thread(in: userInfo)
+        let code = NewMailAlert.code(in: userInfo)
         let action = response.actionIdentifier
         let reply = (response as? UNTextInputNotificationResponse)?.userText
         let done = MainActorCompletion(completionHandler)
         Task { @MainActor in
-            if let thread, let push = try? await push() {
+            if action == NewMailAlert.Action.copyCode.rawValue {
+                // Needs nothing but the alert, so it works even when the database couldn't open.
+                if let code { UIPasteboard.general.string = code }
+            } else if let thread, let push = try? await push() {
                 await BackgroundDatabaseWork.shared.run("Notification action") {
                     await push.answer(thread, action: action, reply: reply)
                 }

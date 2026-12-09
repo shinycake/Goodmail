@@ -1,8 +1,8 @@
 import MailCore
 import UIKit
 
-/// The chips under the subject, and what each does: a page opens outside the app, the calendar sheet shows over the
-/// reader, an event added from it opens in Calendar, and Maps finds the place.
+/// The chips under the subject, and what each does: a code goes to the clipboard, a page opens outside the app, the
+/// calendar sheet shows over the reader, an event added from it opens in Calendar, and Maps finds the place.
 extension ThreadViewController {
     func actionChipViews() -> [UIView] {
         let chips = viewModel.actionChips
@@ -27,6 +27,14 @@ extension ThreadViewController {
 
     private func perform(_ chip: ActionChip) {
         switch chip {
+        case .copyCode(let code):
+            UIPasteboard.general.string = code
+            viewModel.actions?.say(
+                String(
+                    localized: "Copied \u{2068}\(code)\u{2069}", table: "ActionChips", bundle: .module,
+                    comment:
+                        "Notice after the chip copied a sign-in code; the argument is the code. Keep the invisible marks around it."
+                ))
         case .track(let parcel):
             openURL(parcel.trackingURL)
         case .checkIn(let booking):

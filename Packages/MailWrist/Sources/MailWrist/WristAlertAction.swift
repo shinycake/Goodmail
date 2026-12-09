@@ -4,7 +4,8 @@ public import MailCore
 /// The actions on an alert the relay sent the watch itself (ADR-023), as the watch runs them: only for an account it
 /// reads itself, since a relayed account's change needs the iPhone, which didn't answer.
 public enum WristAlertAction: String, CaseIterable, Sendable {
-    // The same identifiers as the iPhone's alert actions (NewMailAlert.Action).
+    // The same identifiers as the iPhone's alert actions (NewMailAlert.Action), less Copy Code: a watch has nowhere
+    // to paste a code.
     case reply, markRead, archive, trash
 
     /// The command `self` makes for the alert's `target`, with `text` for a reply; `nil` for an alert that opens the
