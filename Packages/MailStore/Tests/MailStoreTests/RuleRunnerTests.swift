@@ -98,15 +98,48 @@ struct RuleRunnerTests {
         #expect(
             try database.snoozes(of: [id("t1"), id("few")]) == [id("t1"): .asleep(until: wake, keeper: .thisDevice)])
         #expect(try database.thread(id("t1"))?.labelIDs.contains(SystemLabel.inbox) == false)
-        #expect(alerts.map(\.keyword) == ["Snoozed Dana"])
+        #expect(alerts.map(\.reason) == [.rule("Thursday night", keyword: "Snoozed Dana")])
         #expect(alerts.first?.thread == id("t1"))
-        #expect(alerts.first?.rule == "Thursday night")
+        #expect(alerts.first?.message == Message.ID(accountID: account.id, messageID: "m-t1"))
         #expect(Set(server.messageRequests) == ["t1", "few"], "the CC list is in the body, so it's fetched")
         #expect(try await runner(at: Self.thursdayNight + 240).run(for: account.id).alerts.isEmpty, "once per message")
     }
 
     /// The mail is claimed before the rules act on it, so an action that fails is reported, and the rest of the
     /// rules still run on every conversation and still alert.
+    /// The triggers fire on what arrives with no rule at all, before the rules act on it, once per message.
+    @Test func turnedOnTriggersAlertForWhatArrives() async throws {
+        try database.setShortcutTriggers([.newEmail, .reply])
+        try database.setRules([MailRule(name: "Archive", condition: .all([]), actions: [.archive])])
+        _ = try await runner(at: Self.thursdayNight - 600).run(for: account.id)
+        try arrive("t1", at: Self.thursdayNight, subject: "Re: Lunch")
+        try arrive("t2", at: Self.thursdayNight + 1, subject: "Lunch")
+        try arrive("mine", at: Self.thursdayNight + 2, from: account.email)
+
+        let alerts = try await runner(at: Self.thursdayNight + 60).run(for: account.id).alerts
+
+        #expect(alerts.map(\.reason) == [.trigger(.newEmail), .trigger(.reply), .trigger(.newEmail)])
+        #expect(alerts.map(\.thread) == [id("t1"), id("t1"), id("t2")])
+        #expect(try database.thread(id("t1"))?.labelIDs.contains(SystemLabel.inbox) == false, "rules still act")
+        #expect(try await runner(at: Self.thursdayNight + 120).run(for: account.id).alerts.isEmpty, "once per message")
+    }
+
+    @Test func applyRulesSetsOffNoTrigger() async throws {
+        try database.setShortcutTriggers(Set(ShortcutTrigger.allCases))
+        try database.setRules([MailRule(name: "Star", condition: .all([]), actions: [.star])])
+        try arrive("old", at: Self.thursdayNight - 86_400)
+        #expect(try await runner(at: Self.thursdayNight).apply(to: [id("old")]).alerts.isEmpty)
+        #expect(try isStarred("old"))
+    }
+
+    @Test func triggersAreKeptAsTurnedOn() throws {
+        #expect(try database.shortcutTriggers().isEmpty)
+        try database.setShortcutTriggers([.code, .receipt])
+        #expect(try database.shortcutTriggers() == [.code, .receipt])
+        try database.setShortcutTriggers([.newEmail])
+        #expect(try database.shortcutTriggers() == [.newEmail])
+    }
+
     @Test func aFailedActionDoesntStopTheOthers() async throws {
         try database.setRules([
             MailRule(name: "Pin all", condition: .all([]), actions: [.pin, .notify(keyword: "Pinned")])

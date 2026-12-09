@@ -15,15 +15,34 @@ public protocol RuleStore: PrefetchStore {
     /// The threads as their list rows show them, newest first.
     func threadFacts(_ ids: [ThreadSummary.ID], mailboxNames: [String: String]) throws -> [MailFacts]
     func labels(for account: AccountID) throws -> [MailLabel]
+    /// The Shortcuts triggers the reader turned on.
+    func shortcutTriggers() throws -> Set<ShortcutTrigger>
 }
 
-/// A notification a rule asked for (`RuleAction.notify`).
+/// A notification for a Shortcuts automation to run on: one a rule asked for (`RuleAction.notify`), or one for a
+/// trigger the reader turned on (`ShortcutTrigger`).
 public struct RuleAlert: Equatable, Sendable {
-    public var keyword: String
-    public var rule: String
+    /// Why it's posted, which names it.
+    public enum Reason: Hashable, Sendable {
+        /// The rule named `rule` asked for it, titled `keyword`.
+        case rule(String, keyword: String)
+        case trigger(ShortcutTrigger)
+    }
+
+    public var reason: Reason
     public var thread: ThreadSummary.ID
+    /// The message that set it off, or `nil` when only the conversation's row was known.
+    public var message: Message.ID?
     public var sender: Contact
     public var subject: String
+
+    public init(reason: Reason, thread: ThreadSummary.ID, message: Message.ID?, sender: Contact, subject: String) {
+        self.reason = reason
+        self.thread = thread
+        self.message = message
+        self.sender = sender
+        self.subject = subject
+    }
 }
 
 /// What one run of the rules did that its caller acts on: the notifications the rules asked for, to post, and the
@@ -87,12 +106,15 @@ public struct RuleRunner: Sendable {
     {
         let date = now()
         let book = RuleBook(try store.rules().filter(\.isEnabled))
+        let triggers = try store.shortcutTriggers()
         let labels = [account: try store.labels(for: account)]
         var run = RuleRun()
         while true {
             let claimed = try store.claimRuleMail(in: account, now: date, limit: batchSize)
-            if !claimed.isEmpty, !book.rules.isEmpty {
-                run.add(try await act(book, on: claimed, judgedBy: .arrival, labels: labels, at: date))
+            if !claimed.isEmpty, !book.rules.isEmpty || !triggers.isEmpty {
+                run.add(
+                    try await act(
+                        book, triggers: triggers, on: claimed, judgedBy: .arrival, labels: labels, at: date))
             }
             guard catchUp == .everything, claimed.count == batchSize, !Task.isCancelled else { return run }
         }
@@ -106,7 +128,8 @@ public struct RuleRunner: Sendable {
         guard !threads.isEmpty, !book.rules.isEmpty else { return RuleRun() }
         var labels: [AccountID: [MailLabel]] = [:]
         for account in Set(threads.map(\.accountID)) { labels[account] = try store.labels(for: account) }
-        return try await act(book, on: threads, judgedBy: .request, labels: labels, at: date)
+        // What arrived earlier isn't arriving now, so it sets off no trigger.
+        return try await act(book, triggers: [], on: threads, judgedBy: .request, labels: labels, at: date)
     }
 
     /// What a run judges each conversation by.
@@ -117,17 +140,24 @@ public struct RuleRunner: Sendable {
         case request
     }
 
-    /// Does what `book` says to each of `threads`, from the account's `labels`.
+    /// Alerts for the `triggers` each of `threads` sets off, then does what `book` says to it, from the account's
+    /// `labels`. The triggers go first: what the rules do to the mail doesn't change that it arrived.
     private func act(
-        _ book: RuleBook, on threads: [ThreadSummary.ID], judgedBy judged: Judged,
+        _ book: RuleBook, triggers: Set<ShortcutTrigger>, on threads: [ThreadSummary.ID], judgedBy judged: Judged,
         labels: [AccountID: [MailLabel]], at date: Date
     ) async throws -> RuleRun {
         await fetchMissingBodies(of: threads)
         let context = MailCondition.Context(now: date, calendar: calendar)
         var run = RuleRun()
         for facts in try newestFacts(of: threads, judgedBy: judged) where facts.flag(.fromMe) != true {
-            let match = book.match(facts, in: context)
             let thread = facts.envelope.thread
+            func alert(_ reason: RuleAlert.Reason) -> RuleAlert {
+                RuleAlert(
+                    reason: reason, thread: thread, message: facts.content?.id, sender: facts.envelope.sender,
+                    subject: facts.envelope.subject)
+            }
+            run.alerts += ShortcutTrigger.fired(by: facts, among: triggers).map { alert(.trigger($0)) }
+            let match = book.match(facts, in: context)
             let accountLabels = labels[thread.accountID] ?? []
             for action in match.actions {
                 let rule = match.rules.first { $0.actions.contains(action) }?.name ?? ""
@@ -136,11 +166,7 @@ public struct RuleRunner: Sendable {
                     case .perform(let change): try await commands.perform(change, on: [thread])
                     case .snooze(let wake): try await commands.snooze([thread], until: wake)
                     case .pin: try await commands.pin([thread], true)
-                    case .notify(let keyword):
-                        run.alerts.append(
-                            RuleAlert(
-                                keyword: keyword, rule: rule, thread: thread, sender: facts.envelope.sender,
-                                subject: facts.envelope.subject))
+                    case .notify(let keyword): run.alerts.append(alert(.rule(rule, keyword: keyword)))
                     case .skip: continue
                     }
                 } catch {
