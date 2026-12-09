@@ -1,20 +1,20 @@
 public import Foundation
 
-/// The calendar chip for a time a personal message's words name. Apple's data detectors find every date, most of
-/// which nobody would put in a calendar ("arrives Friday", "sale ends Sunday", "I'll look at it Tuesday"), so a
+/// The calendar chip for a time the words of a message to the reader name. Apple's data detectors find every date,
+/// most of which nobody would put in a calendar ("arrives Friday", "sale ends Sunday", "I'll look at it Tuesday"), so a
 /// time is offered only when Apple's model says it is the reader's event, named as the model names it, or, when no
 /// model can read the message, when its own words plainly say so (`EventCues`). When unsure, nothing is offered.
 public enum MentionedEvents {
-    /// How many of the newest personal messages with upcoming times are read, so opening a long conversation asks
+    /// How many of the newest messages to the reader with upcoming times are read, so opening a long conversation asks
     /// the model at most this many times.
     public static let readMessages = 2
 
-    /// The event the newest personal messages name, if any, or `nil`. Mailing lists' times are never the reader's
-    /// own plans.
+    /// The event the newest personal messages or booking notices name, if any, or `nil`. Mailing lists' times are
+    /// never the reader's own plans.
     public static func entry(
         in found: [ActionChips.Found], reader: (any EventReader)?, now: Date, horizon: Date
     ) async -> CalendarEntry? {
-        let asked = found.lazy.filter { !$0.isBulk }.compactMap { message -> EventEmail? in
+        let asked = found.lazy.filter(\.origin.speaksForReader).compactMap { message -> EventEmail? in
             let times = message.detected.compactMap { item -> MentionedTime? in
                 guard case .time(let time) = item, time.start > now, time.start < horizon else { return nil }
                 return time

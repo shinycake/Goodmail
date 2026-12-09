@@ -26,6 +26,14 @@
             #expect(await events(in: text).isEmpty)
         }
 
+        /// A vet's confirmation puts the day and the time on lines of their own.
+        @Test func aTimeOnTheLineBelowItsDayIsThatDaysTime() async {
+            let blank = String(repeating: "\n", count: 12)
+            let found = await events(in: "Appointment Booked For\(blank)Thursday, December 10, 2026\(blank)10:30 am")
+            // 10:30 in Israel, on Thursday 10 December.
+            #expect(found == [ISO8601DateFormatter().date(from: "2026-12-10T08:30:00Z")!])
+        }
+
         @Test func twoNightsIsNotMonday() async {
             let found = await events(in: "מעולה, הזמנתי את הצימר לשני לילות. נצא ביום שישי בשבע מתל אביב.")
             var calendar = Calendar(identifier: .gregorian)

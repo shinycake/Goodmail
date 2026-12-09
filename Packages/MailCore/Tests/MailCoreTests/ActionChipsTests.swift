@@ -14,11 +14,11 @@ struct ActionChipsTests {
 
     func found(
         bookings: [Booking] = [], parcels: [Parcel] = [], detected: [DetectedItem] = [], subject: String = "Hi",
-        text: String = "", isBulk: Bool = false, sent: Date? = nil
+        text: String = "", origin: MessageOrigin = .personal, sent: Date? = nil
     ) -> ActionChips.Found {
         ActionChips.Found(
             markup: ReservationMarkup(bookings: bookings, parcels: parcels), detected: detected, subject: subject,
-            text: text, isBulk: isBulk, date: sent ?? now)
+            text: text, origin: origin, date: sent ?? now)
     }
 
     var flight: Booking {
@@ -144,7 +144,8 @@ struct ActionChipsTests {
 
     @Test func aCancellationUndoesTheEarlierBooking() {
         let cancellation = ActionChips.Found(
-            markup: ReservationMarkup(cancelled: [flight.identity]), detected: [], subject: "Cancelled", isBulk: false,
+            markup: ReservationMarkup(cancelled: [flight.identity]), detected: [], subject: "Cancelled",
+            origin: .personal,
             date: now)
         #expect(ActionChips.chips(from: [cancellation, found(bookings: [flight])], now: now).isEmpty)
         let rebooked = ActionChips.chips(from: [found(bookings: [flight]), cancellation], now: now)
@@ -206,11 +207,11 @@ struct AddedEventChipsTests {
     let now = ISO8601DateFormatter().date(from: "2027-03-10T12:00:00Z")!
     let tuesday = ISO8601DateFormatter().date(from: "2027-03-16T15:00:00Z")!
 
-    func found(times: [Date], isBulk: Bool = false, bookings: [Booking] = []) -> ActionChips.Found {
+    func found(times: [Date], origin: MessageOrigin = .personal, bookings: [Booking] = []) -> ActionChips.Found {
         ActionChips.Found(
             markup: ReservationMarkup(bookings: bookings),
             detected: times.map { .time(MentionedTime(start: $0, excerpt: "Tuesday")) }, subject: "Coffee",
-            isBulk: isBulk, date: now)
+            origin: origin, date: now)
     }
 
     var coffee: CalendarEntry {
@@ -231,8 +232,11 @@ struct AddedEventChipsTests {
             ActionChips.chips(from: [found(times: [tuesday])], added: [added], now: now) == [.inCalendar(added.entry)])
         #expect(ActionChips.chips(from: [found(times: [])], added: [added], now: now).isEmpty, "the time is gone")
         #expect(
-            ActionChips.chips(from: [found(times: [tuesday], isBulk: true)], added: [added], now: now).isEmpty,
+            ActionChips.chips(from: [found(times: [tuesday], origin: .bulk)], added: [added], now: now).isEmpty,
             "a list's time isn't the reader's")
+        #expect(
+            ActionChips.chips(from: [found(times: [tuesday], origin: .booking)], added: [added], now: now)
+                == [.inCalendar(added.entry)], "a booking notice's time is")
         #expect(
             ActionChips.chips(from: [found(times: [tuesday])], added: [added], now: tuesday).isEmpty, "it's over")
     }

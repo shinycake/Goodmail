@@ -73,7 +73,7 @@ struct ChipReadingTests {
         [
             ActionChips.Found(
                 markup: ReservationMarkup(), detected: times.map { .time(MentionedTime(start: $0, excerpt: "")) },
-                subject: "Coffee", isBulk: false, date: now)
+                subject: "Coffee", origin: .personal, date: now)
         ]
     }
 

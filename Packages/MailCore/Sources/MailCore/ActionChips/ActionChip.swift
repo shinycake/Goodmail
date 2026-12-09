@@ -21,7 +21,7 @@ public struct CalendarEntry: Hashable, Sendable {
     public enum Source: Hashable, Sendable {
         /// From a sender's markup, which names it.
         case booking(Booking.Kind)
-        /// A time the words of a personal message name.
+        /// A time the words of a message to the reader name.
         case mentioned
     }
 

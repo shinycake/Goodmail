@@ -21,7 +21,8 @@ struct EventEvaluationTests {
     struct Sample: Sendable, CustomTestStringConvertible {
         var subject: String
         var text: String
-        var isBulk = false
+        /// Whether it carries an unsubscribe link, as mailing lists and booking services' mail do.
+        var hasUnsubscribe = false
         var expected: Expected?
         var testDescription: String { subject }
     }
@@ -49,6 +50,14 @@ struct EventEvaluationTests {
             text: "This is a reminder of your appointment with Dr. Patel on December 8 at 10:00 AM. "
                 + "Please arrive 15 minutes early. Call us at 312-555-0100 to reschedule.",
             expected: Expected(day: 8, hour: 10)),
+        // A booking service's confirmation, with an unsubscribe link and the day and time on lines of their own.
+        Sample(
+            subject: "Appointment Confirmation for Bun",
+            text: "Appointment Booked For\n\n\nBun\n\n\nThursday, December 10, 2026\n\n\n10:30 am\n\n\n"
+                + "Exam - Illness (30m)\n\n\nAt\n\n\nAustin Vet Care at Metric\n\n\n"
+                + "We look forward to seeing you and Bun soon! If you need to change or cancel the appointment, "
+                + "please call us.",
+            hasUnsubscribe: true, expected: Expected(day: 10, hour: 10)),
         Sample(
             subject: "Interview with Acme",
             text: "Thanks for applying! We'd like to invite you to a video interview on Friday, December 4 at 2 PM. "
@@ -130,11 +139,11 @@ struct EventEvaluationTests {
         Sample(
             subject: "Cyber Week sale",
             text: "Up to 50% off everything! The sale ends Sunday, December 6 at midnight. Shop now.",
-            isBulk: true, expected: nil),
+            hasUnsubscribe: true, expected: nil),
         Sample(
             subject: "This week in tech",
             text: "Apple's event is on Tuesday at 10am PT. Also: the conference keynote Thursday, and more.",
-            isBulk: true, expected: nil),
+            hasUnsubscribe: true, expected: nil),
         Sample(
             subject: "Your trial ends soon",
             text: "Your free trial ends on Friday, December 4. Upgrade today to keep your projects.",
@@ -189,7 +198,8 @@ struct EventEvaluationTests {
             let detected = await DetectedItem.detect(in: sample.text, documentDate: Self.sent, timeZone: Self.timeZone)
             let found = ActionChips.Found(
                 markup: ReservationMarkup(), detected: detected, subject: sample.subject, sender: "Sender",
-                text: sample.text, isBulk: sample.isBulk, date: Self.sent)
+                text: sample.text,
+                origin: MessageOrigin(subject: sample.subject, hasUnsubscribe: sample.hasUnsubscribe), date: Self.sent)
             var line = "\(sample.subject):"
             for strategy in Strategy.allCases {
                 let started = ContinuousClock.now
@@ -217,7 +227,7 @@ struct EventEvaluationTests {
 
     /// The chip before this change: the first upcoming time in a personal message.
     static func before(_ found: ActionChips.Found) -> CalendarEntry? {
-        guard !found.isBulk else { return nil }
+        guard found.origin == .personal else { return nil }
         for case .time(let time) in found.detected where time.start > sent {
             return CalendarEntry(
                 source: .mentioned, title: Subject.withoutPrefixes(found.subject), start: time.start, end: time.end,

@@ -27,10 +27,12 @@ struct MentionedEventsTests {
         }
     }
 
-    func found(_ times: [MentionedTime], subject: String = "Re: Plans", isBulk: Bool = false) -> ActionChips.Found {
+    func found(_ times: [MentionedTime], subject: String = "Re: Plans", origin: MessageOrigin = .personal)
+        -> ActionChips.Found
+    {
         ActionChips.Found(
             markup: ReservationMarkup(), detected: times.map(DetectedItem.time), subject: subject, sender: "Maya",
-            text: times.map(\.excerpt).joined(separator: "\n"), isBulk: isBulk, date: now)
+            text: times.map(\.excerpt).joined(separator: "\n"), origin: origin, date: now)
     }
 
     func entry(_ found: [ActionChips.Found], reader: (any EventReader)?) async -> CalendarEntry? {
@@ -79,7 +81,7 @@ struct MentionedEventsTests {
         let reader = Reader(.read([NamedEvent(time: 0, title: "Sale")]))
         let past = MentionedTime(start: now.addingTimeInterval(-3600), excerpt: "Meeting an hour ago")
         let entry = await entry(
-            [found([MentionedTime(start: tuesday, excerpt: "Party Tuesday")], isBulk: true), found([past])],
+            [found([MentionedTime(start: tuesday, excerpt: "Party Tuesday")], origin: .bulk), found([past])],
             reader: reader)
         #expect(entry == nil)
         #expect(reader.askedCount == 0)
@@ -99,9 +101,20 @@ struct MentionedEventsTests {
         let message = ActionChips.Found(
             markup: ReservationMarkup(bookings: [show]),
             detected: [.time(MentionedTime(start: tuesday, excerpt: "Coffee Tuesday"))], subject: "Hi",
-            isBulk: false, date: now)
+            origin: .personal, date: now)
         #expect(await entry([message], reader: reader) == nil)
         #expect(reader.askedCount == 0)
+    }
+
+    /// A booking service's confirmation carries an unsubscribe link like a mailing list's; its subject says it's the
+    /// reader's, and without a model the rules read it.
+    @Test func aBookingConfirmationsTimeIsOffered() async {
+        let thursday = MentionedTime(start: tuesday, excerpt: "Thursday, December 10, 2026 10:30 am")
+        let subject = "Appointment Confirmation for Bun"
+        let message = ActionChips.Found(
+            markup: ReservationMarkup(), detected: [.time(thursday)], subject: subject, sender: "Austin Vet Care",
+            text: thursday.excerpt, origin: MessageOrigin(subject: subject, hasUnsubscribe: true), date: now)
+        #expect(await entry([message], reader: nil)?.start == tuesday)
     }
 }
 

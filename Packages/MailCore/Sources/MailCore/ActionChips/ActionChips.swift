@@ -25,21 +25,21 @@ public enum ActionChips {
         public let sender: String
         /// Its new words, without what it quotes, which say what its times are.
         public let text: String
-        /// Whether it came from a mailing list, whose times aren't the reader's own.
-        public let isBulk: Bool
+        /// Whose plans its times can be.
+        public let origin: MessageOrigin
         /// When it was sent: a package it tracks has arrived long since.
         public let date: Date
 
         public init(
             markup: ReservationMarkup, detected: [DetectedItem], subject: String, sender: String = "",
-            text: String = "", isBulk: Bool, date: Date
+            text: String = "", origin: MessageOrigin, date: Date
         ) {
             self.markup = markup
             self.detected = detected
             self.subject = subject
             self.sender = sender
             self.text = text
-            self.isBulk = isBulk
+            self.origin = origin
             self.date = date
         }
     }
@@ -56,29 +56,30 @@ public enum ActionChips {
             found.append(
                 Found(
                     markup: markup ?? ReservationMarkup(), detected: detected, subject: message.subject,
-                    sender: message.from.displayName, text: text, isBulk: message.unsubscribe != nil,
+                    sender: message.from.displayName, text: text,
+                    origin: MessageOrigin(subject: message.subject, hasUnsubscribe: message.unsubscribe != nil),
                     date: message.date))
         }
         return found
     }
 
-    /// The event a time in the newest personal messages names, when no booking already offers the calendar. Off the
-    /// caller's actor, since the rules read every time's words and the reader may take a while.
+    /// The event a time in the newest messages to the reader names, when no booking already offers the calendar. Off
+    /// the caller's actor, since the rules read every time's words and the reader may take a while.
     @concurrent
     public static func mentioned(in found: [Found], reader: (any EventReader)?, now: Date) async -> CalendarEntry? {
         guard bookings(in: found, now: now).isEmpty else { return nil }
         return await MentionedEvents.entry(in: found, reader: reader, now: now, horizon: horizon(from: now))
     }
 
-    /// Whether a personal message among `found` still names `start`, so an event offered for it still stands.
+    /// Whether a message to the reader among `found` still names `start`, so an event offered for it still stands.
     public static func names(_ start: Date, in found: [Found]) -> Bool {
         names(in: found) { $0 == start }
     }
 
-    /// Whether a personal message among `found` names a time that starts when `starts` says.
+    /// Whether a message to the reader among `found` names a time that starts when `starts` says.
     private static func names(in found: [Found], _ starts: (Date) -> Bool) -> Bool {
         found.contains { message in
-            !message.isBulk
+            message.origin.speaksForReader
                 && message.detected.contains { item in
                     if case .time(let time) = item { starts(time.start) } else { false }
                 }
@@ -131,7 +132,7 @@ public enum ActionChips {
         return OneTimeCode(in: "\(newest.subject)\n\(newest.text)")
     }
 
-    /// The soonest of `added` still to come whose time a personal message among `found` still names, as an entry.
+    /// The soonest of `added` still to come whose time a message to the reader among `found` still names, as an entry.
     /// Its chip needs no reading: the reader said it's their event by adding it.
     static func stillNamed(_ added: [AddedEvent], in found: [Found], now: Date) -> CalendarEntry? {
         added.filter { event in !event.isOver(at: now) && names(in: found, event.starts(at:)) }

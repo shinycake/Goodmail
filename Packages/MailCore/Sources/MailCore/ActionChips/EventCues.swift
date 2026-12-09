@@ -10,19 +10,19 @@ enum EventCues {
     /// `times` is how many upcoming times the email names.
     static func isEvent(_ time: MentionedTime, subject: String, times: Int) -> Bool {
         let sentence = time.sentence.lowercased()
-        guard !names(nonEvents, in: sentence) else { return false }
-        return names(events, in: sentence) || (times == 1 && names(events, in: subject.lowercased()))
-    }
-
-    /// Whether `text` holds one of `cues` as a whole word.
-    private static func names(_ cues: Cues, in text: String) -> Bool {
-        // Compiled for each use: `Regex` isn't `Sendable`, so it can't be kept in a static. There are two per call.
-        // The patterns are this file's own escaped words, which `EventCuesTests` compile.
-        cues.patterns.contains { pattern in (try? Regex(pattern)).map { text.contains($0) } ?? false }
+        guard !nonEvents.named(in: sentence) else { return false }
+        return events.named(in: sentence) || (times == 1 && events.named(in: subject.lowercased()))
     }
 
     struct Cues {
         let patterns: [String]
+
+        /// Whether `text`, already lowercased, holds one of these as a whole word.
+        func named(in text: String) -> Bool {
+            // Compiled for each use: `Regex` isn't `Sendable`, so it can't be kept in a static. There are two. The
+            // patterns are escaped words, which `EventCuesTests` and `MessageOriginTests` compile.
+            patterns.contains { pattern in (try? Regex(pattern)).map { text.contains($0) } ?? false }
+        }
 
         /// Each is a whole word or phrase, lowercased; a Hebrew one may also follow any of the letters Hebrew joins
         /// to the front of a word ("ו", "ב", "ל", "ה", "ש", "מ", "כ"), since its stems change inside the word.
