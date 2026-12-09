@@ -216,10 +216,15 @@ final class UndoToastView: UIView {
     var onUndo: (() -> Void)?
     private let label = UILabel()
     private let undoButton = ConfiguredButton(configuration: .plain())
+    /// Short beside Undo, whose button brings its own padding; as wide as the leading side for a notice, so its words
+    /// sit in the middle.
+    private lazy var trailingInset = stack.trailingAnchor.constraint(
+        equalTo: glass.contentView.trailingAnchor, constant: -8)
+    private let glass = UIVisualEffectView(effect: UIGlassEffect())
+    private let stack = UIStackView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        let glass = UIVisualEffectView(effect: UIGlassEffect())
         glass.cornerConfiguration = .capsule()
         glass.translatesAutoresizingMaskIntoConstraints = false
         addSubview(glass)
@@ -234,7 +239,8 @@ final class UndoToastView: UIView {
         }
         undoButton.configuration = undo
         undoButton.addAction(UIAction { [weak self] _ in self?.onUndo?() }, for: .primaryActionTriggered)
-        let stack = UIStackView(arrangedSubviews: [label, undoButton])
+        stack.addArrangedSubview(label)
+        stack.addArrangedSubview(undoButton)
         stack.spacing = 12
         stack.alignment = .center
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -247,7 +253,7 @@ final class UndoToastView: UIView {
             stack.topAnchor.constraint(equalTo: glass.contentView.topAnchor, constant: 6),
             stack.bottomAnchor.constraint(equalTo: glass.contentView.bottomAnchor, constant: -6),
             stack.leadingAnchor.constraint(equalTo: glass.contentView.leadingAnchor, constant: 20),
-            stack.trailingAnchor.constraint(equalTo: glass.contentView.trailingAnchor, constant: -8),
+            trailingInset,
         ])
     }
 
@@ -259,5 +265,6 @@ final class UndoToastView: UIView {
         label.text = message
         accessibilityLabel = message
         undoButton.isHidden = !offeringUndo
+        trailingInset.constant = offeringUndo ? -8 : -20
     }
 }
