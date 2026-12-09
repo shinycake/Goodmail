@@ -2,7 +2,7 @@
     import os
 #endif
 
-/// One kind of interval the app marks for Instruments and the performance tests (`XCTOSSignpostMetric`), under the
+/// One kind of interval the app marks for Instruments, under the
 /// subsystem `com.idanbirman.goodmail` and the category `Performance`. On Linux it marks nothing.
 ///
 /// Each feature names its own interval next to the code it measures, as `extension Signpost { static let … }`, so

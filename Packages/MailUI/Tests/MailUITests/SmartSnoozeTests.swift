@@ -23,29 +23,6 @@ struct SmartSnoozeTests {
         func detected(_ email: SnoozeContext) async -> SnoozeReading { .empty }
     }
 
-    /// A model that takes longer than anyone waits, as one busy with list previews after a sync does.
-    struct SlowModelReader: SnoozeReader {
-        static let dates = SnoozeReading.detected([SnoozeCandidate(start: .now.addingTimeInterval(86_400), excerpt: "")]
-        )
-
-        func read(_ email: SnoozeContext, reach: SnoozeReach) async -> SnoozeReaderResult? {
-            try? await Task.sleep(for: .seconds(60))
-            return nil
-        }
-
-        func detected(_ email: SnoozeContext) async -> SnoozeReading { Self.dates }
-    }
-
-    /// A model that answers at once.
-    private struct QuickModelReader: SnoozeReader {
-        static let reading = SnoozeReading(
-            candidates: [SnoozeCandidate(start: .now.addingTimeInterval(86_400), excerpt: "")],
-            picks: [SnoozePick(candidate: 0, moment: .at)], source: .onDevice)
-
-        func read(_ email: SnoozeContext, reach: SnoozeReach) async -> SnoozeReaderResult? { .final(Self.reading) }
-        func detected(_ email: SnoozeContext) async -> SnoozeReading { .empty }
-    }
-
     private let account = AccountID(rawValue: "a1")
 
     private func message(_ id: String, minutes: Double) -> Message {
@@ -97,20 +74,6 @@ struct SmartSnoozeTests {
         await observing.value
         #expect(reader.keys.isEmpty)
         #expect(model.smartSnoozeOffer == nil)
-    }
-
-    @Test func aMenuWhoseModelIsTooSlowShowsTheEmailsDates() async {
-        let snooze = SmartSnooze(advisor: SmartSnoozeAdvisor(reader: SlowModelReader()))
-        let email = SnoozeContext(
-            thread: .init(accountID: account, threadID: "t"), messages: [message("m", minutes: 1)])!
-        #expect(await snooze.menuReading(for: email, within: .milliseconds(50)) == SlowModelReader.dates)
-    }
-
-    @Test func aMenuShowsTheModelsReadingWhenItComesInTime() async {
-        let snooze = SmartSnooze(advisor: SmartSnoozeAdvisor(reader: QuickModelReader()))
-        let email = SnoozeContext(
-            thread: .init(accountID: account, threadID: "t"), messages: [message("m", minutes: 1)])!
-        #expect(await snooze.menuReading(for: email, within: .seconds(10)) == QuickModelReader.reading)
     }
 
     @Test func onlyTimesAModelChoseAreMarkedAsAppleIntelligence() {

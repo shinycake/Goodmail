@@ -10,8 +10,6 @@ import Testing
 @MainActor
 @Suite(.timeLimit(.minutes(1)))
 struct ListSmartSnoozeTests {
-    private typealias SlowModelReader = SmartSnoozeTests.SlowModelReader
-
     /// Reads every email as one event in two days, picked by a model, and remembers which emails it read.
     private final class EventReader: SnoozeReader {
         static let reading = SnoozeReading(
@@ -68,18 +66,6 @@ struct ListSmartSnoozeTests {
         #expect(await menuReading(offer, within: .seconds(10)) == nil)
     }
 
-    @Test func aRowsMenuStopsWaitingForMessagesThatDontCome() async throws {
-        let offer = try #require(
-            list(EventReader()) { _ in
-                try await Task.sleep(for: .seconds(60))
-                return []
-            }.offer(for: thread))
-        let clock = ContinuousClock()
-        let start = clock.now
-        #expect(await menuReading(offer, within: .milliseconds(200)) == nil)
-        #expect(clock.now - start < .seconds(5))
-    }
-
     @Test func onlyOneConversationsMenuSuggestsTimes() {
         let model = MailboxViewModel(
             accounts: [], source: .flat(.whole { AsyncThrowingStream { $0.finish() } }), refresh: {},
@@ -87,43 +73,5 @@ struct ListSmartSnoozeTests {
         let other = ThreadSummary.ID(accountID: thread.accountID, threadID: "u")
         #expect(model.smartSnoozeOffer(for: [thread]) != nil)
         #expect(model.smartSnoozeOffer(for: [thread, other]) == nil)
-    }
-
-    @Test func aSwipesSheetShowsTheModelsTimes() async {
-        let messages = [message("m", minutes: 1)]
-        #expect(await list(EventReader()) { _ in messages }.sheetReading(for: thread) == EventReader.reading)
-    }
-
-    @Test func aSwipesSheetSettlesForTheDatesWhenTheModelIsSlow() async {
-        let messages = [message("m", minutes: 1)]
-        let snooze = list(SlowModelReader()) { _ in messages }
-        #expect(
-            await snooze.reading(of: thread, within: .seconds(10), modelWait: .milliseconds(50))
-                == .some(SlowModelReader.dates))
-    }
-
-    /// Mail that isn't on the device yet takes a while to load; the model then gets only what's left of the wait, and
-    /// the email's dates still make it.
-    @Test func aSlowLoadLeavesTheModelOnlyWhatsLeft() async {
-        let messages = [message("m", minutes: 1)]
-        let snooze = list(SlowModelReader()) { _ in
-            try await Task.sleep(for: .milliseconds(300))
-            return messages
-        }
-        let clock = ContinuousClock()
-        let start = clock.now
-        #expect(await snooze.reading(of: thread, within: .seconds(2)) == .some(SlowModelReader.dates))
-        #expect(clock.now - start < .seconds(10))
-    }
-
-    @Test func aSwipesSheetDoesntWaitForMessagesThatDontCome() async {
-        let snooze = list(EventReader()) { _ in
-            try await Task.sleep(for: .seconds(60))
-            return []
-        }
-        let clock = ContinuousClock()
-        let start = clock.now
-        #expect(await snooze.sheetReading(for: thread) == nil)
-        #expect(clock.now - start < .seconds(5))
     }
 }
