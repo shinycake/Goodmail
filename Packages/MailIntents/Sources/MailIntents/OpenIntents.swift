@@ -65,6 +65,8 @@ enum IntentError: Error, CustomLocalizedStringResourceConvertible {
     case noRecipients
     /// Get Open Conversation ran with no conversation open.
     case nothingOpen
+    /// Get Email from Notification found no Goodmail alert showing the notification it was given.
+    case noAlert
 
     init(_ error: WrittenMailError) {
         switch error {
@@ -85,6 +87,9 @@ enum IntentError: Error, CustomLocalizedStringResourceConvertible {
         case .notAList: LocalizedStringResource("That message isn't from a mailing list.", table: "ShortcutMail")
         case .nothingOpen:
             LocalizedStringResource("No conversation is open in Goodmail.", table: "ShortcutFlow")
+        case .noAlert:
+            LocalizedStringResource(
+                "That notification's email isn't in Goodmail's notifications anymore.", table: "ShortcutFlow")
         }
     }
 }
