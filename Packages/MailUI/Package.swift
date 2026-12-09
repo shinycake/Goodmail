@@ -34,7 +34,10 @@ let package = Package(
             swiftSettings: strictSwift + [.defaultIsolation(MainActor.self)]
         ),
         .testTarget(
-            name: "MailUITests", dependencies: ["MailUI", "PlaneGame", "FieldDiagnostics"], swiftSettings: strictSwift),
+            name: "MailUITests",
+            dependencies: [
+                "MailUI", "PlaneGame", "FieldDiagnostics", .product(name: "MailCoreTesting", package: "MailCore"),
+            ], swiftSettings: strictSwift),
     ],
     swiftLanguageModes: [.v6]
 )

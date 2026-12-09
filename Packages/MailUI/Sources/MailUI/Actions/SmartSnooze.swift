@@ -6,9 +6,12 @@ import MailSense
 /// or the dates alone, read once and shared by the reader that prewarms it and the menus that show it.
 public struct SmartSnooze: Sendable {
     private let advisor: SmartSnoozeAdvisor
+    /// What the menus' waits are measured on: the real time, or a clock a test moves.
+    nonisolated let clock: any Clock<Duration>
 
-    public init(advisor: SmartSnoozeAdvisor) {
+    public init(advisor: SmartSnoozeAdvisor, clock: any Clock<Duration> = ContinuousClock()) {
         self.advisor = advisor
+        self.clock = clock
     }
 
     /// Whether the person wants suggested times. With Apple Intelligence in Goodmail off, the dates are still read,
@@ -32,7 +35,7 @@ public struct SmartSnooze: Sendable {
     func menuReading(for email: SnoozeContext, within limit: Duration) async -> SnoozeReading? {
         guard Self.isOn else { return nil }
         let advisor = advisor
-        switch await Deadline.run(within: limit, { await advisor.reading(for: email, reach: .anyModel) }) {
+        switch await Deadline.run(within: limit, on: clock, { await advisor.reading(for: email, reach: .anyModel) }) {
         case .some(.some(let reading)): return reading
         case .some(.none): return nil
         case .none:

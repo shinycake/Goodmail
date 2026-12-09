@@ -1,5 +1,6 @@
 import Foundation
 import MailCore
+import MailCoreTesting
 import Synchronization
 import Testing
 
@@ -20,6 +21,33 @@ struct SmartSnoozeTests {
             return .final(.empty)
         }
 
+        func detected(_ email: SnoozeContext) async -> SnoozeReading { .empty }
+    }
+
+    /// A model that takes longer than anyone waits, as one busy with list previews after a sync does: it answers
+    /// only by stopping when it is cancelled. `asked` opens once it starts reading.
+    struct SlowModelReader: SnoozeReader {
+        static let dates = SnoozeReading.detected([SnoozeCandidate(start: .now.addingTimeInterval(86_400), excerpt: "")]
+        )
+
+        let asked = Gate()
+
+        func read(_ email: SnoozeContext, reach: SnoozeReach) async -> SnoozeReaderResult? {
+            asked.open()
+            try? await Gate().opened()
+            return nil
+        }
+
+        func detected(_ email: SnoozeContext) async -> SnoozeReading { Self.dates }
+    }
+
+    /// A model that answers at once.
+    private struct QuickModelReader: SnoozeReader {
+        static let reading = SnoozeReading(
+            candidates: [SnoozeCandidate(start: .now.addingTimeInterval(86_400), excerpt: "")],
+            picks: [SnoozePick(candidate: 0, moment: .at)], source: .onDevice)
+
+        func read(_ email: SnoozeContext, reach: SnoozeReach) async -> SnoozeReaderResult? { .final(Self.reading) }
         func detected(_ email: SnoozeContext) async -> SnoozeReading { .empty }
     }
 
@@ -74,6 +102,30 @@ struct SmartSnoozeTests {
         await observing.value
         #expect(reader.keys.isEmpty)
         #expect(model.smartSnoozeOffer == nil)
+    }
+
+    private var email: SnoozeContext {
+        get throws {
+            try #require(
+                SnoozeContext(thread: .init(accountID: account, threadID: "t"), messages: [message("m", minutes: 1)]))
+        }
+    }
+
+    @Test func aMenuWhoseModelIsTooSlowShowsTheEmailsDates() async throws {
+        let clock = ManualClock()
+        let snooze = SmartSnooze(advisor: SmartSnoozeAdvisor(reader: SlowModelReader()), clock: clock)
+        let email = try self.email
+        async let reading = snooze.menuReading(for: email, within: .seconds(2))
+        await clock.sleepers(1)
+        #expect(clock.deadlines == [ManualClock.Instant(offset: .seconds(2))])
+        clock.advance(by: .seconds(2))
+        #expect(await reading == SlowModelReader.dates)
+    }
+
+    /// The clock never moves, so only the model's own answer can end the wait.
+    @Test func aMenuShowsTheModelsReadingWhenItComesInTime() async throws {
+        let snooze = SmartSnooze(advisor: SmartSnoozeAdvisor(reader: QuickModelReader()), clock: ManualClock())
+        #expect(await snooze.menuReading(for: try email, within: .seconds(2)) == QuickModelReader.reading)
     }
 
     @Test func onlyTimesAModelChoseAreMarkedAsAppleIntelligence() {
