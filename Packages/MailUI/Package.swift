@@ -24,7 +24,7 @@ let package = Package(
     products: [.library(name: "MailUI", targets: ["MailUI"])],
     dependencies: [
         .package(path: "../MailCore"), .package(path: "../PlaneGame"), .package(path: "../FieldDiagnostics"),
-        .package(path: "../MailSense"),
+        .package(path: "../MailSense"), .package(path: "../TestSupport"),
     ],
     targets: [
         .target(
@@ -34,7 +34,10 @@ let package = Package(
             swiftSettings: strictSwift + [.defaultIsolation(MainActor.self)]
         ),
         .testTarget(
-            name: "MailUITests", dependencies: ["MailUI", "PlaneGame", "FieldDiagnostics"], swiftSettings: strictSwift),
+            name: "MailUITests",
+            dependencies: [
+                "MailUI", "PlaneGame", "FieldDiagnostics", "TestSupport",
+            ], swiftSettings: strictSwift),
     ],
     swiftLanguageModes: [.v6]
 )

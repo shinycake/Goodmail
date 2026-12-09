@@ -42,11 +42,9 @@ public nonisolated struct ListSmartSnooze: Sendable {
     func reading(
         of thread: ThreadSummary.ID, within limit: Duration, modelWait: Duration? = nil
     ) async -> SnoozeReading? {
-        let clock = ContinuousClock()
-        let end = clock.now + limit
-        guard let loaded = await Deadline.run(within: limit, { await email(of: thread) }), let email = loaded
+        guard let (loaded, left) = await snooze.clock.run(within: limit, { await email(of: thread) }),
+            let email = loaded
         else { return nil }
-        let left = max(end - clock.now, .zero)
         return await snooze.menuReading(for: email, within: modelWait.map { min(left, $0) } ?? left)
     }
 
@@ -72,5 +70,17 @@ extension MailboxViewModel {
     /// The suggested snooze times for a swipe's sheet on `thread`, if they come in time.
     func sheetSnoozeReading(for thread: ThreadSummary.ID) async -> SnoozeReading? {
         await smartSnooze?.sheetReading(for: thread)
+    }
+}
+
+extension Clock where Duration == Swift.Duration {
+    /// `work`'s result within `limit` on this clock, and what is left of the limit once it ends; `nil` as
+    /// `Deadline.run` gives it. A member, so a caller holding `any Clock` has it opened to compare its instants.
+    fileprivate nonisolated func run<Value: Sendable>(
+        within limit: Duration, _ work: @escaping @Sendable () async -> Value
+    ) async -> (value: Value, left: Duration)? {
+        let end = now.advanced(by: limit)
+        guard let value = await Deadline.run(within: limit, on: self, work) else { return nil }
+        return (value, max(now.duration(to: end), .zero))
     }
 }

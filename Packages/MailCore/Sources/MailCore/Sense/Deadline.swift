@@ -4,16 +4,18 @@ import Synchronization
 /// a reported Foundation Models hang does: a task group would wait for its child to finish, so the work runs in a
 /// task of its own instead.
 public enum Deadline {
-    /// `work`'s result, or `nil` when `limit` passed first or the caller was cancelled. The work is cancelled either
-    /// way; if it ignores that, it runs on to its end unwatched and its result is dropped. That is the invariant that
-    /// makes the unstructured task safe: nothing waits for it, nothing reads what it returns, and it holds no lock.
+    /// `work`'s result, or `nil` when `limit` passed on `clock` first or the caller was cancelled. The work is
+    /// cancelled either way; if it ignores that, it runs on to its end unwatched and its result is dropped. That is the
+    /// invariant that makes the unstructured task safe: nothing waits for it, nothing reads what it returns, and it
+    /// holds no lock.
     public static func run<Value: Sendable>(
-        within limit: Duration, _ work: @escaping @Sendable () async -> Value
+        within limit: Duration, on clock: any Clock<Duration> = ContinuousClock(),
+        _ work: @escaping @Sendable () async -> Value
     ) async -> Value? {
         let race = Race<Value>()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                race.start(continuation, work: work, limit: limit)
+                race.start(continuation, work: work, limit: limit, on: clock)
             }
         } onCancel: {
             race.end(with: nil)
@@ -32,7 +34,7 @@ public enum Deadline {
 
         func start(
             _ continuation: CheckedContinuation<Value?, Never>, work: @escaping @Sendable () async -> Value,
-            limit: Duration
+            limit: Duration, on clock: any Clock<Duration>
         ) {
             let ended = state.withLock { state -> Bool in
                 if state.ended { return true }
@@ -43,7 +45,7 @@ public enum Deadline {
             if ended { return continuation.resume(returning: nil) }
             let working = Task { self.end(with: await work()) }
             let timing = Task {
-                try? await Task.sleep(for: limit)
+                try? await clock.sleep(for: limit)
                 self.end(with: nil)
             }
             let late = state.withLock { state -> Bool in

@@ -21,9 +21,10 @@ let package = Package(
     name: "MailCore",
     platforms: [.iOS("27.0"), .watchOS("27.0"), .macCatalyst("27.0")],
     products: [.library(name: "MailCore", targets: ["MailCore"])],
+    dependencies: [.package(path: "../TestSupport")],
     targets: [
         .target(name: "MailCore", swiftSettings: strictSwift),
-        .testTarget(name: "MailCoreTests", dependencies: ["MailCore"], swiftSettings: strictSwift),
+        .testTarget(name: "MailCoreTests", dependencies: ["MailCore", "TestSupport"], swiftSettings: strictSwift),
     ],
     swiftLanguageModes: [.v6]
 )
