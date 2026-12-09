@@ -141,6 +141,16 @@
         }
       }
     },
+    "Get Email from Notification" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "קבל את הדוא״ל מההתראה"
+          }
+        }
+      }
+    },
     "Get Messages in Conversations" : {
       "localizations" : {
         "he" : {
@@ -167,6 +177,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "קבל את הקבצים המצורפים של ${messages}"
+          }
+        }
+      }
+    },
+    "Get the email from ${notification}" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "קבל את הדוא״ל מ־${notification}"
           }
         }
       }
@@ -207,6 +227,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "מחזיר את השיחה שקוראים עכשיו ב־Goodmail, כדי שקיצור דרך שמופעל מכפתור הפעולה או מהקשה בגב המכשיר יוכל לפעול עליה."
+          }
+        }
+      }
+    },
+    "Gets the email a Goodmail notification is about, with its sender, recipients, subject, whole body and attachments. In a Notification automation, pass it the Shortcut Input. Without a notification it gets the email of the newest Goodmail notification." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מחזיר את הדוא״ל שהתראה של Goodmail עוסקת בו, עם השולח, הנמענים, הנושא, הגוף המלא והקבצים המצורפים. באוטומציה של התראה, יש להעביר לו את הקלט של קיצור הדרך. בלי התראה הוא מחזיר את הדוא״ל של ההתראה האחרונה של Goodmail."
           }
         }
       }
@@ -321,6 +351,16 @@
         }
       }
     },
+    "Notification" : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "התראה"
+          }
+        }
+      }
+    },
     "Pin ${threads}" : {
       "localizations" : {
         "he" : {
@@ -357,6 +397,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "סמן את ${threads} בכוכב"
+          }
+        }
+      }
+    },
+    "That notification's email isn't in Goodmail's notifications anymore." : {
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הדוא״ל של ההתראה הזו כבר לא נמצא בהתראות של Goodmail."
           }
         }
       }
