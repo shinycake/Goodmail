@@ -51,6 +51,16 @@ archive_and_export() {
 archive_and_export ios 'generic/platform=iOS'
 archive_and_export mac 'generic/platform=macOS,variant=Mac Catalyst'
 
+# Each build's debug symbols, kept by build number, because the next build replaces the archives and App Store Connect
+# doesn't hand them back: build 10022's crash could only be symbolicated from Apple's own in-app names. scripts/cleanup
+# removes archives, not these.
+dsyms="$BUILD_ROOT/dsyms/$build_number"
+rm -rf "$dsyms"
+mkdir -p "$dsyms"
+cp -R "$BUILD_DIR/ios.xcarchive/dSYMs" "$dsyms/ios"
+cp -R "$BUILD_DIR/mac.xcarchive/dSYMs" "$dsyms/mac"
+echo "Kept the debug symbols in $dsyms"
+
 asc builds upload --app "$APP" --ipa "$BUILD_DIR/ios-export/Goodmail.ipa" --wait "$@"
 # A .pkg upload needs its version, which asc reads only from an .ipa, and the app's App Store Connect ID: given the
 # bundle ID, App Store Connect refuses to create the upload record.

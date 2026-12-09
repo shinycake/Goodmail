@@ -18,9 +18,9 @@ public struct MailServerDiscovery: Sendable {
         self.init { url in
             var request = URLRequest(url: url, timeoutInterval: 10)
             request.setValue("application/xml, application/json", forHTTPHeaderField: "Accept")
-            let (data, response) = try await URLSession.shared.data(for: request)
-            // Linux's Foundation returns a plain `URLResponse`.
-            return (response as URLResponse as? HTTPURLResponse)?.statusCode == 200 ? data : nil
+            // Through `HTTPClient`, never the SDK's async `URLSession` bridge (see `DataTransfer`).
+            let (data, response) = try await (URLSession.shared as any HTTPClient).data(for: request)
+            return response.statusCode == 200 ? data : nil
         }
     }
 

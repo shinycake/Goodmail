@@ -10,9 +10,8 @@ public protocol HTTPClient: Sendable {
 }
 
 extension URLSession: HTTPClient {
+    /// The request's body and response, through `DataTransfer` rather than the SDK's async `data(for:delegate:)`.
     public func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (data, response) = try await data(for: request, delegate: nil)
-        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-        return (data, http)
+        try await DataTransfer.run(request, in: self)
     }
 }
