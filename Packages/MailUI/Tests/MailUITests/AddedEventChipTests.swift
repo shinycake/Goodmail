@@ -40,7 +40,7 @@ struct AddedEventChipTests {
         chips.lazy.compactMap { chip in
             switch chip {
             case .calendar(let entry), .inCalendar(let entry): entry
-            case .track, .checkIn, .directions: nil
+            case .copyCode, .track, .checkIn, .directions: nil
             }
         }.first
     }

@@ -4,7 +4,7 @@ public import MailCore
 public struct NewMail: Equatable, Sendable {
     public let thread: ThreadSummary
     /// The code from the mail's body, found because its subject or snippet names a code they don't give. `nil` for
-    /// any other mail, whose alert previews the snippet.
+    /// any other mail, whose alert previews the snippet, and offers to copy any code it shows.
     public let code: OneTimeCode?
 
     public init(thread: ThreadSummary, code: OneTimeCode? = nil) {

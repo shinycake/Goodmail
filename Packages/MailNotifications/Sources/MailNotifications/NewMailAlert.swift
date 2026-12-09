@@ -5,19 +5,31 @@ public import UserNotifications
 /// How a new-mail alert looks, and how a tap or action on one names its thread.
 public enum NewMailAlert {
     public static let categoryID = "newMail"
+    /// An alert for mail with a one-time code, which offers to copy it.
+    public static let codeCategoryID = "newMailCode"
 
     /// What the reader can do from an alert without opening the app.
     public enum Action: String, CaseIterable, Sendable {
-        case reply, markRead, archive, trash
+        case copyCode, reply, markRead, archive, trash
     }
 
-    /// The alert for `mail`: its one-time code, when the snippet doesn't give it, previews in the snippet's place,
-    /// so iOS offers the code above the keyboard.
+    /// The alert for `mail`. Its one-time code, when the subject and snippet don't give it, previews in the snippet's
+    /// place, so iOS offers the code above the keyboard, and the alert offers to copy it.
     public static func content(for mail: NewMail, in account: Account) -> UNMutableNotificationContent {
         let content = content(for: mail.thread, in: account)
-        if let code = mail.code { content.body = code.passage }
+        if let code = mail.code, code.code != Self.code(in: content.userInfo) {
+            content.body = code.passage
+            offer(code, in: content)
+        }
         return content
     }
+
+    /// The one-time code an alert offers to copy, or `nil` for one that offers none.
+    public static func code(in userInfo: [AnyHashable: Any]) -> String? {
+        userInfo[codeKey] as? String
+    }
+
+    private static let codeKey = "oneTimeCode"
 
     /// The alert for `thread`. Alerts stack by account, so each account's mail stays together however many
     /// accounts there are.
@@ -36,7 +48,16 @@ public enum NewMailAlert {
         // Lets a Focus filter that names accounts let through only theirs.
         content.filterCriteria = account.id.rawValue
         content.userInfo = AlertedThread.userInfo(for: thread.id)
+        // Known without a lookup, so every alert for the thread offers it, also one the deadline hands over first.
+        if let code = OneTimeCode(in: "\(thread.subject)\n\(thread.snippet)") { offer(code, in: content) }
         return content
+    }
+
+    /// Makes `content` offer to copy `code`. The Mac's AutoFill reads codes only from Messages and Apple Mail, not
+    /// from alerts as iOS does, so there a button is the quickest way to one.
+    private static func offer(_ code: OneTimeCode, in content: UNMutableNotificationContent) {
+        content.categoryIdentifier = codeCategoryID
+        content.userInfo[codeKey] = code.code
     }
 
     /// `alert` as it takes the place of the plain alert its thread already shows (`NewMailDelivery`). It goes out
@@ -64,8 +85,27 @@ public enum NewMailAlert {
         AlertedThread.thread(in: userInfo)
     }
 
+    /// Both kinds of alert: one for mail with a code, whose Copy Code comes first, since the code is what the reader
+    /// came for, and one for the rest.
+    public static var categories: Set<UNNotificationCategory> {
+        let copy = UNNotificationAction(
+            identifier: Action.copyCode.rawValue,
+            title: String(
+                localized: "Copy Code", bundle: .module,
+                comment: "Alert action that copies the sign-in code the mail gives"),
+            icon: UNNotificationActionIcon(systemImageName: "doc.on.doc"))
+        let plain = category
+        return [
+            plain,
+            UNNotificationCategory(
+                identifier: codeCategoryID, actions: [copy] + plain.actions, intentIdentifiers: [],
+                hiddenPreviewsBodyPlaceholder: plain.hiddenPreviewsBodyPlaceholder,
+                categorySummaryFormat: plain.categorySummaryFormat, options: []),
+        ]
+    }
+
     /// The alert actions: Reply and Mark as Read first, as the most common; Trash last, as destructive.
-    public static var category: UNNotificationCategory {
+    static var category: UNNotificationCategory {
         let reply = UNTextInputNotificationAction(
             identifier: Action.reply.rawValue,
             title: String(localized: "Reply", bundle: .module, comment: "Alert action that replies to the mail"),

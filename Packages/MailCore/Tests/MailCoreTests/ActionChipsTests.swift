@@ -14,11 +14,11 @@ struct ActionChipsTests {
 
     func found(
         bookings: [Booking] = [], parcels: [Parcel] = [], detected: [DetectedItem] = [], subject: String = "Hi",
-        isBulk: Bool = false, sent: Date? = nil
+        text: String = "", isBulk: Bool = false, sent: Date? = nil
     ) -> ActionChips.Found {
         ActionChips.Found(
             markup: ReservationMarkup(bookings: bookings, parcels: parcels), detected: detected, subject: subject,
-            isBulk: isBulk, date: sent ?? now)
+            text: text, isBulk: isBulk, date: sent ?? now)
     }
 
     var flight: Booking {
@@ -62,6 +62,27 @@ struct ActionChipsTests {
             from: [found(bookings: [dinner], parcels: [ups], detected: [.parcel(ups), .parcel(sameNumber)])], now: now)
         #expect(chips.first == .track(ups))
         #expect(chips.filter { if case .track = $0 { true } else { false } }.count == 1)
+    }
+
+    @Test func aCodeInTheNewestMessageIsOfferedToCopyFirst() {
+        let signIn = found(
+            parcels: [ups], subject: "Your Acme sign-in code", text: "Use this code to sign in: 482913",
+            sent: now.addingTimeInterval(-5 * 60))
+        #expect(ActionChips.chips(from: [signIn], now: now) == [.copyCode("482913"), .track(ups)])
+    }
+
+    @Test func aCodeTheSubjectGivesIsOfferedToo() {
+        let signIn = found(subject: "482913 is your Acme code", sent: now.addingTimeInterval(-60))
+        #expect(ActionChips.chips(from: [signIn], now: now) == [.copyCode("482913")])
+    }
+
+    /// A code lasts minutes, so one from over half an hour ago has run out, and one in an older message was used or replaced.
+    @Test func anExpiredOrOlderCodeIsntOffered() {
+        let stale = found(text: "Your code is 482913", sent: now.addingTimeInterval(-31 * 60))
+        #expect(ActionChips.chips(from: [stale], now: now).isEmpty)
+        let older = found(text: "Your code is 482913", sent: now.addingTimeInterval(-120))
+        let newest = found(text: "Thanks, you're in.", sent: now.addingTimeInterval(-60))
+        #expect(ActionChips.chips(from: [older, newest], now: now).isEmpty)
     }
 
     @Test func aPackageFromAMonthAgoIsntTracked() {

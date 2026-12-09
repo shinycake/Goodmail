@@ -1,8 +1,11 @@
 public import Foundation
 
-/// One thing a conversation lets the reader do in a tap, shown as a chip under its subject: follow a package, check in,
-/// put a booking or a time in the calendar, or find the place.
+/// One thing a conversation lets the reader do in a tap, shown as a chip under its subject: copy a sign-in code,
+/// follow a package, check in, put a booking or a time in the calendar, or find the place.
 public enum ActionChip: Hashable, Sendable {
+    /// A one-time code the newest message gives, to paste where it's asked for. The Mac's AutoFill offers codes only
+    /// from Messages and Apple Mail, so there this is the quickest way to one.
+    case copyCode(String)
     case track(Parcel)
     /// The airline's or host's check-in page, named by what it's for.
     case checkIn(Booking)

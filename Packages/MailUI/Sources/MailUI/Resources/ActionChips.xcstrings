@@ -34,6 +34,39 @@
         }
       }
     },
+    "Copied %@" : {
+      "comment" : "Notice after the chip copied a sign-in code; the argument is the code",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הקוד %@ הועתק"
+          }
+        }
+      }
+    },
+    "Copy %@" : {
+      "comment" : "Chip: copies a sign-in code from the message, as 'Copy 482913'",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "העתקת %@"
+          }
+        }
+      }
+    },
+    "Copy Code %@" : {
+      "comment" : "Accessibility label of the chip that copies a sign-in code; the argument is the code",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "העתקת קוד %@"
+          }
+        }
+      }
+    },
     "Directions" : {
       "comment" : "Chip: finds the booking's address in Maps",
       "localizations" : {

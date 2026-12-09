@@ -23,6 +23,17 @@
         }
       }
     },
+    "Copy Code" : {
+      "comment" : "Alert action that copies the sign-in code the mail gives",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "העתקת הקוד"
+          }
+        }
+      }
+    },
     "Mark as Read" : {
       "comment" : "Alert action that marks mail read",
       "localizations" : {

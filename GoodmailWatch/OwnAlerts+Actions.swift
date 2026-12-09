@@ -11,13 +11,19 @@ extension OwnAlerts {
     /// The category the relay names, the same as the iPhone's (NewMailAlert.categoryID).
     nonisolated static let categoryID = "newMail"
 
+    /// The iPhone's category for an alert with a one-time code (NewMailAlert.codeCategoryID). The watch has nowhere to
+    /// paste a code, so it offers the same actions as for any mail.
+    nonisolated static let codeCategoryID = "newMailCode"
+
     /// Makes the actions known, before launch finishes so that an action that launched the app finds them.
     static func registerActions() {
-        UNUserNotificationCenter.current().setNotificationCategories([category])
+        UNUserNotificationCenter.current().setNotificationCategories([
+            category(categoryID), category(codeCategoryID),
+        ])
     }
 
     /// Reply and Mark as Read first, as the most common; Trash last, as destructive.
-    private static var category: UNNotificationCategory {
+    private static func category(_ identifier: String) -> UNNotificationCategory {
         let reply = UNTextInputNotificationAction(
             identifier: WristAlertAction.reply.rawValue,
             title: String(localized: "Reply", comment: "Alert action that replies to the mail"), options: [],
@@ -37,7 +43,7 @@ extension OwnAlerts {
             title: String(localized: "Trash", comment: "Alert action that moves the mail to Trash"),
             options: [.destructive], icon: UNNotificationActionIcon(systemImageName: "trash"))
         return UNNotificationCategory(
-            identifier: categoryID, actions: [reply, markRead, archive, trash], intentIdentifiers: [], options: [])
+            identifier: identifier, actions: [reply, markRead, archive, trash], intentIdentifiers: [], options: [])
     }
 }
 
