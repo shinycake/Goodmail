@@ -34,13 +34,24 @@
         }
       }
     },
-    "Copied ⁨%@⁩" : {
-      "comment" : "Notice after the chip copied a sign-in code; the argument is the code. Keep the invisible marks around it.",
+    "Copied %@" : {
+      "comment" : "Notice after the chip copied a sign-in code; the argument is the code",
       "localizations" : {
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "הקוד ⁨%@⁩ הועתק"
+            "value" : "הקוד %@ הועתק"
+          }
+        }
+      }
+    },
+    "Copy %@" : {
+      "comment" : "Chip: copies a sign-in code from the message, as 'Copy 482913'",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "העתקת %@"
           }
         }
       }
@@ -52,17 +63,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "העתקת קוד %@"
-          }
-        }
-      }
-    },
-    "Copy ⁨%@⁩" : {
-      "comment" : "Chip: copies a sign-in code from the message, as 'Copy 482913'. Keep the invisible marks around it.",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "העתקת ⁨%@⁩"
           }
         }
       }

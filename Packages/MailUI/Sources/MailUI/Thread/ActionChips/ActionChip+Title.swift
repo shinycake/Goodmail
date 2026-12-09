@@ -7,11 +7,10 @@ extension ActionChip {
         switch self {
         case .copyCode(let code):
             // The code itself, as the Mac's Messages alerts show it, so the reader sees it's the one they're asked for.
+            // A code is one run of digits and Latin capitals, which keeps its order in a Hebrew line without marks.
             String(
-                localized: "Copy \u{2068}\(code)\u{2069}", table: "ActionChips", bundle: .module,
-                comment:
-                    "Chip: copies a sign-in code from the message, as 'Copy 482913'. Keep the invisible marks around it."
-            )
+                localized: "Copy \(code)", table: "ActionChips", bundle: .module,
+                comment: "Chip: copies a sign-in code from the message, as 'Copy 482913'")
         case .track:
             String(
                 localized: "Track Package", table: "ActionChips", bundle: .module,

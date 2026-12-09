@@ -31,10 +31,8 @@ extension ThreadViewController {
             UIPasteboard.general.string = code
             viewModel.actions?.say(
                 String(
-                    localized: "Copied \u{2068}\(code)\u{2069}", table: "ActionChips", bundle: .module,
-                    comment:
-                        "Notice after the chip copied a sign-in code; the argument is the code. Keep the invisible marks around it."
-                ))
+                    localized: "Copied \(code)", table: "ActionChips", bundle: .module,
+                    comment: "Notice after the chip copied a sign-in code; the argument is the code"))
         case .track(let parcel):
             openURL(parcel.trackingURL)
         case .checkIn(let booking):
