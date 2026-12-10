@@ -1,0 +1,161 @@
+public import Foundation
+
+/// Groups the Inbox's conversations into the batch actions it offers (ADR-058). A conversation joins only the first
+/// kind it fits, in the order of `Kind.order`; a kind is offered once enough conversations fit it; at most `limit`
+/// are offered, codes first, then the biggest.
+///
+/// Nothing the reader keeps in view joins: pinned, starred, a VIP's, awaiting a reply, back from snooze, or put aside
+/// from a suggestion before (`Triaged.isKept`). Nor does a conversation the reader wrote in, or one Apple's model says
+/// still needs them. Apple's model only ever adds to what Archive takes: Delete is offered for codes alone, which the
+/// rules find, so an email that talks the model round gets no further than a suggestion to archive it.
+public enum InboxSuggestions {
+    /// One Inbox conversation, with what is known of it.
+    public struct Triaged: Sendable {
+        public let thread: ThreadSummary
+        /// `nil` until the rules have read its latest message, at its current date.
+        public let triage: Triage?
+        /// Whether the reader keeps it in view, or put it aside from a suggestion.
+        public let isKept: Bool
+
+        public init(thread: ThreadSummary, triage: Triage?, isKept: Bool = false) {
+            self.thread = thread
+            self.triage = triage
+            self.isKept = isKept
+        }
+    }
+
+    /// The most suggestions offered at once.
+    public static let limit = 3
+
+    public static func suggest(from triaged: [Triaged], now: Date, limit: Int = limit) -> [InboxSuggestion] {
+        var left = triaged.compactMap { item -> Member? in
+            guard let triage = item.triage, !item.isKept, Self.isOpen(item.thread, triage) else { return nil }
+            return Member(thread: item.thread, triage: triage, now: now)
+        }
+        var found: [InboxSuggestion] = []
+        for kind in Self.order {
+            let taken = left.compactMap { member in kind.chooser(of: member).map { (member, $0) } }
+            let groups =
+                if case .pile = kind {
+                    Dictionary(grouping: taken) { $0.0.thread.sender.address.lowercased() }
+                        .map { (InboxSuggestion.Kind.sender($0.key), $0.value) }
+                } else {
+                    [(kind.suggestionKind, taken)]
+                }
+            for case (let suggested?, let members) in groups where members.count >= kind.minimum {
+                found.append(
+                    InboxSuggestion(
+                        kind: suggested, members: members.map(\.0.thread).sorted { $0.date > $1.date },
+                        chooser: members.contains { $0.1 == .appleIntelligence } ? .appleIntelligence : .rules))
+                let ids = Set(members.map(\.0.thread.id))
+                left.removeAll { ids.contains($0.thread.id) }
+            }
+        }
+        return Array(found.sorted(by: Self.leads).prefix(limit))
+    }
+
+    /// Codes lead, since they're the surest; then the biggest; then in `order`.
+    private static func leads(_ one: InboxSuggestion, _ other: InboxSuggestion) -> Bool {
+        let (oneCodes, otherCodes) = (one.kind == .signInCodes, other.kind == .signInCodes)
+        if oneCodes != otherCodes { return oneCodes }
+        if one.members.count != other.members.count { return one.members.count > other.members.count }
+        return Self.rank(one.kind) < Self.rank(other.kind)
+    }
+
+    private static func rank(_ kind: InboxSuggestion.Kind) -> Int {
+        order.firstIndex { $0.suggestionKind == kind } ?? order.count
+    }
+
+    /// Whether anything about the conversation keeps it out of every suggestion: the reader starred it or wrote in
+    /// it, or Apple's model says it still needs them.
+    private static func isOpen(_ thread: ThreadSummary, _ triage: Triage) -> Bool {
+        guard !thread.labelIDs.contains(SystemLabel.starred), !triage.facts.readerWrote else { return false }
+        if case .answered(_, .needsReader) = triage.reading { return false }
+        return true
+    }
+
+    /// A conversation that may still join a suggestion, and how old it is.
+    struct Member {
+        let thread: ThreadSummary
+        let triage: Triage
+        let now: Date
+
+        /// How long ago its latest message came.
+        var age: TimeInterval { now.timeIntervalSince(thread.date) }
+
+        var modelKind: Triage.Kind? {
+            if case .answered(let kind, _) = triage.reading { kind } else { nil }
+        }
+
+        /// Whether the model read it as a mailing list's, a shop's or a service's.
+        var modelReadsAsBulk: Bool {
+            modelKind.map { [.newsletter, .promotion, .notification].contains($0) } ?? false
+        }
+
+        /// Who says it's a mailing list's: the model, when it read it, or else its unsubscribe link. The model may
+        /// say no to a link, as for a receipt or a person's mail through a list service.
+        var bulkChooser: InboxSuggestion.Chooser? {
+            if modelKind != nil { return modelReadsAsBulk ? .appleIntelligence : nil }
+            return triage.facts.origin == .bulk ? .rules : nil
+        }
+    }
+
+    // MARK: - Kinds
+
+    private static let hour: TimeInterval = 3600
+    private static let day: TimeInterval = 24 * hour
+
+    /// What each kind takes, in the order a conversation is offered to them.
+    enum Rule: CaseIterable {
+        case codes, bookings, deliveries, receipts, promotions, newsletters, pile
+
+        /// The suggestion it makes; `nil` for a pile, which is named by its sender.
+        var suggestionKind: InboxSuggestion.Kind? {
+            switch self {
+            case .codes: .signInCodes
+            case .bookings: .pastBookings
+            case .deliveries: .deliveries
+            case .receipts: .receipts
+            case .promotions: .promotions
+            case .newsletters: .newsletters
+            case .pile: nil
+            }
+        }
+
+        /// The fewest conversations worth a suggestion.
+        var minimum: Int {
+            switch self {
+            case .codes, .bookings, .deliveries: 2
+            case .receipts, .promotions, .newsletters: 3
+            case .pile: 5
+            }
+        }
+
+        /// Who chose `member` for this kind, or `nil` when it doesn't fit.
+        func chooser(of member: Member) -> InboxSuggestion.Chooser? {
+            let (facts, read) = (member.triage.facts, !member.thread.isUnread)
+            switch self {
+            case .codes:
+                return facts.hasCode && member.age >= hour ? .rules : nil
+            case .bookings:
+                return facts.bookingEnds.map { $0 <= member.now - day } == true ? .rules : nil
+            case .deliveries:
+                return member.triage.reading == .answered(.shipping, .finished) && member.age >= 2 * day
+                    ? .appleIntelligence : nil
+            case .receipts:
+                return member.modelKind == .receipt && read && member.age >= 3 * day ? .appleIntelligence : nil
+            case .promotions:
+                guard member.age >= 7 * day else { return nil }
+                if member.modelKind == .promotion { return .appleIntelligence }
+                let labelled = member.thread.labelIDs.contains(InboxCategory.promotions.labelID)
+                return labelled && (member.modelKind == nil || member.modelReadsAsBulk) ? .rules : nil
+            case .newsletters:
+                return read && member.age >= day ? member.bulkChooser : nil
+            case .pile:
+                return member.age >= day ? member.bulkChooser : nil
+            }
+        }
+    }
+
+    static let order = Rule.allCases
+}

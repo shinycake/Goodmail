@@ -1,0 +1,79 @@
+import Foundation
+
+/// A batch action the Inbox offers on mail the reader is done with, as "Archive 12 newsletters": what it takes, the
+/// conversations it takes, and whether Apple's model had a hand in choosing them (ADR-058).
+public struct InboxSuggestion: Identifiable, Equatable, Sendable {
+    /// What the conversations have in common, which names the suggestion and keeps it the same one as mail comes and
+    /// goes.
+    public enum Kind: Hashable, Sendable {
+        /// One-time codes, which stop working within minutes.
+        case signInCodes
+        /// Flights, stays, tables and tickets that are over.
+        case pastBookings
+        /// Shipping updates for parcels that came.
+        case deliveries
+        case receipts
+        /// Promotions more than a week old.
+        case promotions
+        /// Mailing lists' mail the reader read.
+        case newsletters
+        /// A pile from one mailing list or service, by its address.
+        case sender(String)
+    }
+
+    /// What the suggestion does to its conversations.
+    public enum Action: Hashable, Sendable {
+        case archive
+        case delete
+
+        public var threadAction: ThreadAction {
+            switch self {
+            case .archive: .archive
+            case .delete: .trash
+            }
+        }
+    }
+
+    /// Who chose the conversations.
+    public enum Chooser: Hashable, Sendable {
+        /// Rules alone, as for Hebrew mail or with Apple Intelligence off.
+        case rules
+        /// Apple's model read at least one of them and agreed.
+        case appleIntelligence
+    }
+
+    public var id: Kind { kind }
+    public let kind: Kind
+    /// Newest first.
+    public let members: [ThreadSummary]
+    public let chooser: Chooser
+
+    public init(kind: Kind, members: [ThreadSummary], chooser: Chooser) {
+        self.kind = kind
+        self.members = members
+        self.chooser = chooser
+    }
+
+    public var action: Action {
+        switch kind {
+        case .signInCodes: .delete
+        case .pastBookings, .deliveries, .receipts, .promotions, .newsletters, .sender: .archive
+        }
+    }
+
+    /// The names of the senders with the most conversations in it, most first, at most `limit`, and how many others
+    /// there are.
+    public func leadingSenders(limit: Int = 2) -> (names: [String], others: Int) {
+        // By name, so one company writing from two addresses is named once.
+        var counts: [String: (name: String, count: Int, newest: Date)] = [:]
+        for thread in members {
+            let name = thread.sender.displayName
+            let seen = counts[name.lowercased()]
+            counts[name.lowercased()] = (
+                seen?.name ?? name, (seen?.count ?? 0) + 1, max(seen?.newest ?? thread.date, thread.date)
+            )
+        }
+        let ranked = counts.values.sorted { ($0.count, $0.newest) > ($1.count, $1.newest) }
+        return (ranked.prefix(limit).map(\.name), max(0, ranked.count - limit))
+    }
+}
