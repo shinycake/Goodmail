@@ -129,6 +129,17 @@ struct StreamTablesTests {
                     try $0.save([Box.message("m9", in: "h2", body: "The quarterly report.")], inThread: Box.id("h2"))
                 }),
             Followed(
+                "inboxSuggestions(in:now:)",
+                { $0.inboxSuggestions(in: .inbox) { Box.anHourIn.addingTimeInterval(24 * 3600) } },
+                changedBy: {
+                    try $0.recordTriage(
+                        ["h2", "h4"].map {
+                            Triage.Ruled(
+                                thread: Box.id($0), date: Box.thread($0).date,
+                                facts: Triage.Facts(origin: .personal, hasCode: true))
+                        })
+                }),
+            Followed(
                 "unansweredThreads(in:)", { $0.unansweredThreads(in: .inbox) },
                 changedBy: {
                     try $0.startReplyWatches([

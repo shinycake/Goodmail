@@ -26,6 +26,8 @@ public enum InboxSuggestions {
 
     /// The most suggestions offered at once.
     public static let limit = 3
+    /// How many of the Inbox's newest conversations are read and grouped: older mail the reader has let be.
+    public static let reach = 300
 
     public static func suggest(from triaged: [Triaged], now: Date, limit: Int = limit) -> [InboxSuggestion] {
         var left = triaged.compactMap { item -> Member? in
