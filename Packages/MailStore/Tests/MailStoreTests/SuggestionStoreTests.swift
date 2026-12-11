@@ -93,14 +93,14 @@ struct SuggestionStoreTests {
         try database.upsert([thread("a", at: newer)])
         try database.save([message("m2", in: "a", at: newer)], inThread: id("a"))
         try ruleAll()
-        #expect(try await suggestions().isEmpty, "two put aside are left, and one alone is no suggestion")
+        #expect(try await suggestions().first?.members.map(\.id) == [id("a")], "the others stay put aside")
     }
 
     @Test func pinnedConversationsStayOut() async throws {
         for name in ["a", "b", "c"] { try store(name) }
         try ruleAll()
         try database.setPins([id("a"): true])
-        #expect(try await suggestions().isEmpty)
+        #expect(try await suggestions().first?.members.map(\.id.threadID).sorted() == ["b", "c"])
     }
 
     @Test func theModelsReadingsAreKeptAndForgottenApart() async throws {
@@ -145,7 +145,7 @@ struct SuggestionStoreTests {
         try database.setVIP(try #require(SenderAddress("a@list.example")), true)
         #expect(try await suggestions().first?.members.count == 3)
         try database.setVIP(try #require(SenderAddress("b@list.example")), true)
-        #expect(try await suggestions().isEmpty)
+        #expect(try await suggestions().first?.members.map(\.id.threadID).sorted() == ["c", "d"])
     }
 
     @Test func aNewMessageTakesOneConversationOutUntilItIsRead() async throws {

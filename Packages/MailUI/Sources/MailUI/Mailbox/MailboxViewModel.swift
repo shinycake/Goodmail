@@ -139,10 +139,10 @@ public final class MailboxViewModel {
     /// The Inbox's no-reply reminders, `nil` for any other list, and the threads they last named.
     @ObservationIgnored let noReply: NoReplyReminders?
     @ObservationIgnored private(set) var unanswered: [ThreadSummary] = []
-    /// The Inbox's batch suggestions, `nil` for any other list, and what they last offered. Only
-    /// `followSuggestions` changes `offeredSuggestions`.
+    /// The Inbox's batch suggestions, `nil` for any other list, and what they last offered, `nil` until the store
+    /// answers. Only `followSuggestions` changes `offeredSuggestions`.
     @ObservationIgnored let suggestionsFeed: InboxSuggestionsFeed?
-    private(set) var offeredSuggestions: [InboxSuggestion] = []
+    private(set) var offeredSuggestions: [InboxSuggestion]?
     /// The request to leave a pile's mailing list, while one is out; each waits for the one before.
     @ObservationIgnored var leavingList: Task<Void, Never>?
     /// Search by meaning's threads, when the list shows a search's results (`RelatedSearch`).

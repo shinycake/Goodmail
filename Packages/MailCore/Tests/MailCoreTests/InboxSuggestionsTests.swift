@@ -38,8 +38,8 @@ struct InboxSuggestionsTests {
 
     // MARK: - Rules alone
 
-    @Test func readNewslettersADayOldAreOfferedForArchiveOnceThereAreThree() {
-        #expect(Self.suggest(Self.newsletters(2)).isEmpty)
+    @Test func readNewslettersADayOldAreOfferedForArchiveEvenOne() {
+        #expect(Self.suggest(Self.newsletters(1)).first?.members.count == 1)
         let offered = Self.suggest(Self.newsletters(3))
         #expect(offered.map(\.kind) == [.newsletters])
         #expect(offered.first?.action == .archive)
@@ -88,7 +88,8 @@ struct InboxSuggestionsTests {
                 Triage.Facts(origin: .bulk, bookingEnds: Self.now - Self.day))
         }
         let coming = Self.triaged(
-            Self.thread("soon", ago: 10 * Self.day), Triage.Facts(origin: .bulk, bookingEnds: Self.now - Self.day + 1))
+            Self.thread("soon", ago: 10 * Self.day),
+            Triage.Facts(origin: .personal, bookingEnds: Self.now - Self.day + 1))
         let offered = Self.suggest(over + [coming])
         #expect(offered.map(\.kind) == [.pastBookings])
         #expect(offered.first?.members.map(\.id.threadID).sorted() == ["b0", "b1"])
@@ -104,8 +105,8 @@ struct InboxSuggestionsTests {
         #expect(Self.suggest(promotions).map(\.kind) == [.promotions])
     }
 
-    @Test func fiveOrMoreFromOneSenderMakeAPile() {
-        let pile = (0..<5).map {
+    @Test func twoOrMoreFromOneSenderMakeAPile() {
+        let pile = (0..<2).map {
             Self.triaged(Self.thread("s\($0)", from: "Digest@LinkedIn.com", unread: true))
         }
         let offered = Self.suggest(pile)
@@ -125,7 +126,7 @@ struct InboxSuggestionsTests {
         "kept", "starred", "readerWrote", "needsReader", "noTriage",
     ])
     func whatTheReaderKeepsOrStillNeedsNeverJoins(_ reason: String) {
-        var items = Self.newsletters(2)
+        var items: [InboxSuggestions.Triaged] = []
         let thread = Self.thread(
             "x", from: "x@list.com",
             labels: reason == "starred" ? [SystemLabel.inbox, SystemLabel.starred] : [SystemLabel.inbox])

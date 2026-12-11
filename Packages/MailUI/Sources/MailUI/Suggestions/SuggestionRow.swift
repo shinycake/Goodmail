@@ -15,7 +15,10 @@ struct SuggestionRow: View {
     let notNow: (InboxSuggestion) -> Void
 
     var body: some View {
-        if case .offering(let suggestion, let more) = shown.shelf {
+        switch shown.shelf {
+        case .hidden: EmptyView()
+        case .clear: NothingToClear()
+        case .offering(let suggestion, let more):
             SuggestionCard(
                 suggestion: suggestion, more: more, review: { review(suggestion) }, notNow: { notNow(suggestion) })
         }
@@ -103,5 +106,39 @@ private struct SuggestionCard: View {
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
             .background(.quaternary, in: .capsule)
+    }
+}
+
+/// The card's place when there's nothing to clear out: quiet, with nothing to tap.
+private struct NothingToClear: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var symbolSize = 34
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: "sparkles")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Color(uiColor: .secondaryLabel))
+                    .frame(width: symbolSize, height: symbolSize)
+                    .background(Color(uiColor: .tertiarySystemFill), in: .circle)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(SuggestionText.nothingToClear)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color(uiColor: .label))
+                Text(SuggestionText.nothingToClearHint)
+                    .font(.footnote)
+                    .foregroundStyle(Color(uiColor: .secondaryLabel))
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 14))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("inbox-suggestion-clear")
     }
 }

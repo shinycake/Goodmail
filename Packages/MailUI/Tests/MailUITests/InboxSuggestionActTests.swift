@@ -114,4 +114,28 @@ struct InboxSuggestionActTests {
         #expect(calls.putAside == [[kept.id, taken.id]])
         #expect(actions.toast != nil)
     }
+
+    @Test func theShelfSaysThereIsNothingToClearOnceTheStoreAnswersNone() async {
+        let listed = thread("a", daysAgo: 0)
+        let viewModel = MailboxViewModel(
+            accounts: [account],
+            source: .flat(
+                .whole({
+                    AsyncThrowingStream {
+                        $0.yield([listed])
+                        $0.finish()
+                    }
+                })),
+            suggestions: InboxSuggestionsFeed(
+                suggestions: {
+                    AsyncThrowingStream {
+                        $0.yield([])
+                        $0.finish()
+                    }
+                }, putAside: { _ in }, messages: { _ in [] }, unsubscribe: { _, _ in .done }, openURL: { _ in }),
+            refresh: {})
+        #expect(viewModel.shelf == .hidden, "nothing shows before the store answers")
+        await viewModel.observe()
+        #expect(viewModel.shelf == .clear)
+    }
 }

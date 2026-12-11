@@ -2,21 +2,24 @@ import Foundation
 import MailCore
 import OSLog
 
-/// What the top of the Inbox offers of its batch suggestions: one at a time, with how many more wait behind it.
+/// What the top of the Inbox shows of its batch suggestions: one at a time, with how many more wait behind it, or,
+/// once the store has answered with none, that there's nothing to clear out, so the place stays (Idan: "show always").
 enum SuggestionShelf: Equatable {
     case hidden
+    case clear
     case offering(InboxSuggestion, more: Int)
 }
 
 extension MailboxViewModel {
-    /// The suggestion the list leads with, if it shows one: only in the Inbox's Primary or unsplit list, unfiltered,
+    /// What the list leads with: only in the Inbox's Primary or unsplit list, with the suggestions on, unfiltered,
     /// with rows to show and nothing picked in Select mode, so it never stands over an empty list or a pick.
     var shelf: SuggestionShelf {
-        guard suggestionsFeed != nil, let first = offeredSuggestions.first, (category ?? .primary) == .primary,
-            !filter.isOn, !sections.isEmpty
+        guard suggestionsFeed != nil, InboxSuggestionChoice.isOn, let offered = offeredSuggestions,
+            (category ?? .primary) == .primary, !filter.isOn, !sections.isEmpty
         else { return .hidden }
         if case .several = selection { return .hidden }
-        return .offering(first, more: offeredSuggestions.count - 1)
+        guard let first = offered.first else { return .clear }
+        return .offering(first, more: offered.count - 1)
     }
 
     /// Does `action`, one `suggestion` offers, to the conversations of it the reader left `included`, with the usual
