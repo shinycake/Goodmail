@@ -75,8 +75,9 @@ struct TriageRulesTests {
 
     @Test(arguments: [
         ("no-reply@accounts.google.com", true), ("notifications@github.com", true), ("DoNotReply@bank.example", true),
-        ("hello@email.uber.com", true), ("alerts@chase.com", true), ("dana@example.com", false),
-        ("idan.birman@company.example", false), ("noa@mail.com", false),
+        ("hello@em.uber.com", true), ("alerts@chase.com", true), ("dana@example.com", false),
+        ("idan.birman@company.example", false), ("noa@mail.com", false), ("dana@mail.huji.ac.il", false),
+        ("info@bakery.example", false), ("account.manager@corp.example", false),
     ])
     func aMachinesAddressIsKnown(_ address: String, _ automated: Bool) {
         #expect(Triage.Facts.looksAutomated(address) == automated)
@@ -90,7 +91,11 @@ struct TriageRulesTests {
         #expect(Triage.SubjectSays(subject: subject) == says)
     }
 
-    @Test(arguments: ["Your package could not be delivered", "Dinner on Friday?", "In order to continue, sign in"])
+    @Test(arguments: [
+        "Your package could not be delivered", "Dinner on Friday?", "In order to continue, sign in",
+        "Order now and save 40%", "בקשתך התקבלה", "Your statement has arrived", "Black Friday has arrived",
+        "Your package is being delivered today", "Re: flowers delivered?", "נמסר כי הישיבה נדחתה",
+    ])
     func aSubjectThatSaysNeitherIsLeftAlone(_ subject: String) {
         #expect(Triage.SubjectSays(subject: subject) == nil)
     }

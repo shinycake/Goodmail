@@ -171,7 +171,8 @@ struct SuggestionStoreTests {
                 Message(
                     id: Message.ID(accountID: account.id, messageID: "m-vet"), threadID: "vet",
                     from: Contact(name: "Vet Care", address: "billing@vet.example"), subject: "Vet Care Invoice",
-                    date: day, body: MessageBody(plain: "Thanks"))
+                    date: day, body: MessageBody(plain: "Thanks"),
+                    unsubscribe: .page(URL(string: "https://vet.example/leave")!))
             ], inThread: id("vet"))
         try ruleAll()
         #expect(try await suggestions().map(\.kind) == [.receipts])

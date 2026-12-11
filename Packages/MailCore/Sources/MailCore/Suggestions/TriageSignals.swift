@@ -6,7 +6,7 @@ import Foundation
 extension Triage.Facts {
     /// Whether `address` is a machine's: its name before the `@` says no one reads replies, or names a service's
     /// round, as `no-reply@`, `notifications@` or `alerts@`; or it sends from a domain kept for bulk mail, as
-    /// `hello@email.uber.com`. A person's address never matches, so their mail stays out of every suggestion.
+    /// `hello@em.uber.com`. A person's address never matches, so their mail stays out of every suggestion.
     static func looksAutomated(_ address: String) -> Bool {
         let lowered = address.lowercased()
         guard let at = lowered.lastIndex(of: "@") else { return false }
@@ -19,29 +19,29 @@ extension Triage.Facts {
         return labels.count >= 3 && bulkSubdomains.contains(String(labels[0]))
     }
 
+    /// Words that name a machine's round, never a person's inbox: `info@` or `billing@` may be someone's desk.
     private static let automatedNames: Set<String> = [
         "notification", "notifications", "notify", "alert", "alerts", "update", "updates", "news", "newsletter",
-        "newsletters", "digest", "mailer", "bounce", "bounces", "automated", "system", "account", "accounts",
-        "security", "billing", "receipt", "receipts", "order", "orders", "shipping", "shipment", "invoice",
-        "invoices", "info", "marketing", "promo", "promotions", "offers", "deals",
+        "newsletters", "digest", "mailer", "bounce", "bounces", "automated", "receipts", "orders", "shipping",
+        "shipment", "invoices", "marketing", "promo", "promotions", "offers", "deals",
     ]
 
+    /// Subdomains kept for bulk mail. Not `mail.` or `email.`, which universities give people, as `mail.huji.ac.il`.
     private static let bulkSubdomains: Set<String> = [
-        "email", "em", "e", "mail", "mailer", "news", "newsletter", "notifications", "notify", "updates", "info",
-        "marketing", "mkt", "send", "bounce", "reply",
+        "em", "news", "newsletter", "notifications", "notify", "updates", "marketing", "mkt", "send", "bounce",
     ]
 }
 
 extension Triage.SubjectSays {
     /// What `subject` says the message is, or `nil` when it names neither a receipt nor a parcel that came. Only
-    /// phrases that can't mean anything else count: "order" alone is also "in order to".
+    /// phrases that can't mean anything else count: "order" alone is also "in order to", and "has arrived" alone may
+    /// be a bill's, so a delivery also names the parcel.
     init?(subject: String) {
         let lowered = subject.lowercased()
-        if Self.deliveredPhrases.contains(where: lowered.contains),
-            !Self.notDeliveredPhrases.contains(where: lowered.contains)
-        {
+        let says = { (phrases: [String]) in phrases.contains(where: lowered.contains) }
+        if says(Self.deliveredPhrases), says(Self.parcelWords), !says(Self.notDeliveredPhrases) {
             self = .delivered
-        } else if Self.receiptPhrases.contains(where: lowered.contains) {
+        } else if says(Self.receiptPhrases) {
             self = .receipt
         } else {
             return nil
@@ -49,15 +49,22 @@ extension Triage.SubjectSays {
     }
 
     private static let deliveredPhrases = [
-        "delivered", "has arrived", "was dropped off", "נמסר", "נמסרה", "המשלוח הגיע", "החבילה הגיעה",
+        "delivered", "has arrived", "was dropped off", "נמסר", "נמסרה", "הגיע", "הגיעה",
+    ]
+    private static let parcelWords = [
+        "package", "parcel", "order", "shipment", "delivery", "חבילה", "משלוח", "הזמנה",
     ]
     private static let notDeliveredPhrases = [
         "undelivered", "not delivered", "n't be delivered", "n’t be delivered", "could not be delivered",
-        "delivery failed", "failed delivery", "to be delivered", "will be delivered", "לא נמסר",
+        "delivery failed", "failed delivery", "to be delivered", "will be delivered", "being delivered",
+        "on its way", "out for delivery", "לא נמסר", "לא הגיע", "בדרך",
     ]
+    /// Hebrew "קבלה" only in phrases: alone it's also inside "התקבלה", "was received". "אישור הזמנה" is left out, as
+    /// it's as often a booking still to come.
     private static let receiptPhrases = [
-        "receipt", "invoice", "your order", "order confirm", "order #", "order no", "payment received",
-        "payment confirm", "thanks for your purchase", "thank you for your purchase", "your purchase",
-        "קבלה", "חשבונית", "אישור הזמנה", "אישור תשלום", "תודה על ההזמנה", "תודה על הרכישה",
+        "receipt", "invoice", "your order", "order confirm", "order #", "order no.", "order number",
+        "payment received", "payment confirm", "thanks for your purchase", "thank you for your purchase",
+        "your purchase", "קבלה על", "קבלה מס", "קבלה מספר", "קבלה עבור", "קבלה דיגיטלית", "חשבונית", "אישור תשלום",
+        "תודה על ההזמנה", "תודה על הרכישה",
     ]
 }

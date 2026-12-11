@@ -115,9 +115,15 @@ public enum InboxSuggestions {
         /// Who says a machine sent it, a list's, a shop's or a service's: the model when it read it, or else its
         /// unsubscribe link or its sender's address.
         var machineChooser: InboxSuggestion.Chooser? {
-            if let modelKind { return modelKind == .personal || modelKind == .event ? nil : .appleIntelligence }
-            return triage.facts.isFromAMachine ? .rules : nil
+            guard triage.facts.isFromAMachine else { return nil }
+            guard let modelKind else { return .rules }
+            return Self.machineKinds.contains(modelKind) ? .appleIntelligence : nil
         }
+
+        /// What the model may call mail for it to count as a machine's.
+        private static let machineKinds: Set<Triage.Kind> = [
+            .newsletter, .promotion, .notification, .receipt, .shipping, .signInCode,
+        ]
 
         func carries(_ category: InboxCategory) -> Bool { thread.labelIDs.contains(category.labelID) }
     }
@@ -171,32 +177,38 @@ public enum InboxSuggestions {
             case .deliveries:
                 guard age >= day else { return nil }
                 if member.triage.reading == .answered(.shipping, .finished) { return .appleIntelligence }
+                // By the subject only from a machine: a friend's "flowers delivered?" is theirs to answer.
                 let modelAllows = member.modelKind.map { [.shipping, .notification].contains($0) } ?? true
-                return facts.subjectSays == .delivered && modelAllows ? .rules : nil
+                return facts.subjectSays == .delivered && facts.isFromAMachine && modelAllows ? .rules : nil
             case .receipts:
                 guard read, age >= day else { return nil }
                 if member.modelKind == .receipt { return .appleIntelligence }
                 let modelAllows = member.modelKind.map { [.receipt, .notification].contains($0) } ?? true
-                return facts.subjectSays == .receipt && modelAllows ? .rules : nil
+                return facts.subjectSays == .receipt && facts.isFromAMachine && facts.origin != .booking
+                    && modelAllows ? .rules : nil
             case .stalePromotions:
-                // Only Gmail's own label, so a Delete never rests on the model's word.
-                return age >= 30 * day && member.carries(.promotions)
+                // Only Gmail's own label on a machine's mail, so a Delete never rests on the model's word.
+                return age >= 30 * day && member.carries(.promotions) && facts.isFromAMachine
                     && (member.modelKind == nil || member.modelReadsAsBulk) ? .rules : nil
             case .promotions:
                 guard age >= 3 * day else { return nil }
                 if member.modelKind == .promotion { return .appleIntelligence }
-                return member.carries(.promotions) && (member.modelKind == nil || member.modelReadsAsBulk)
-                    ? .rules : nil
+                return member.carries(.promotions) && facts.isFromAMachine
+                    && (member.modelKind == nil || member.modelReadsAsBulk) ? .rules : nil
             case .social:
-                return age >= day && member.carries(.social) && member.modelKind != .personal ? .rules : nil
+                return age >= day && member.carries(.social) && facts.isFromAMachine && member.modelKind != .personal
+                    ? .rules : nil
             case .notifications:
                 guard read, age >= day else { return nil }
                 if member.modelKind == .notification { return .appleIntelligence }
-                guard member.modelKind == nil else { return nil }
-                return facts.isAutomated || member.carries(.updates) || member.carries(.forums) ? .rules : nil
+                // A list's mail waits for the newsletters, whose name says more.
+                guard member.modelKind == nil, facts.origin != .bulk else { return nil }
+                return facts.isAutomated ? .rules : nil
             case .newsletters:
-                // A list's invoice or a shop's delivery notice is no newsletter, though it carries the same link.
-                return read && age >= day && facts.subjectSays == nil ? member.bulkChooser : nil
+                // A list's invoice or a shop's delivery notice is no newsletter, though it carries the same link,
+                // unless the model read it as one.
+                let subjectSaysOtherwise = member.modelKind == nil && facts.subjectSays != nil
+                return read && age >= day && !subjectSaysOtherwise ? member.bulkChooser : nil
             case .unopened:
                 return !read && age >= 7 * day ? member.machineChooser : nil
             case .pile:

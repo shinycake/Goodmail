@@ -171,9 +171,10 @@ struct InboxSuggestionsTests {
     @Test func theModelCanSayNoToAnUnsubscribeLink() {
         let receiptsTooNew = (0..<3).map {
             Self.triaged(
-                Self.thread("r\($0)", from: "r\($0)@shop.example", ago: 12 * Self.hour), Triage.Facts(origin: .bulk),
-                .answered(.receipt, .informational))
+                Self.thread("r\($0)", from: "r\($0)@shop.example", ago: 2 * Self.day, unread: true),
+                Triage.Facts(origin: .bulk), .answered(.receipt, .informational))
         }
+        // Unread receipts wait; the model saying "receipt" keeps them out of newsletters and piles alike.
         #expect(Self.suggest(receiptsTooNew).isEmpty)
     }
 
@@ -253,8 +254,8 @@ extension InboxSuggestionsTests {
         #expect(Self.suggest(listed).first?.actions.contains(.unsubscribeAndArchive) == true)
         let alerts = (0..<5).map {
             Self.triaged(
-                Self.thread("n\($0)", from: "alerts@bank.example", unread: true), Triage.Facts(origin: .personal),
-                .answered(.notification, .informational))
+                Self.thread("n\($0)", from: "alerts@bank.example", unread: true),
+                Triage.Facts(origin: .personal, isAutomated: true), .answered(.notification, .informational))
         }
         let offered = Self.suggest(alerts)
         #expect(offered.first?.kind == .sender("alerts@bank.example"))
@@ -280,6 +281,38 @@ extension InboxSuggestionsTests {
         #expect(Self.suggest([invoice]).map(\.kind) == [.receipts])
     }
 
+    @Test func aPersonsMailIsNeverSuggestedByItsSubjectOrGmailsLabel() {
+        let facts = [
+            Triage.Facts(origin: .personal, subjectSays: .delivered),
+            Triage.Facts(origin: .personal, subjectSays: .receipt),
+            Triage.Facts(origin: .personal),
+        ]
+        let labels: Set<String> = [
+            SystemLabel.inbox, InboxCategory.promotions.labelID, InboxCategory.social.labelID,
+            InboxCategory.updates.labelID,
+        ]
+        let mail = facts.enumerated().map {
+            Self.triaged(
+                Self.thread("p\($0.offset)", from: "dana@example.com", ago: 40 * Self.day, labels: labels), $0.element)
+        }
+        #expect(Self.suggest(mail).isEmpty)
+    }
+
+    @Test func whatTheModelCallsAPersonsOrOtherStaysOutOfPiles() {
+        let other = (0..<3).map {
+            Self.triaged(
+                Self.thread("o\($0)", from: "news@shop.example", ago: 9 * Self.day, unread: true),
+                Triage.Facts(origin: .bulk), .answered(.other, .informational))
+        }
+        #expect(Self.suggest(other).isEmpty)
+    }
+
+    @Test func aListsMailIsANewsletterNotANotification() {
+        let list = Self.triaged(
+            Self.thread("sub", from: "newsletter@substack.example"), Triage.Facts(origin: .bulk, isAutomated: true))
+        #expect(Self.suggest([list]).map(\.kind) == [.newsletters])
+    }
+
     @Test func aParcelTheSubjectSaysCameIsADelivery() {
         let parcel = Self.triaged(
             Self.thread("ups", from: "mcinfo@ups.com", unread: true),
@@ -287,7 +320,7 @@ extension InboxSuggestionsTests {
         #expect(Self.suggest([parcel]).map(\.kind) == [.deliveries])
     }
 
-    @Test func gmailsSocialAndUpdatesAreOffered() {
+    @Test func gmailsSocialAndServicesNoticesAreOffered() {
         let social = Self.triaged(
             Self.thread(
                 "li", from: "jobs@linkedin.com", unread: true,
@@ -295,8 +328,9 @@ extension InboxSuggestionsTests {
                     SystemLabel.inbox, InboxCategory.social.labelID,
                 ]), Triage.Facts(origin: .bulk))
         let update = Self.triaged(
-            Self.thread("bank", from: "bank@example.com", labels: [SystemLabel.inbox, InboxCategory.updates.labelID]),
-            Triage.Facts(origin: .personal))
+            Self.thread(
+                "bank", from: "alerts@bank.example", labels: [SystemLabel.inbox, InboxCategory.updates.labelID]),
+            Triage.Facts(origin: .personal, isAutomated: true))
         #expect(Set(Self.suggest([social, update]).map(\.kind)) == [.social, .notifications])
     }
 
