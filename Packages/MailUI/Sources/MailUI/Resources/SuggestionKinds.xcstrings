@@ -1,0 +1,749 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "All more than a day old." : {
+      "comment" : "Why the Inbox suggests archiving one sender's pile",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כולן בנות יותר מיום."
+          }
+        }
+      }
+    },
+    "Archive %lld delivery updates" : {
+      "comment" : "Inbox suggestion to archive shipping emails for parcels that came; the argument is how many",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Archive %lld delivery update"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Archive %lld delivery updates"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של עדכון משלוח"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של %lld עדכוני משלוח"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של %lld עדכוני משלוח"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Archive %lld from %@" : {
+      "comment" : "Inbox suggestion to archive one sender's pile; the arguments are how many and who",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "העברה לארכיון של %1$lld שיחות מ־%2$@"
+          }
+        }
+      }
+    },
+    "Archive %lld newsletters" : {
+      "comment" : "Inbox suggestion to archive newsletters the reader read; the argument is how many",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Archive %lld newsletter"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Archive %lld newsletters"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של ידיעון"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של %lld ידיעונים"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של %lld ידיעונים"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Archive %lld notifications" : {
+      "comment" : "Inbox suggestion to archive services' notices the reader read; the argument is how many",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Archive %lld notification"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Archive %lld notifications"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של התראה"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של %lld התראות"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של %lld התראות"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Archive %lld past bookings" : {
+      "comment" : "Inbox suggestion to archive flights, stays and tickets that are over; the argument is how many",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Archive %lld past booking"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Archive %lld past bookings"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של הזמנה שעברה"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של %lld הזמנות שעברו"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של %lld הזמנות שעברו"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Archive %lld promotions" : {
+      "comment" : "Inbox suggestion to archive promotions over three days old; the argument is how many",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Archive %lld promotion"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Archive %lld promotions"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של מבצע"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של %lld מבצעים"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של %lld מבצעים"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Archive %lld receipts" : {
+      "comment" : "Inbox suggestion to archive receipts; the argument is how many",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Archive %lld receipt"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Archive %lld receipts"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של קבלה"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של %lld קבלות"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של %lld קבלות"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Archive %lld social updates" : {
+      "comment" : "Inbox suggestion to archive social network emails; the argument is how many",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Archive %lld social update"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Archive %lld social updates"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של עדכון מרשת חברתית"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של %lld עדכונים מרשתות חברתיות"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של %lld עדכונים מרשתות חברתיות"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Archive %lld unopened emails" : {
+      "comment" : "Inbox suggestion to archive list and service mail left unread for a week; the argument is how many",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Archive %lld unopened email"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Archive %lld unopened emails"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של הודעה שלא נפתחה"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של %lld הודעות שלא נפתחו"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "העברה לארכיון של %lld הודעות שלא נפתחו"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Delete %lld old promotions" : {
+      "comment" : "Inbox suggestion to delete promotions over a month old; the argument is how many",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Delete %lld old promotion"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Delete %lld old promotions"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "מחיקת מבצע ישן"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "מחיקת %lld מבצעים ישנים"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "מחיקת %lld מבצעים ישנים"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Delete %lld sign-in codes" : {
+      "comment" : "Inbox suggestion to delete expired one-time codes; the argument is how many emails",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Delete %lld sign-in code"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Delete %lld sign-in codes"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "מחיקת קוד כניסה אחד"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "מחיקת %lld קודי כניסה"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "מחיקת %lld קודי כניסה"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "From %@ and %@." : {
+      "comment" : "Who an Inbox suggestion's emails are from, two senders",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מאת %1$@ ו־%2$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From %1$@ and %2$@."
+          }
+        }
+      }
+    },
+    "From %@, %@ and %lld more." : {
+      "comment" : "Who an Inbox suggestion's emails are from: two senders, and how many others",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "From %1$@, %2$@ and %3$lld more."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "From %1$@, %2$@ and %3$lld more."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "מאת %1$@, %2$@ ועוד %3$lld."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "מאת %1$@, %2$@ ועוד %3$lld."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "מאת %1$@, %2$@ ועוד %3$lld."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "From %@." : {
+      "comment" : "Who an Inbox suggestion's emails are from, one sender",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מאת %@."
+          }
+        }
+      }
+    },
+    "It's arrived." : {
+      "comment" : "Why the Inbox suggests archiving one delivery update",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "המשלוח הגיע."
+          }
+        }
+      }
+    },
+    "It's been unopened for over a week." : {
+      "comment" : "Why the Inbox suggests archiving one email left unread",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא נפתחה יותר משבוע."
+          }
+        }
+      }
+    },
+    "It's expired." : {
+      "comment" : "Why the Inbox suggests deleting one one-time code",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פג תוקפו."
+          }
+        }
+      }
+    },
+    "It's more than 3 days old." : {
+      "comment" : "Why the Inbox suggests archiving one promotion",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בת יותר משלושה ימים."
+          }
+        }
+      }
+    },
+    "It's more than a day old." : {
+      "comment" : "Why the Inbox suggests archiving one social update",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בת יותר מיום."
+          }
+        }
+      }
+    },
+    "It's more than a month old." : {
+      "comment" : "Why the Inbox suggests deleting one old promotion",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בת יותר מחודש."
+          }
+        }
+      }
+    },
+    "It's over." : {
+      "comment" : "Why the Inbox suggests archiving one booking",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ההזמנה כבר עברה."
+          }
+        }
+      }
+    },
+    "More than 3 days old." : {
+      "comment" : "Why the Inbox suggests archiving promotions",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בנות יותר משלושה ימים."
+          }
+        }
+      }
+    },
+    "More than a day old." : {
+      "comment" : "Why the Inbox suggests archiving social updates",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בנות יותר מיום."
+          }
+        }
+      }
+    },
+    "More than a month old." : {
+      "comment" : "Why the Inbox suggests deleting old promotions",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בנות יותר מחודש."
+          }
+        }
+      }
+    },
+    "They're over." : {
+      "comment" : "Why the Inbox suggests archiving bookings",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הן כבר עברו."
+          }
+        }
+      }
+    },
+    "They've arrived." : {
+      "comment" : "Why the Inbox suggests archiving delivery updates",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "המשלוחים הגיעו."
+          }
+        }
+      }
+    },
+    "They've expired." : {
+      "comment" : "Why the Inbox suggests deleting one-time codes",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פג תוקפם."
+          }
+        }
+      }
+    },
+    "Unopened for over a week." : {
+      "comment" : "Why the Inbox suggests archiving emails left unread",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא נפתחו יותר משבוע."
+          }
+        }
+      }
+    },
+    "You've read it." : {
+      "comment" : "Why the Inbox suggests archiving one receipt, newsletter or notification",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כבר נקראה."
+          }
+        }
+      }
+    },
+    "You've read them." : {
+      "comment" : "Why the Inbox suggests archiving receipts, newsletters or notifications",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כבר נקראו."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -72,4 +72,32 @@ struct TriageRulesTests {
         let plain = Triage.Facts(latest: Self.message(plain: "No markup"), readerWrote: false, timeZone: Self.utc)
         #expect(plain.bookingEnds == nil)
     }
+
+    @Test(arguments: [
+        ("no-reply@accounts.google.com", true), ("notifications@github.com", true), ("DoNotReply@bank.example", true),
+        ("hello@em.uber.com", true), ("alerts@chase.com", true), ("dana@example.com", false),
+        ("idan.birman@company.example", false), ("noa@mail.com", false), ("dana@mail.huji.ac.il", false),
+        ("info@bakery.example", false), ("receipt@wolt.example", true), ("tracking@ups.example", true),
+        ("account.manager@corp.example", false),
+    ])
+    func aMachinesAddressIsKnown(_ address: String, _ automated: Bool) {
+        #expect(Triage.Facts.looksAutomated(address) == automated)
+    }
+
+    @Test(arguments: [
+        ("Your receipt from Apple", Triage.SubjectSays.receipt), ("Austin Vet Care Invoice", .receipt),
+        ("קבלה על תשלום", .receipt), ("Your package was delivered", .delivered), ("החבילה הגיעה!", .delivered),
+    ])
+    func whatASubjectSaysIsRead(_ subject: String, _ says: Triage.SubjectSays) {
+        #expect(Triage.SubjectSays(subject: subject) == says)
+    }
+
+    @Test(arguments: [
+        "Your package could not be delivered", "Dinner on Friday?", "In order to continue, sign in",
+        "Order now and save 40%", "בקשתך התקבלה", "Your statement has arrived", "Black Friday has arrived",
+        "Your package is being delivered today", "Re: flowers delivered?", "נמסר כי הישיבה נדחתה",
+    ])
+    func aSubjectThatSaysNeitherIsLeftAlone(_ subject: String) {
+        #expect(Triage.SubjectSays(subject: subject) == nil)
+    }
 }

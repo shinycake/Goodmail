@@ -9,32 +9,50 @@ extension InboxSuggestion {
         return switch kind {
         case .signInCodes:
             String(
-                localized: "Delete \(count) sign-in codes", table: "Suggestions", bundle: .module,
+                localized: "Delete \(count) sign-in codes", table: "SuggestionKinds", bundle: .module,
                 comment: "Inbox suggestion to delete expired one-time codes; the argument is how many emails")
         case .pastBookings:
             String(
-                localized: "Archive \(count) past bookings", table: "Suggestions", bundle: .module,
+                localized: "Archive \(count) past bookings", table: "SuggestionKinds", bundle: .module,
                 comment:
                     "Inbox suggestion to archive flights, stays and tickets that are over; the argument is how many")
         case .deliveries:
             String(
-                localized: "Archive \(count) delivery updates", table: "Suggestions", bundle: .module,
+                localized: "Archive \(count) delivery updates", table: "SuggestionKinds", bundle: .module,
                 comment: "Inbox suggestion to archive shipping emails for parcels that came; the argument is how many")
         case .receipts:
             String(
-                localized: "Archive \(count) receipts", table: "Suggestions", bundle: .module,
+                localized: "Archive \(count) receipts", table: "SuggestionKinds", bundle: .module,
                 comment: "Inbox suggestion to archive receipts; the argument is how many")
+        case .stalePromotions:
+            String(
+                localized: "Delete \(count) old promotions", table: "SuggestionKinds", bundle: .module,
+                comment: "Inbox suggestion to delete promotions over a month old; the argument is how many")
         case .promotions:
             String(
-                localized: "Archive \(count) old promotions", table: "Suggestions", bundle: .module,
-                comment: "Inbox suggestion to archive promotions over a week old; the argument is how many")
+                localized: "Archive \(count) promotions", table: "SuggestionKinds", bundle: .module,
+                comment: "Inbox suggestion to archive promotions over three days old; the argument is how many")
+        case .social:
+            String(
+                localized: "Archive \(count) social updates", table: "SuggestionKinds", bundle: .module,
+                comment: "Inbox suggestion to archive social network emails; the argument is how many")
+        case .notifications:
+            String(
+                localized: "Archive \(count) notifications", table: "SuggestionKinds", bundle: .module,
+                comment: "Inbox suggestion to archive services' notices the reader read; the argument is how many")
         case .newsletters:
             String(
-                localized: "Archive \(count) newsletters", table: "Suggestions", bundle: .module,
+                localized: "Archive \(count) newsletters", table: "SuggestionKinds", bundle: .module,
                 comment: "Inbox suggestion to archive newsletters the reader read; the argument is how many")
+        case .unopened:
+            String(
+                localized: "Archive \(count) unopened emails", table: "SuggestionKinds", bundle: .module,
+                comment:
+                    "Inbox suggestion to archive list and service mail left unread for a week; the argument is how many"
+            )
         case .sender:
             String(
-                localized: "Archive \(count) from \(senderName)", table: "Suggestions", bundle: .module,
+                localized: "Archive \(count) from \(senderName)", table: "SuggestionKinds", bundle: .module,
                 comment: "Inbox suggestion to archive one sender's pile; the arguments are how many and who")
         }
     }
@@ -51,27 +69,39 @@ extension InboxSuggestion {
         switch kind {
         case .signInCodes:
             String(
-                localized: "They've expired.", table: "Suggestions", bundle: .module,
+                localized: "They've expired.", table: "SuggestionKinds", bundle: .module,
                 comment: "Why the Inbox suggests deleting one-time codes")
         case .pastBookings:
             String(
-                localized: "They're over.", table: "Suggestions", bundle: .module,
+                localized: "They're over.", table: "SuggestionKinds", bundle: .module,
                 comment: "Why the Inbox suggests archiving bookings")
         case .deliveries:
             String(
-                localized: "They've arrived.", table: "Suggestions", bundle: .module,
+                localized: "They've arrived.", table: "SuggestionKinds", bundle: .module,
                 comment: "Why the Inbox suggests archiving delivery updates")
-        case .receipts, .newsletters:
+        case .receipts, .newsletters, .notifications:
             String(
-                localized: "You've read them.", table: "Suggestions", bundle: .module,
-                comment: "Why the Inbox suggests archiving receipts or newsletters")
+                localized: "You've read them.", table: "SuggestionKinds", bundle: .module,
+                comment: "Why the Inbox suggests archiving receipts, newsletters or notifications")
+        case .stalePromotions:
+            String(
+                localized: "More than a month old.", table: "SuggestionKinds", bundle: .module,
+                comment: "Why the Inbox suggests deleting old promotions")
         case .promotions:
             String(
-                localized: "More than a week old.", table: "Suggestions", bundle: .module,
+                localized: "More than 3 days old.", table: "SuggestionKinds", bundle: .module,
                 comment: "Why the Inbox suggests archiving promotions")
+        case .social:
+            String(
+                localized: "More than a day old.", table: "SuggestionKinds", bundle: .module,
+                comment: "Why the Inbox suggests archiving social updates")
+        case .unopened:
+            String(
+                localized: "Unopened for over a week.", table: "SuggestionKinds", bundle: .module,
+                comment: "Why the Inbox suggests archiving emails left unread")
         case .sender:
             String(
-                localized: "All more than a day old.", table: "Suggestions", bundle: .module,
+                localized: "All more than a day old.", table: "SuggestionKinds", bundle: .module,
                 comment: "Why the Inbox suggests archiving one sender's pile")
         }
     }
@@ -81,24 +111,36 @@ extension InboxSuggestion {
         switch kind {
         case .signInCodes:
             String(
-                localized: "It's expired.", table: "Suggestions", bundle: .module,
+                localized: "It's expired.", table: "SuggestionKinds", bundle: .module,
                 comment: "Why the Inbox suggests deleting one one-time code")
         case .pastBookings:
             String(
-                localized: "It's over.", table: "Suggestions", bundle: .module,
+                localized: "It's over.", table: "SuggestionKinds", bundle: .module,
                 comment: "Why the Inbox suggests archiving one booking")
         case .deliveries:
             String(
-                localized: "It's arrived.", table: "Suggestions", bundle: .module,
+                localized: "It's arrived.", table: "SuggestionKinds", bundle: .module,
                 comment: "Why the Inbox suggests archiving one delivery update")
-        case .receipts, .newsletters:
+        case .receipts, .newsletters, .notifications:
             String(
-                localized: "You've read it.", table: "Suggestions", bundle: .module,
-                comment: "Why the Inbox suggests archiving one receipt or newsletter")
+                localized: "You've read it.", table: "SuggestionKinds", bundle: .module,
+                comment: "Why the Inbox suggests archiving one receipt, newsletter or notification")
+        case .stalePromotions:
+            String(
+                localized: "It's more than a month old.", table: "SuggestionKinds", bundle: .module,
+                comment: "Why the Inbox suggests deleting one old promotion")
         case .promotions:
             String(
-                localized: "More than a week old.", table: "Suggestions", bundle: .module,
-                comment: "Why the Inbox suggests archiving promotions")
+                localized: "It's more than 3 days old.", table: "SuggestionKinds", bundle: .module,
+                comment: "Why the Inbox suggests archiving one promotion")
+        case .social:
+            String(
+                localized: "It's more than a day old.", table: "SuggestionKinds", bundle: .module,
+                comment: "Why the Inbox suggests archiving one social update")
+        case .unopened:
+            String(
+                localized: "It's been unopened for over a week.", table: "SuggestionKinds", bundle: .module,
+                comment: "Why the Inbox suggests archiving one email left unread")
         case .sender:
             // A pile is never one conversation.
             reason
@@ -110,16 +152,16 @@ extension InboxSuggestion {
         switch (senders.names.count, senders.others) {
         case (1, _):
             String(
-                localized: "From \(senders.names[0]).", table: "Suggestions", bundle: .module,
+                localized: "From \(senders.names[0]).", table: "SuggestionKinds", bundle: .module,
                 comment: "Who an Inbox suggestion's emails are from, one sender")
         case (_, 0):
             String(
-                localized: "From \(senders.names[0]) and \(senders.names[1]).", table: "Suggestions",
+                localized: "From \(senders.names[0]) and \(senders.names[1]).", table: "SuggestionKinds",
                 bundle: .module, comment: "Who an Inbox suggestion's emails are from, two senders")
         default:
             String(
                 localized: "From \(senders.names[0]), \(senders.names[1]) and \(senders.others) more.",
-                table: "Suggestions", bundle: .module,
+                table: "SuggestionKinds", bundle: .module,
                 comment: "Who an Inbox suggestion's emails are from: two senders, and how many others")
         }
     }

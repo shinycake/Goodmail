@@ -54,7 +54,8 @@ extension MailDatabase {
             }
             let facts = Triage.Facts(
                 origin: origin, hasCode: row["hasCode"], bookingEnds: row["bookingEnds"],
-                readerWrote: row["readerWrote"])
+                readerWrote: row["readerWrote"], isAutomated: row["automated"],
+                subjectSays: (row["subjectSays"] as String?).flatMap(Triage.SubjectSays.init(rawValue:)))
             found[ThreadSummary.ID(accountID: AccountID(rawValue: row["accountID"]), threadID: row["threadID"])] = (
                 row["threadDate"], Triage(facts: facts, reading: reading)
             )

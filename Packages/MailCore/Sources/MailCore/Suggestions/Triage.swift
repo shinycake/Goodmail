@@ -21,17 +21,38 @@ public struct Triage: Hashable, Sendable {
         public var bookingEnds: Date?
         /// Whether the reader wrote in the conversation, which keeps it out of every suggestion.
         public var readerWrote: Bool
+        /// Whether its sender's address is a machine's, as `no-reply@` or `alerts@`: a service's notice, even with
+        /// no unsubscribe link (`Triage.Facts.looksAutomated`).
+        public var isAutomated: Bool
+        /// What its subject says it is, when it names a receipt or a delivery.
+        public var subjectSays: SubjectSays?
 
-        public init(origin: MessageOrigin, hasCode: Bool = false, bookingEnds: Date? = nil, readerWrote: Bool = false) {
+        public init(
+            origin: MessageOrigin, hasCode: Bool = false, bookingEnds: Date? = nil, readerWrote: Bool = false,
+            isAutomated: Bool = false, subjectSays: SubjectSays? = nil
+        ) {
             self.origin = origin
             self.hasCode = hasCode
             self.bookingEnds = bookingEnds
             self.readerWrote = readerWrote
+            self.isAutomated = isAutomated
+            self.subjectSays = subjectSays
         }
+
+        /// Whether a list, a shop or a service sent it, by its unsubscribe link or its sender's address.
+        public var isFromAMachine: Bool { origin == .bulk || isAutomated }
 
         /// Whether Apple's model has anything to add: not for the reader's own conversations, which the rules keep out.
         /// A code is read too, so the model can keep a booking's reference out of a Delete.
         public var wantsReading: Bool { !readerWrote }
+    }
+
+    /// What a subject says a message is, for mail the model can't read (`SubjectSays.init?(subject:)`).
+    public enum SubjectSays: String, CaseIterable, Sendable {
+        /// A receipt, an invoice, or an order's or a payment's confirmation.
+        case receipt
+        /// A parcel that came.
+        case delivered
     }
 
     /// What Apple's model said of a conversation.

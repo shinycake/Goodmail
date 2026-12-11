@@ -1,13 +1,14 @@
 public import Foundation
 
 /// Groups the Inbox's conversations into the batch actions it offers (ADR-058). A conversation joins only the first
-/// kind it fits, in the order of `Kind.order`; a kind is offered once any conversation fits it, a pile once two do; at most `limit`
-/// are offered, codes first, then the biggest.
+/// kind it fits, in the order of `order`; a kind is offered once any conversation fits it, a pile once two do; at
+/// most `limit` are offered, codes first, then the biggest.
 ///
 /// Nothing the reader keeps in view joins: pinned, starred, a VIP's, awaiting a reply, back from snooze, or put aside
-/// from a suggestion before (`Triaged.isKept`). Nor does a conversation the reader wrote in, or one Apple's model says
-/// still needs them. Apple's model only ever adds to what Archive takes: Delete is offered for codes alone, which the
-/// rules find, so an email that talks the model round gets no further than a suggestion to archive it.
+/// from a suggestion before (`Triaged.isKept`). Nor does a conversation the reader wrote in, one a person sent, or one
+/// Apple's model says still needs them. Apple's model only ever adds to what Archive takes: Delete is offered for
+/// codes and Gmail's month-old promotions alone, which the rules find, so an email that talks the model round gets no
+/// further than a suggestion to archive it.
 public enum InboxSuggestions {
     /// One Inbox conversation, with what is known of it.
     public struct Triaged: Sendable {
@@ -110,6 +111,21 @@ public enum InboxSuggestions {
             if modelKind != nil { return modelReadsAsBulk ? .appleIntelligence : nil }
             return triage.facts.origin == .bulk ? .rules : nil
         }
+
+        /// Who says a machine sent it, a list's, a shop's or a service's: the model when it read it, or else its
+        /// unsubscribe link or its sender's address.
+        var machineChooser: InboxSuggestion.Chooser? {
+            guard triage.facts.isFromAMachine else { return nil }
+            guard let modelKind else { return .rules }
+            return Self.machineKinds.contains(modelKind) ? .appleIntelligence : nil
+        }
+
+        /// What the model may call mail for it to count as a machine's.
+        private static let machineKinds: Set<Triage.Kind> = [
+            .newsletter, .promotion, .notification, .receipt, .shipping, .signInCode,
+        ]
+
+        func carries(_ category: InboxCategory) -> Bool { thread.labelIDs.contains(category.labelID) }
     }
 
     // MARK: - Kinds
@@ -119,7 +135,8 @@ public enum InboxSuggestions {
 
     /// What each kind takes, in the order a conversation is offered to them.
     enum Rule: CaseIterable {
-        case codes, bookings, deliveries, receipts, promotions, newsletters, pile
+        case codes, bookings, deliveries, receipts, stalePromotions, promotions, social, notifications, newsletters
+        case unopened, pile
 
         /// The suggestion it makes; `nil` for a pile, which is named by its sender.
         var suggestionKind: InboxSuggestion.Kind? {
@@ -128,8 +145,12 @@ public enum InboxSuggestions {
             case .bookings: .pastBookings
             case .deliveries: .deliveries
             case .receipts: .receipts
+            case .stalePromotions: .stalePromotions
             case .promotions: .promotions
+            case .social: .social
+            case .notifications: .notifications
             case .newsletters: .newsletters
+            case .unopened: .unopened
             case .pile: nil
             }
         }
@@ -138,35 +159,60 @@ public enum InboxSuggestions {
         /// can (Idan, 2026-12-11); a sender's pile takes two, as one is no pile.
         var minimum: Int {
             switch self {
-            case .codes, .bookings, .deliveries, .receipts, .promotions, .newsletters: 1
             case .pile: 2
+            default: 1
             }
         }
 
         /// Who chose `member` for this kind, or `nil` when it doesn't fit.
         func chooser(of member: Member) -> InboxSuggestion.Chooser? {
-            let (facts, read) = (member.triage.facts, !member.thread.isUnread)
+            let (facts, read, age) = (member.triage.facts, !member.thread.isUnread, member.age)
             switch self {
             case .codes:
                 // The model may only say it's something else, as a booking or an order, never make it a code.
                 let modelAgrees = member.modelKind.map { [.signInCode, .notification].contains($0) } ?? true
-                return facts.hasCode && modelAgrees && member.age >= hour ? .rules : nil
+                return facts.hasCode && modelAgrees && age >= hour ? .rules : nil
             case .bookings:
                 return facts.bookingEnds.map { $0 <= member.now - day } == true ? .rules : nil
             case .deliveries:
-                return member.triage.reading == .answered(.shipping, .finished) && member.age >= 2 * day
-                    ? .appleIntelligence : nil
+                guard age >= day else { return nil }
+                if member.triage.reading == .answered(.shipping, .finished) { return .appleIntelligence }
+                // By the subject only from a machine: a friend's "flowers delivered?" is theirs to answer.
+                let modelAllows = member.modelKind.map { [.shipping, .notification].contains($0) } ?? true
+                return facts.subjectSays == .delivered && facts.isFromAMachine && modelAllows ? .rules : nil
             case .receipts:
-                return member.modelKind == .receipt && read && member.age >= 3 * day ? .appleIntelligence : nil
+                guard read, age >= day else { return nil }
+                if member.modelKind == .receipt { return .appleIntelligence }
+                let modelAllows = member.modelKind.map { [.receipt, .notification].contains($0) } ?? true
+                return facts.subjectSays == .receipt && facts.isFromAMachine && facts.origin != .booking
+                    && modelAllows ? .rules : nil
+            case .stalePromotions:
+                // Only Gmail's own label on a machine's mail, so a Delete never rests on the model's word.
+                return age >= 30 * day && member.carries(.promotions) && facts.isFromAMachine
+                    && (member.modelKind == nil || member.modelReadsAsBulk) ? .rules : nil
             case .promotions:
-                guard member.age >= 7 * day else { return nil }
+                guard age >= 3 * day else { return nil }
                 if member.modelKind == .promotion { return .appleIntelligence }
-                let labelled = member.thread.labelIDs.contains(InboxCategory.promotions.labelID)
-                return labelled && (member.modelKind == nil || member.modelReadsAsBulk) ? .rules : nil
+                return member.carries(.promotions) && facts.isFromAMachine
+                    && (member.modelKind == nil || member.modelReadsAsBulk) ? .rules : nil
+            case .social:
+                return age >= day && member.carries(.social) && facts.isFromAMachine && member.modelKind != .personal
+                    ? .rules : nil
+            case .notifications:
+                guard read, age >= day else { return nil }
+                if member.modelKind == .notification { return .appleIntelligence }
+                // A list's mail waits for the newsletters, whose name says more.
+                guard member.modelKind == nil, facts.origin != .bulk else { return nil }
+                return facts.isAutomated ? .rules : nil
             case .newsletters:
-                return read && member.age >= day ? member.bulkChooser : nil
+                // A list's invoice or a shop's delivery notice is no newsletter, though it carries the same link,
+                // unless the model read it as one.
+                let subjectSaysOtherwise = member.modelKind == nil && facts.subjectSays != nil
+                return read && age >= day && !subjectSaysOtherwise ? member.bulkChooser : nil
+            case .unopened:
+                return !read && age >= 7 * day ? member.machineChooser : nil
             case .pile:
-                return member.age >= day ? member.bulkChooser : nil
+                return age >= day ? member.machineChooser : nil
             }
         }
     }
