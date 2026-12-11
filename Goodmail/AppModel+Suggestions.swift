@@ -78,7 +78,12 @@ extension AppModel {
     func inboxSuggestions(in mailbox: Mailbox) -> InboxSuggestionsFeed {
         let database = database
         return InboxSuggestionsFeed(
-            suggestions: { database.inboxSuggestions(in: mailbox) { .now } },
+            // What's old enough to suggest changes with the time too, so the store is asked again now and then.
+            suggestions: {
+                renewed(every: .seconds(15 * 60), on: ContinuousClock()) {
+                    database.inboxSuggestions(in: mailbox) { .now }
+                }
+            },
             putAside: { [errands] threads in
                 errands.start {
                     do {
@@ -88,35 +93,11 @@ extension AppModel {
                     }
                 }
             },
-            unsubscribe: { [errands, listUnsubscriber] threads in
-                errands.start { await Self.unsubscribe(from: threads, database: database, with: listUnsubscriber) }
-            })
-    }
-
-    /// Leaves the mailing list of the newest of `threads` that names one, as its banner would, and remembers it left
-    /// so the banner says so. A list that wants its page opens it, for the reader to finish there.
-    private static func unsubscribe(
-        from threads: [ThreadSummary], database: OffMainDatabase, with unsubscriber: ListUnsubscriber
-    ) async {
-        do {
-            let found = try await database.offMain { database -> Message? in
-                for thread in threads.sorted(by: { $0.date > $1.date }) {
-                    if let message = try database.cachedMessages(inThread: thread.id).last(where: {
-                        $0.unsubscribe != nil
-                    }) {
-                        return message
-                    }
-                }
-                return nil
-            }
-            guard let message = found, let unsubscribe = message.unsubscribe else { return }
-            switch try await unsubscriber.unsubscribe(unsubscribe, account: message.id.accountID) {
-            case .done: UnsubscribedLists().insert(message.from.address, account: message.id.accountID)
-            case .openPage(let url): await UIApplication.shared.open(url)
-            }
-        } catch {
-            suggestionLog.error("Couldn't unsubscribe from a suggestion: \(error, privacy: .private)")
-        }
+            messages: { id in try await database.offMain { try $0.cachedMessages(inThread: id) } },
+            unsubscribe: { [listUnsubscriber] unsubscribe, account in
+                try await listUnsubscriber.unsubscribe(unsubscribe, account: account)
+            },
+            openURL: { UIApplication.shared.open($0) })
     }
 }
 

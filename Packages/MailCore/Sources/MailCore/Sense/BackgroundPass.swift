@@ -27,10 +27,11 @@ public actor BackgroundPass {
         case suspended
     }
 
-    private let step: @Sendable () async -> Step
+    /// Runs off the pass's actor, so starting or suspending never waits behind a step's work.
+    private let step: @Sendable @concurrent () async -> Step
     private var current = Run.idle
 
-    public init(step: @escaping @Sendable () async -> Step) {
+    public init(step: @escaping @Sendable @concurrent () async -> Step) {
         self.step = step
     }
 

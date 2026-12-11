@@ -44,6 +44,8 @@ public final class MailboxViewController: UIViewController {
     var deleted: [ThreadSummary.ID: ContinuousClock.Instant] = [:]
     /// Whether the list takes changes as they come. Only the transitions in `MailboxViewController+Removal` change it.
     var listMotion = ListMotion.free
+    /// The suggestion the list shows above its rows. Only `showSuggestionShelf` changes it.
+    var shownShelf = SuggestionShelf.hidden
     /// Select All or Empty Trash, waiting for the store to list every thread. Only `whenEveryThread` changes it.
     var everyThreadWait: Task<Void, Never>?
     /// A swiped row's Snooze, waiting for its suggested times before it asks until when. Only `askToSnooze` changes it.
@@ -265,7 +267,6 @@ public final class MailboxViewController: UIViewController {
         // A label's list learns its name once it is read off the main actor; Select mode titles itself.
         if !isEditing { title = viewModel.title }
         showRows()
-        showSuggestionShelf()
         if problemsItem.show(viewModel.problems) { toolbarEndsChanged() }
         showFilter()
         if let categoryButton, let category = viewModel.category {
@@ -439,6 +440,7 @@ public final class MailboxViewController: UIViewController {
         updateEmptyState()
         // The bars hold still with the list: threads going into a box leave the toolbar as it was until they are in.
         if isEditing, case .free = listMotion { updateSelectionChrome() }
+        showSuggestionShelf()
     }
 
     private func applySections(_ sections: [MailboxViewModel.Section], animated: Bool) {

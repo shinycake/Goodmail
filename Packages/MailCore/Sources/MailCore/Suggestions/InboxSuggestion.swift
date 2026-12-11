@@ -53,11 +53,14 @@ public struct InboxSuggestion: Identifiable, Equatable, Sendable {
     /// Newest first.
     public let members: [ThreadSummary]
     public let chooser: Chooser
+    /// Whether the sender's mailing list can be left from its mail: a pile whose mail carries an unsubscribe link.
+    public let canUnsubscribe: Bool
 
-    public init(kind: Kind, members: [ThreadSummary], chooser: Chooser) {
+    public init(kind: Kind, members: [ThreadSummary], chooser: Chooser, canUnsubscribe: Bool = false) {
         self.kind = kind
         self.members = members
         self.chooser = chooser
+        self.canUnsubscribe = canUnsubscribe
     }
 
     /// The action suggested. Apple's model never makes it Delete: only codes, which the rules find, suggest it.
@@ -69,10 +72,10 @@ public struct InboxSuggestion: Identifiable, Equatable, Sendable {
     }
 
     /// What the reader can pick instead, the suggested one first. Mark as Read only while one is unread, and
-    /// Unsubscribe only for one sender's pile.
+    /// Unsubscribe only for one sender's pile that names a way off their list.
     public var actions: [Action] {
         var actions: [Action] = [action]
-        if case .sender = kind { actions.append(.unsubscribeAndArchive) }
+        if case .sender = kind, canUnsubscribe { actions.append(.unsubscribeAndArchive) }
         actions += [.archive, .delete]
         if members.contains(where: \.isUnread) { actions.append(.markRead) }
         var seen: Set<Action> = []

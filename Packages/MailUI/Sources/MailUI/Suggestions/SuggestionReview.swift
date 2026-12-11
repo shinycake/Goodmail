@@ -111,7 +111,7 @@ private struct MemberRow: View {
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
                         Spacer(minLength: 8)
-                        Text(thread.date, format: .dateTime.month(.abbreviated).day())
+                        Text(thread.date, format: Self.dateFormat(thread.date))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -126,6 +126,12 @@ private struct MemberRow: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityValue(Text(isIncluded ? SuggestionText.included : SuggestionText.leftOut))
-        .accessibilityAddTraits(isIncluded ? [.isToggle, .isSelected] : .isToggle)
+        .accessibilityAddTraits(.isToggle)
+    }
+
+    /// The day a conversation's last message came, with its year when that isn't this one.
+    private static func dateFormat(_ date: Date) -> Date.FormatStyle {
+        let day = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        return Calendar.current.isDate(date, equalTo: .now, toGranularity: .year) ? day : day.year()
     }
 }

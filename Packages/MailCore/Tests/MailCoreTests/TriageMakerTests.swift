@@ -63,7 +63,7 @@ struct TriageMakerTests {
         }
     }
 
-    @Test func rulesReadEverythingFirstThenTheModelReadsWhatTheyLeaveOpen() async {
+    @Test func rulesReadEverythingFirstThenTheModel() async {
         let world = World()
         for index in 0..<(TriageMaker.ruleBatch + 2) { world.add("t\(index)") }
         world.add("code", body: "Your verification code is 482913.")
@@ -72,7 +72,7 @@ struct TriageMakerTests {
         await maker.settled()
         #expect(world.waiting.withLock { $0.isEmpty })
         #expect(world.ruled.withLock { $0.count } == TriageMaker.ruleBatch + 3)
-        #expect(world.read.withLock { $0.count } == TriageMaker.ruleBatch + 2, "the code isn't read by the model")
+        #expect(world.read.withLock { $0.count } == TriageMaker.ruleBatch + 3, "the model reads codes too")
     }
 
     @Test func withoutTheModelOnlyTheRulesRead() async {

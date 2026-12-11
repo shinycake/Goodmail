@@ -29,9 +29,9 @@ public struct Triage: Hashable, Sendable {
             self.readerWrote = readerWrote
         }
 
-        /// Whether Apple's model has anything to add: not for the reader's own conversations or a code, which the
-        /// rules settle.
-        public var wantsReading: Bool { !readerWrote && !hasCode }
+        /// Whether Apple's model has anything to add: not for the reader's own conversations, which the rules keep out.
+        /// A code is read too, so the model can keep a booking's reference out of a Delete.
+        public var wantsReading: Bool { !readerWrote }
     }
 
     /// What Apple's model said of a conversation.

@@ -48,7 +48,8 @@ public enum InboxSuggestions {
                 found.append(
                     InboxSuggestion(
                         kind: suggested, members: members.map(\.0.thread).sorted { $0.date > $1.date },
-                        chooser: members.contains { $0.1 == .appleIntelligence } ? .appleIntelligence : .rules))
+                        chooser: members.contains { $0.1 == .appleIntelligence } ? .appleIntelligence : .rules,
+                        canUnsubscribe: members.contains { $0.0.triage.facts.origin != .personal }))
                 let ids = Set(members.map(\.0.thread.id))
                 left.removeAll { ids.contains($0.thread.id) }
             }
@@ -56,12 +57,21 @@ public enum InboxSuggestions {
         return Array(found.sorted(by: Self.leads).prefix(limit))
     }
 
-    /// Codes lead, since they're the surest; then the biggest; then in `order`.
+    /// Codes lead, since they're the surest; then the biggest; then in `order`; then piles with the newest mail, then
+    /// by address, so the same mail always offers the same.
     private static func leads(_ one: InboxSuggestion, _ other: InboxSuggestion) -> Bool {
         let (oneCodes, otherCodes) = (one.kind == .signInCodes, other.kind == .signInCodes)
         if oneCodes != otherCodes { return oneCodes }
         if one.members.count != other.members.count { return one.members.count > other.members.count }
-        return Self.rank(one.kind) < Self.rank(other.kind)
+        if Self.rank(one.kind) != Self.rank(other.kind) { return Self.rank(one.kind) < Self.rank(other.kind) }
+        let (oneNewest, otherNewest) = (
+            one.members.first?.date ?? .distantPast, other.members.first?.date ?? .distantPast
+        )
+        if oneNewest != otherNewest { return oneNewest > otherNewest }
+        if case .sender(let oneAddress) = one.kind, case .sender(let otherAddress) = other.kind {
+            return oneAddress < otherAddress
+        }
+        return false
     }
 
     private static func rank(_ kind: InboxSuggestion.Kind) -> Int {
@@ -138,7 +148,9 @@ public enum InboxSuggestions {
             let (facts, read) = (member.triage.facts, !member.thread.isUnread)
             switch self {
             case .codes:
-                return facts.hasCode && member.age >= hour ? .rules : nil
+                // The model may only say it's something else, as a booking or an order, never make it a code.
+                let modelAgrees = member.modelKind.map { [.signInCode, .notification].contains($0) } ?? true
+                return facts.hasCode && modelAgrees && member.age >= hour ? .rules : nil
             case .bookings:
                 return facts.bookingEnds.map { $0 <= member.now - day } == true ? .rules : nil
             case .deliveries:

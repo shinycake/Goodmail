@@ -56,8 +56,9 @@ struct SuggestionStoreTests {
         try database.recordTriage(ruled)
     }
 
-    private func suggestions() async throws -> [InboxSuggestion] {
-        var values = database.inboxSuggestions(in: .inbox) { [later] in later }.makeAsyncIterator()
+    private func suggestions(at now: Date? = nil) async throws -> [InboxSuggestion] {
+        let now = now ?? later
+        var values = database.inboxSuggestions(in: .inbox) { now }.makeAsyncIterator()
         return try await values.next(isolation: #isolation) ?? []
     }
 
@@ -128,5 +129,34 @@ struct SuggestionStoreTests {
         try database.recordTriage([])
         let rows = try database.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM threadTriage") }
         #expect(rows == 0)
+    }
+
+    @Test func whatWasPutAsideComesBackAfterThirtyDays() async throws {
+        for name in ["a", "b", "c"] { try store(name) }
+        try ruleAll()
+        try database.dismissSuggestions(try await suggestions().flatMap(\.members), now: later)
+        #expect(try await suggestions(at: later.addingTimeInterval(29 * 24 * 3600)).isEmpty)
+        #expect(try await suggestions(at: later.addingTimeInterval(31 * 24 * 3600)).map(\.kind) == [.newsletters])
+    }
+
+    @Test func aVIPsMailStaysOut() async throws {
+        for name in ["a", "b", "c", "d"] { try store(name) }
+        try ruleAll()
+        try database.setVIP(try #require(SenderAddress("a@list.example")), true)
+        #expect(try await suggestions().first?.members.count == 3)
+        try database.setVIP(try #require(SenderAddress("b@list.example")), true)
+        #expect(try await suggestions().isEmpty)
+    }
+
+    @Test func aNewMessageTakesOneConversationOutUntilItIsRead() async throws {
+        for name in ["a", "b", "c", "d"] { try store(name) }
+        try ruleAll()
+        #expect(try await suggestions().first?.members.count == 4)
+        let newer = day.addingTimeInterval(60)
+        try database.upsert([thread("a", at: newer)])
+        try database.save([message("m2", in: "a", at: newer)], inThread: id("a"))
+        #expect(try await suggestions().first?.members.count == 3, "a stale reading isn't used")
+        try ruleAll()
+        #expect(try await suggestions().first?.members.count == 4)
     }
 }

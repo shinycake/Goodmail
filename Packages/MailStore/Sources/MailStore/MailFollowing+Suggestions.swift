@@ -12,8 +12,9 @@ extension MailFollowing {
         let selection = MailDatabase.threadSelection(in: mailbox)
         return followed.observe(reading: .inboxSuggestions) { db in
             let threads = try MailDatabase.fetchThreads(db, query: selection, limit: InboxSuggestions.reach)
-            let triage = try MailDatabase.triage(in: db)
-            let kept = try MailDatabase.keptInView(in: db)
+            let now = now()
+            let triage = try MailDatabase.triage(of: threads.map(\.id), in: db)
+            let kept = try MailDatabase.keptInView(in: db, now: now)
             let vips = try Set(String.fetchAll(db, sql: "SELECT address FROM vip"))
             let triaged = threads.map { thread in
                 let current = triage[thread.id].flatMap { $0.date == thread.date ? $0.triage : nil }
@@ -22,16 +23,23 @@ extension MailFollowing {
                     || vips.contains(thread.sender.address.lowercased())
                 return InboxSuggestions.Triaged(thread: thread, triage: current, isKept: isKept)
             }
-            return InboxSuggestions.suggest(from: triaged, now: now())
+            return InboxSuggestions.suggest(from: triaged, now: now)
         }
     }
 }
 
 extension MailDatabase {
-    /// Every conversation's triage, with the date it was read at.
-    fileprivate static func triage(in db: Database) throws -> [ThreadSummary.ID: (date: Date, triage: Triage)] {
+    /// The triage of each of `threads` that has one, with the date it was read at.
+    fileprivate static func triage(of threads: [ThreadSummary.ID], in db: Database) throws
+        -> [ThreadSummary.ID: (date: Date, triage: Triage)]
+    {
+        guard !threads.isEmpty else { return [:] }
         var found: [ThreadSummary.ID: (date: Date, triage: Triage)] = [:]
-        for row in try Row.fetchAll(db, sql: "SELECT * FROM threadTriage") {
+        let keys = threads.map { _ in "(?, ?)" }.joined(separator: ", ")
+        let arguments = StatementArguments(threads.flatMap { [$0.accountID.rawValue, $0.threadID] })
+        for row in try Row.fetchAll(
+            db, sql: "SELECT * FROM threadTriage WHERE (accountID, threadID) IN (VALUES \(keys))", arguments: arguments)
+        {
             guard let origin = MessageOrigin(stored: row["origin"]) else { continue }
             let reading: Triage.Reading
             switch row["reading"] as String {
@@ -55,8 +63,8 @@ extension MailDatabase {
     }
 
     /// The conversations the reader keeps in view, pinned, watched for a reply or back from snooze, and those put
-    /// aside from a suggestion, with the date they were put aside at.
-    fileprivate static func keptInView(in db: Database) throws -> (
+    /// aside from a suggestion in the last `dismissalLasts` before `now`, with the date they were put aside at.
+    fileprivate static func keptInView(in db: Database, now: Date) throws -> (
         threads: Set<ThreadSummary.ID>, dismissed: [ThreadSummary.ID: Date]
     ) {
         func id(_ row: Row) -> ThreadSummary.ID {
@@ -70,8 +78,11 @@ extension MailDatabase {
                 UNION SELECT accountID, threadID FROM snooze WHERE wokeAt IS NOT NULL
                 """
         ).map(id)
-        let dismissed = try Row.fetchAll(db, sql: "SELECT accountID, threadID, threadDate FROM suggestionDismissal")
-            .map { (id($0), $0["threadDate"] as Date) }
+        let dismissed = try Row.fetchAll(
+            db, sql: "SELECT accountID, threadID, threadDate FROM suggestionDismissal WHERE dismissedAt >= ?",
+            arguments: [now.addingTimeInterval(-dismissalLasts)]
+        )
+        .map { (id($0), $0["threadDate"] as Date) }
         return (Set(threads), Dictionary(dismissed) { first, _ in first })
     }
 }

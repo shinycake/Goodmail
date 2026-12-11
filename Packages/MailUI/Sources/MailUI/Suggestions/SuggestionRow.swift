@@ -4,17 +4,15 @@ import SwiftUI
 /// The row at the top of the Inbox that offers one batch suggestion: what it does and why, marked with whose choice
 /// it was, with how many more wait behind it. A tap opens the conversations to review; Not Now puts it aside.
 struct SuggestionRow: View {
-    let model: MailboxViewModel
+    let shelf: SuggestionShelf
     /// Opens the review of a suggestion's conversations.
     let review: (InboxSuggestion) -> Void
+    let notNow: (InboxSuggestion) -> Void
 
     var body: some View {
-        if case .offering(let suggestion, let more) = model.shelf {
+        if case .offering(let suggestion, let more) = shelf {
             SuggestionCard(
-                suggestion: suggestion, more: more, review: { review(suggestion) },
-                notNow: { model.notNow(suggestion) }
-            )
-            .id(suggestion.id)
+                suggestion: suggestion, more: more, review: { review(suggestion) }, notNow: { notNow(suggestion) })
         }
     }
 }
@@ -26,6 +24,7 @@ private struct SuggestionCard: View {
     let review: () -> Void
     let notNow: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var symbolSize = 34
 
     var body: some View {
         HStack(spacing: 4) {
@@ -34,7 +33,7 @@ private struct SuggestionCard: View {
                     Image(systemName: suggestion.symbol)
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.tint)
-                        .frame(width: 34, height: 34)
+                        .frame(width: symbolSize, height: symbolSize)
                         .background(.tint.opacity(0.14), in: .circle)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
@@ -61,7 +60,9 @@ private struct SuggestionCard: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("\(suggestion.suggestedBy). \(suggestion.title). \(suggestion.subtitle)"))
+            .accessibilityLabel(
+                Text(verbatim: "\(suggestion.suggestedBy). \(suggestion.title). \(suggestion.subtitle)")
+            )
             .accessibilityValue(more > 0 ? Text(SuggestionText.more(more)) : Text(verbatim: ""))
             .accessibilityHint(Text(SuggestionText.reviewHint))
             .accessibilityAddTraits(.isButton)
@@ -73,7 +74,7 @@ private struct SuggestionCard: View {
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 34, height: 34)
+                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(.rect)
             }
             .menuStyle(.button)

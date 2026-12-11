@@ -34,11 +34,25 @@ extension MailDatabase {
     /// How long a conversation put aside stays out of the suggestions, while no new message comes.
     static let dismissalLasts: TimeInterval = 30 * 24 * 3600
 
-    /// The newest `InboxSuggestions.reach` conversations of every account's Inbox, `name AS inbox`, newest first.
-    private static let newestInbox = """
-        (SELECT accountID, threadID FROM threadLabel WHERE labelID = ? ORDER BY date DESC LIMIT ?) AS inbox
-        JOIN thread ON thread.accountID = inbox.accountID AND thread.id = inbox.threadID
-        """
+    /// The newest `InboxSuggestions.reach` conversations of each account's Inbox, as `inbox`, joined to `thread`:
+    /// each account's own, so a quiet account's Inbox is read as far as a busy one's. Each account's are read from
+    /// the label's index in date order.
+    static func newestInbox(_ db: Database) throws -> (sql: String, arguments: StatementArguments) {
+        let accounts = try String.fetchAll(db, sql: "SELECT id FROM account ORDER BY id")
+        let each =
+            "SELECT * FROM (SELECT accountID, threadID FROM threadLabel WHERE labelID = ? AND accountID = ? "
+            + "ORDER BY date DESC LIMIT ?)"
+        let union =
+            accounts.isEmpty
+            ? "SELECT NULL AS accountID, NULL AS threadID WHERE 0"
+            : accounts.map { _ in each }.joined(separator: " UNION ALL ")
+        var arguments = StatementArguments()
+        for account in accounts { arguments += [SystemLabel.inbox, account, InboxSuggestions.reach] }
+        return (
+            "(\(union)) AS inbox JOIN thread ON thread.accountID = inbox.accountID AND thread.id = inbox.threadID",
+            arguments
+        )
+    }
 
     /// The latest message of `thread`, as stored content, and whether the whole conversation is stored.
     private static let latestStored = """
@@ -54,12 +68,13 @@ extension MailDatabase {
             >= julianday(thread.date) - 1.0 / 86400
         """
 
-    /// Up to `limit` of the Inbox's newest conversations, newest first, whose latest message is stored and that the
+    /// Up to `limit` of each Inbox's newest conversations, newest first, whose latest message is stored and that the
     /// rules haven't read at their current date.
     public func triageCandidates(limit: Int) throws -> [Triage.Candidate] {
         try read { db in
             let decoder = JSONDecoder()
-            return try Row.fetchAll(
+            let inbox = try Self.newestInbox(db)
+            let rows = try Row.fetchCursor(
                 db,
                 sql: """
                     SELECT thread.accountID, thread.id, thread.date, \(Self.latestStored),
@@ -67,31 +82,34 @@ extension MailDatabase {
                             SELECT 1 FROM threadLabel AS sent
                             WHERE sent.accountID = thread.accountID AND sent.threadID = thread.id
                             AND sent.labelID = ?) AS readerWrote
-                    FROM \(Self.newestInbox)
+                    FROM \(inbox.sql)
                     WHERE NOT EXISTS (
                         SELECT 1 FROM threadTriage AS triage
                         WHERE triage.accountID = thread.accountID AND triage.threadID = thread.id
                         AND triage.threadDate = thread.date)
                     AND \(Self.wholeStored)
-                    ORDER BY thread.date DESC LIMIT ?
+                    ORDER BY thread.date DESC
                     """,
-                arguments: [SystemLabel.sent, SystemLabel.inbox, InboxSuggestions.reach, limit]
-            )
-            .compactMap { row in
-                // A body this build can't read is passed over, rather than holding up the others.
+                arguments: [SystemLabel.sent] + inbox.arguments)
+            // A body this build can't read is passed over, rather than holding up the others: the read goes on until
+            // `limit` are found.
+            var found: [Triage.Candidate] = []
+            while found.count < limit, let row = try rows.next() {
                 guard let content: String = row["latest"],
                     let latest = try? decoder.decode(Message.self, from: Data(content.utf8))
-                else { return nil }
-                return Triage.Candidate(
-                    thread: ThreadSummary.ID(accountID: AccountID(rawValue: row["accountID"]), threadID: row["id"]),
-                    date: row["date"], latest: latest, readerWrote: row["readerWrote"])
+                else { continue }
+                found.append(
+                    Triage.Candidate(
+                        thread: ThreadSummary.ID(accountID: AccountID(rawValue: row["accountID"]), threadID: row["id"]),
+                        date: row["date"], latest: latest, readerWrote: row["readerWrote"]))
             }
+            return found
         }
     }
 
     /// Keeps what the rules made of each conversation, for the date it was read at, waiting for Apple's model when it
-    /// has anything to add. One whose conversation has gone since is dropped. Readings of conversations that left the
-    /// Inbox go, as nothing suggests them.
+    /// has anything to add. One whose conversation has gone since is dropped. Readings of conversations out of reach,
+    /// that left the Inbox or fell below its newest, go, as nothing suggests them.
     public func recordTriage(_ ruled: [Triage.Ruled]) throws {
         try write { db in
             for item in ruled {
@@ -108,13 +126,12 @@ extension MailDatabase {
                         thread.accountID.rawValue, thread.threadID,
                     ])
             }
+            let inbox = try Self.newestInbox(db)
             try db.execute(
                 sql: """
-                    DELETE FROM threadTriage WHERE NOT EXISTS (
-                        SELECT 1 FROM threadLabel AS inbox
-                        WHERE inbox.accountID = threadTriage.accountID AND inbox.threadID = threadTriage.threadID
-                        AND inbox.labelID = ?)
-                    """, arguments: [SystemLabel.inbox])
+                    DELETE FROM threadTriage WHERE (accountID, threadID) NOT IN (
+                        SELECT thread.accountID, thread.id FROM \(inbox.sql))
+                    """, arguments: inbox.arguments)
         }
     }
 
@@ -123,18 +140,19 @@ extension MailDatabase {
     public func pendingTriage(limit: Int) throws -> [Triage.Pending] {
         try read { db in
             let decoder = JSONDecoder()
+            let inbox = try Self.newestInbox(db)
             return try Row.fetchAll(
                 db,
                 sql: """
                     SELECT thread.accountID, thread.id, thread.date, \(Self.latestStored)
-                    FROM \(Self.newestInbox)
+                    FROM \(inbox.sql)
                     JOIN threadTriage AS triage
                         ON triage.accountID = thread.accountID AND triage.threadID = thread.id
                         AND triage.threadDate = thread.date
                     WHERE triage.reading = 'pending'
                     ORDER BY thread.date DESC LIMIT ?
                     """,
-                arguments: [SystemLabel.inbox, InboxSuggestions.reach, limit]
+                arguments: inbox.arguments + [limit]
             )
             .compactMap { row in
                 guard let content: String = row["latest"],

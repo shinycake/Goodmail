@@ -192,7 +192,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "העברה לארכיון של %1$lld הודעות מ־%2$@"
+            "value" : "העברה לארכיון של %1$lld שיחות מ־%2$@"
           }
         }
       }
@@ -819,7 +819,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "כבר קראת אותן."
+            "value" : "כבר נקראו."
           }
         }
       }

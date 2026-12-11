@@ -8,18 +8,22 @@ extension MailboxViewController {
     /// The element kind of the row, a header of the whole list.
     static let suggestionKind = "inbox-suggestion"
 
-    /// The list's row for the suggestion, which follows the view model on its own once made.
+    /// The list's row for the suggestion: the one `shownShelf` holds.
     func suggestionRegistration() -> UICollectionView.SupplementaryRegistration<UICollectionViewListCell> {
         UICollectionView.SupplementaryRegistration(elementKind: Self.suggestionKind) { [weak self] cell, _, _ in
-            guard let self else { return }
-            let model = viewModel
-            cell.contentConfiguration = UIHostingConfiguration {
-                SuggestionRow(model: model) { [weak self] in self?.review($0) }
-            }
-            .margins(.horizontal, 16)
-            .margins(.vertical, 8)
-            cell.backgroundConfiguration = .clear()
+            self?.showSuggestion(in: cell)
         }
+    }
+
+    private func showSuggestion(in cell: UICollectionViewListCell) {
+        let model = viewModel
+        cell.contentConfiguration = UIHostingConfiguration {
+            SuggestionRow(
+                shelf: shownShelf, review: { [weak self] in self?.review($0) }, notNow: { model.notNow($0) })
+        }
+        .margins(.horizontal, 16)
+        .margins(.vertical, 8)
+        cell.backgroundConfiguration = .clear()
     }
 
     /// The list's layout: one list section per section, and the suggestion's row above them while the shelf offers
@@ -30,22 +34,55 @@ extension MailboxViewController {
         }
     }
 
-    /// Adds the suggestion's row above the list, or takes it away, as the shelf says. The layout is the one place
-    /// that says whether it shows.
+    /// Shows what the view model's shelf offers above the list, while the list takes changes as they come: the row
+    /// comes or goes in the layout, or the one shown takes the new suggestion. A reader scrolled down the list stays
+    /// on the rows they were reading.
     func showSuggestionShelf() {
-        guard let layout = collectionView.collectionViewLayout as? UICollectionViewCompositionalLayout else { return }
-        let shows = viewModel.shelf != .hidden
-        guard shows == layout.configuration.boundarySupplementaryItems.isEmpty else { return }
+        guard case .free = listMotion,
+            let layout = collectionView.collectionViewLayout as? UICollectionViewCompositionalLayout
+        else { return }
+        let shelf = viewModel.shelf
+        guard shelf != shownShelf else { return }
+        let showed = shownShelf != .hidden
+        shownShelf = shelf
+        guard (shelf != .hidden) != showed else { return reshowSuggestion(in: layout) }
+        func height() -> CGFloat {
+            collectionView.layoutIfNeeded()
+            guard !layout.configuration.boundarySupplementaryItems.isEmpty else { return 0 }
+            return layout.layoutAttributesForSupplementaryView(
+                ofKind: Self.suggestionKind, at: IndexPath(item: 0, section: 0))?.frame.height ?? 0
+        }
+        let before = height()
+        let atTop = collectionView.contentOffset.y <= collectionView.restingOffsets.lowerBound + 0.5
         let configuration = layout.configuration
         configuration.boundarySupplementaryItems =
-            shows
-            ? [
+            showed
+            ? []
+            : [
                 NSCollectionLayoutBoundarySupplementaryItem(
                     layoutSize: NSCollectionLayoutSize(
                         widthDimension: .fractionalWidth(1), heightDimension: .estimated(72)),
                     elementKind: Self.suggestionKind, alignment: .top)
-            ] : []
+            ]
         layout.configuration = configuration
+        // At the top the row shows or the list closes over it; further down the rows on screen stay where they are.
+        guard !atTop else { return }
+        let offset = collectionView.contentOffset.y + height() - before
+        collectionView.contentOffset.y = min(
+            max(offset, collectionView.restingOffsets.lowerBound), collectionView.restingOffsets.upperBound)
+    }
+
+    /// Gives the row on screen the suggestion now shown, and lets it take its new height.
+    private func reshowSuggestion(in layout: UICollectionViewCompositionalLayout) {
+        let index = IndexPath(item: 0, section: 0)
+        guard
+            let cell = collectionView.supplementaryView(forElementKind: Self.suggestionKind, at: index)
+                as? UICollectionViewListCell
+        else { return }
+        showSuggestion(in: cell)
+        let context = UICollectionViewLayoutInvalidationContext()
+        context.invalidateSupplementaryElements(ofKind: Self.suggestionKind, at: [index])
+        layout.invalidateLayout(with: context)
     }
 
     /// Opens the conversations `suggestion` takes, to leave any out before it's done.
@@ -67,13 +104,11 @@ extension MailboxViewController {
                 },
                 close: close))
         sheet = review
-        if picksWithPointer || traitCollection.horizontalSizeClass == .regular {
-            // A Mac's page sheet ignores its preferred size, so the review is a form sheet there and on an iPad.
-            review.modalPresentationStyle = .formSheet
-        } else {
-            review.modalPresentationStyle = .pageSheet
-            review.sheetPresentationController?.detents = [.medium(), .large()]
-            review.sheetPresentationController?.prefersGrabberVisible = true
+        // A form sheet: a Mac's page sheet ignores its preferred size, and on an iPhone it's a sheet with detents.
+        review.modalPresentationStyle = .formSheet
+        if let presentation = review.sheetPresentationController {
+            presentation.detents = [.medium(), .large()]
+            presentation.prefersGrabberVisible = true
         }
         present(review, animated: true)
     }

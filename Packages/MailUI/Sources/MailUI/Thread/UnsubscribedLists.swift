@@ -1,5 +1,5 @@
 public import Foundation
-public import MailCore
+import MailCore
 
 /// The lists the reader has left, so their mail stops offering Unsubscribe. Kept by account and sender address,
 /// newest last, and trimmed to the most recent `limit`. They follow the reader to their other devices
@@ -22,7 +22,7 @@ public struct UnsubscribedLists {
         entries.contains(Self.entry(address, account: account))
     }
 
-    public func insert(_ address: String, account: AccountID) {
+    func insert(_ address: String, account: AccountID) {
         let entry = Self.entry(address, account: account)
         defaults.set(Array((entries.filter { $0 != entry } + [entry]).suffix(limit)), forKey: key)
     }

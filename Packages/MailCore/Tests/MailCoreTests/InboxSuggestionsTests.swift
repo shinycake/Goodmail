@@ -223,7 +223,40 @@ extension InboxSuggestionsTests {
         let codes = InboxSuggestion(
             kind: .signInCodes, members: [Self.thread("c", unread: true)], chooser: .rules)
         #expect(codes.actions == [.delete, .archive, .markRead])
-        let pile = InboxSuggestion(kind: .sender("a@list.com"), members: [Self.thread("p")], chooser: .rules)
+        let pile = InboxSuggestion(
+            kind: .sender("a@list.com"), members: [Self.thread("p")], chooser: .rules, canUnsubscribe: true)
         #expect(pile.actions == [.archive, .unsubscribeAndArchive, .delete])
+    }
+}
+
+extension InboxSuggestionsTests {
+    @Test func aCodeTheModelReadsAsSomethingElseIsntOfferedForDelete() {
+        let codes = (0..<2).map {
+            Self.triaged(
+                Self.thread("c\($0)", ago: 2 * Self.hour), Triage.Facts(origin: .personal, hasCode: true),
+                .answered(.receipt, .informational))
+        }
+        #expect(!Self.suggest(codes).contains { $0.kind == .signInCodes })
+    }
+
+    @Test func pilesOfOneSizeShowInTheSameOrderEveryTime() {
+        let piles = ["c@list.com", "a@list.com", "b@list.com"].flatMap { address in
+            (0..<5).map { Self.triaged(Self.thread("\(address)\($0)", from: address, unread: true)) }
+        }
+        let offered = Self.suggest(piles.shuffled(), limit: 2)
+        #expect(offered.map(\.kind) == [.sender("a@list.com"), .sender("b@list.com")])
+    }
+
+    @Test func onlyAPileWithAnUnsubscribeLinkOffersUnsubscribe() {
+        let listed = (0..<5).map { Self.triaged(Self.thread("l\($0)", from: "l@list.com", unread: true)) }
+        #expect(Self.suggest(listed).first?.actions.contains(.unsubscribeAndArchive) == true)
+        let alerts = (0..<5).map {
+            Self.triaged(
+                Self.thread("n\($0)", from: "alerts@bank.example", unread: true), Triage.Facts(origin: .personal),
+                .answered(.notification, .informational))
+        }
+        let offered = Self.suggest(alerts)
+        #expect(offered.first?.kind == .sender("alerts@bank.example"))
+        #expect(offered.first?.actions.contains(.unsubscribeAndArchive) == false)
     }
 }

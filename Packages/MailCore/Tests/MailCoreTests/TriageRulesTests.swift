@@ -26,12 +26,35 @@ struct TriageRulesTests {
         #expect(personal.wantsReading)
     }
 
-    @Test func aCodeIsFoundAndTheModelIsntAskedAboutIt() {
+    @Test func aCodeIsFound() {
         let facts = Triage.Facts(
             latest: Self.message(subject: "Sign in", plain: "Your verification code is 482913."), readerWrote: false,
             timeZone: Self.utc)
         #expect(facts.hasCode)
-        #expect(!facts.wantsReading)
+        #expect(facts.wantsReading, "the model may still say it's something else")
+        let inOrderTo = Triage.Facts(
+            latest: Self.message(plain: "Enter code 482913 in order to sign in."), readerWrote: false,
+            timeZone: Self.utc)
+        #expect(inOrderTo.hasCode)
+    }
+
+    @Test(arguments: [
+        "Your booking code is AB12CD.", "Your order code is 482913.", "Tracking code: 1Z99AB12",
+        "קוד הזמנה: 482913",
+    ])
+    func aReferenceIsntACode(_ text: String) {
+        let facts = Triage.Facts(latest: Self.message(plain: text), readerWrote: false, timeZone: Self.utc)
+        #expect(!facts.hasCode)
+    }
+
+    @Test func aCodeInABookingsMailIsntOne() {
+        let html = """
+            <script type="application/ld+json">{"@type": "FlightReservation", "reservationNumber": "AB12CD",
+            "reservationFor": {"@type": "Flight", "flightNumber": "8", "airline": {"@type": "Airline", "iataCode": "LY"},
+            "departureTime": "2027-06-01T21:00:00+03:00"}}</script><p>Your code is AB12CD</p>
+            """
+        let facts = Triage.Facts(latest: Self.message(html: html), readerWrote: false, timeZone: Self.utc)
+        #expect(!facts.hasCode)
     }
 
     @Test func aConversationTheReaderWroteInIsntReadByTheModel() {

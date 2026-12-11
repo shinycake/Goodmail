@@ -5,12 +5,29 @@ extension Triage.Facts {
     /// Markup with no time zone is read in `timeZone`.
     public init(latest: Message, readerWrote: Bool, timeZone: TimeZone) {
         let markup = latest.body.markup.map { ReservationMarkup(html: $0, readerTimeZone: timeZone) }
+        let origin = MessageOrigin(subject: latest.subject, hasUnsubscribe: latest.unsubscribe != nil)
+        let code = OneTimeCode(in: "\(latest.subject)\n\(latest.body.text)")
+        // A booking's reference reads like a code, and it's kept until the trip, not deleted within the hour.
+        let books = markup?.bookings.isEmpty == false || origin == .booking
         self.init(
-            origin: MessageOrigin(subject: latest.subject, hasUnsubscribe: latest.unsubscribe != nil),
-            hasCode: OneTimeCode(in: "\(latest.subject)\n\(latest.body.text)") != nil,
+            origin: origin,
+            hasCode: code.map { !books && !Self.namesAReference($0.passage) } ?? false,
             bookingEnds: markup.flatMap(Self.lastEnd),
             readerWrote: readerWrote)
     }
+
+    /// Whether the words naming a code say it's a booking's or an order's reference, which stays useful.
+    private static func namesAReference(_ passage: String) -> Bool {
+        let lowered = passage.lowercased()
+        let words = Set(lowered.split { !$0.isLetter }.map(String.init))
+        // Hebrew joins its prefixes to the word, as "בהזמנה", so it's found within words.
+        return !words.isDisjoint(with: referenceWords) || hebrewReferenceWords.contains { lowered.contains($0) }
+    }
+
+    private static let referenceWords: Set<String> = [
+        "booking", "reservation", "order", "tracking", "reference", "ticket", "pnr", "itinerary",
+    ]
+    private static let hebrewReferenceWords = ["הזמנה", "אסמכתא", "מעקב", "כרטיס"]
 
     /// When the last booking `markup` holds ends, or starts when it gives no end; `nil` when it books nothing, or
     /// cancels what it books, which is then the reader's news.
