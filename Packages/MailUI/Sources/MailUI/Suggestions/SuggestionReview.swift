@@ -58,6 +58,15 @@ struct SuggestionReview: View {
             .navigationTitle(suggestion.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                // The title takes two lines rather than be cut short beside Cancel, as a sender's name can be long.
+                ToolbarItem(placement: .principal) {
+                    Text(suggestion.title)
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button(SuggestionText.cancel, action: close)
                         .keyboardShortcut(.cancelAction)

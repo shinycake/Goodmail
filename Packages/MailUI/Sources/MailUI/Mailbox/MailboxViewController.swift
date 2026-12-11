@@ -44,8 +44,8 @@ public final class MailboxViewController: UIViewController {
     var deleted: [ThreadSummary.ID: ContinuousClock.Instant] = [:]
     /// Whether the list takes changes as they come. Only the transitions in `MailboxViewController+Removal` change it.
     var listMotion = ListMotion.free
-    /// The suggestion the list shows above its rows. Only `showSuggestionShelf` changes it.
-    var shownShelf = SuggestionShelf.hidden
+    /// The suggestion the list shows above its rows, which its row follows. Only `showSuggestionShelf` changes it.
+    let shownSuggestion = ShownSuggestion()
     /// Select All or Empty Trash, waiting for the store to list every thread. Only `whenEveryThread` changes it.
     var everyThreadWait: Task<Void, Never>?
     /// A swiped row's Snooze, waiting for its suggested times before it asks until when. Only `askToSnooze` changes it.

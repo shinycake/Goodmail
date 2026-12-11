@@ -3,14 +3,19 @@ import SwiftUI
 
 /// The row at the top of the Inbox that offers one batch suggestion: what it does and why, marked with whose choice
 /// it was, with how many more wait behind it. A tap opens the conversations to review; Not Now puts it aside.
+/// The suggestion a list shows above its rows, for its row to follow.
+@Observable final class ShownSuggestion {
+    var shelf = SuggestionShelf.hidden
+}
+
 struct SuggestionRow: View {
-    let shelf: SuggestionShelf
+    let shown: ShownSuggestion
     /// Opens the review of a suggestion's conversations.
     let review: (InboxSuggestion) -> Void
     let notNow: (InboxSuggestion) -> Void
 
     var body: some View {
-        if case .offering(let suggestion, let more) = shelf {
+        if case .offering(let suggestion, let more) = shown.shelf {
             SuggestionCard(
                 suggestion: suggestion, more: more, review: { review(suggestion) }, notNow: { notNow(suggestion) })
         }
@@ -27,34 +32,24 @@ private struct SuggestionCard: View {
     @ScaledMetric(relativeTo: .body) private var symbolSize = 34
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 4) {
             Button(action: review) {
+                // At the largest text sizes the words take the whole width, and the symbol steps aside.
                 HStack(spacing: 12) {
-                    Image(systemName: suggestion.symbol)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.tint)
-                        .frame(width: symbolSize, height: symbolSize)
-                        .background(.tint.opacity(0.14), in: .circle)
-                        .accessibilityHidden(true)
+                    if !typeSize.isAccessibilitySize { symbol }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(suggestion.title)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(Color(uiColor: .label))
                         Text(suggestion.subtitle)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color(uiColor: .secondaryLabel))
                             .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                        if typeSize.isAccessibilitySize, more > 0 { badge }
                     }
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
-                    if more > 0 {
-                        Text(SuggestionText.moreBadge(more))
-                            .font(.footnote.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(.quaternary, in: .capsule)
-                    }
+                    if !typeSize.isAccessibilitySize, more > 0 { badge }
                 }
                 .contentShape(.rect)
             }
@@ -73,7 +68,7 @@ private struct SuggestionCard: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color(uiColor: .secondaryLabel))
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(.rect)
             }
@@ -90,5 +85,23 @@ private struct SuggestionCard: View {
         .contextMenu {
             Button(SuggestionText.notNow, systemImage: "clock.arrow.circlepath", action: notNow)
         }
+    }
+
+    private var symbol: some View {
+        Image(systemName: suggestion.symbol)
+            .font(.body.weight(.semibold))
+            .foregroundStyle(.tint)
+            .frame(width: symbolSize, height: symbolSize)
+            .background(.tint.opacity(0.14), in: .circle)
+            .accessibilityHidden(true)
+    }
+
+    private var badge: some View {
+        Text(SuggestionText.moreBadge(more))
+            .font(.footnote.weight(.semibold).monospacedDigit())
+            .foregroundStyle(Color(uiColor: .secondaryLabel))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(.quaternary, in: .capsule)
     }
 }

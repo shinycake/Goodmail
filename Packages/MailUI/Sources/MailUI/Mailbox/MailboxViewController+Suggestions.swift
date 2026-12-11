@@ -8,22 +8,20 @@ extension MailboxViewController {
     /// The element kind of the row, a header of the whole list.
     static let suggestionKind = "inbox-suggestion"
 
-    /// The list's row for the suggestion: the one `shownShelf` holds.
-    func suggestionRegistration() -> UICollectionView.SupplementaryRegistration<UICollectionViewListCell> {
+    /// The list's row for the suggestion, which follows `shownSuggestion` on its own once made. A plain cell, as a
+    /// list cell in a header's place styles what it holds as a header.
+    func suggestionRegistration() -> UICollectionView.SupplementaryRegistration<UICollectionViewCell> {
         UICollectionView.SupplementaryRegistration(elementKind: Self.suggestionKind) { [weak self] cell, _, _ in
-            self?.showSuggestion(in: cell)
+            guard let self else { return }
+            let model = viewModel
+            cell.contentConfiguration = UIHostingConfiguration {
+                SuggestionRow(
+                    shown: shownSuggestion, review: { [weak self] in self?.review($0) },
+                    notNow: { model.notNow($0) })
+            }
+            .margins(.horizontal, 16)
+            .margins(.vertical, 8)
         }
-    }
-
-    private func showSuggestion(in cell: UICollectionViewListCell) {
-        let model = viewModel
-        cell.contentConfiguration = UIHostingConfiguration {
-            SuggestionRow(
-                shelf: shownShelf, review: { [weak self] in self?.review($0) }, notNow: { model.notNow($0) })
-        }
-        .margins(.horizontal, 16)
-        .margins(.vertical, 8)
-        cell.backgroundConfiguration = .clear()
     }
 
     /// The list's layout: one list section per section, and the suggestion's row above them while the shelf offers
@@ -35,17 +33,24 @@ extension MailboxViewController {
     }
 
     /// Shows what the view model's shelf offers above the list, while the list takes changes as they come: the row
-    /// comes or goes in the layout, or the one shown takes the new suggestion. A reader scrolled down the list stays
-    /// on the rows they were reading.
+    /// comes or goes in the layout, or the one shown follows the new suggestion. A reader who sees the list's first
+    /// row sees the suggestion come above it; one scrolled further down stays on the rows they were reading.
     func showSuggestionShelf() {
         guard case .free = listMotion,
             let layout = collectionView.collectionViewLayout as? UICollectionViewCompositionalLayout
         else { return }
         let shelf = viewModel.shelf
-        guard shelf != shownShelf else { return }
-        let showed = shownShelf != .hidden
-        shownShelf = shelf
-        guard (shelf != .hidden) != showed else { return reshowSuggestion(in: layout) }
+        guard shelf != shownSuggestion.shelf else { return }
+        let showed = shownSuggestion.shelf != .hidden
+        shownSuggestion.shelf = shelf
+        guard (shelf != .hidden) != showed else {
+            // The row follows on its own; its new words may take another height.
+            let context = UICollectionViewLayoutInvalidationContext()
+            context.invalidateSupplementaryElements(
+                ofKind: Self.suggestionKind,
+                at: collectionView.indexPathsForVisibleSupplementaryElements(ofKind: Self.suggestionKind))
+            return layout.invalidateLayout(with: context)
+        }
         func height() -> CGFloat {
             collectionView.layoutIfNeeded()
             guard !layout.configuration.boundarySupplementaryItems.isEmpty else { return 0 }
@@ -53,7 +58,7 @@ extension MailboxViewController {
                 ofKind: Self.suggestionKind, at: IndexPath(item: 0, section: 0))?.frame.height ?? 0
         }
         let before = height()
-        let atTop = collectionView.contentOffset.y <= collectionView.restingOffsets.lowerBound + 0.5
+        let seesTheTop = seesFirstRow()
         let configuration = layout.configuration
         configuration.boundarySupplementaryItems =
             showed
@@ -65,24 +70,21 @@ extension MailboxViewController {
                     elementKind: Self.suggestionKind, alignment: .top)
             ]
         layout.configuration = configuration
-        // At the top the row shows or the list closes over it; further down the rows on screen stay where they are.
-        guard !atTop else { return }
-        let offset = collectionView.contentOffset.y + height() - before
-        collectionView.contentOffset.y = min(
-            max(offset, collectionView.restingOffsets.lowerBound), collectionView.restingOffsets.upperBound)
+        let after = height()
+        guard !seesTheTop else { return scrollToTop() }
+        let offset = collectionView.contentOffset.y + after - before
+        let resting = collectionView.restingOffsets
+        collectionView.contentOffset.y = min(max(offset, resting.lowerBound), resting.upperBound)
     }
 
-    /// Gives the row on screen the suggestion now shown, and lets it take its new height.
-    private func reshowSuggestion(in layout: UICollectionViewCompositionalLayout) {
-        let index = IndexPath(item: 0, section: 0)
-        guard
-            let cell = collectionView.supplementaryView(forElementKind: Self.suggestionKind, at: index)
-                as? UICollectionViewListCell
-        else { return }
-        showSuggestion(in: cell)
-        let context = UICollectionViewLayoutInvalidationContext()
-        context.invalidateSupplementaryElements(ofKind: Self.suggestionKind, at: [index])
-        layout.invalidateLayout(with: context)
+    /// Whether the list's first row shows from its top: the reader is at the top of the list, even with the large
+    /// title folded away.
+    private func seesFirstRow() -> Bool {
+        let first = IndexPath(item: 0, section: 0)
+        guard collectionView.indexPathsForVisibleItems.contains(first),
+            let frame = collectionView.layoutAttributesForItem(at: first)?.frame
+        else { return false }
+        return frame.minY >= collectionView.contentOffset.y + collectionView.adjustedContentInset.top - 0.5
     }
 
     /// Opens the conversations `suggestion` takes, to leave any out before it's done.
@@ -104,12 +106,10 @@ extension MailboxViewController {
                 },
                 close: close))
         sheet = review
-        // A form sheet: a Mac's page sheet ignores its preferred size, and on an iPhone it's a sheet with detents.
+        // A form sheet, as a Mac's page sheet ignores its preferred size.
         review.modalPresentationStyle = .formSheet
-        if let presentation = review.sheetPresentationController {
-            presentation.detents = [.medium(), .large()]
-            presentation.prefersGrabberVisible = true
-        }
+        // Tall enough for the conversations: at half height the buttons covered all but two.
+        review.sheetPresentationController?.prefersGrabberVisible = true
         present(review, animated: true)
     }
 }

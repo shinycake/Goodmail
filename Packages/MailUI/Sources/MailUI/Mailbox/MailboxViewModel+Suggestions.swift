@@ -60,6 +60,8 @@ extension MailboxViewModel {
         } catch is CancellationError {
         } catch {
             guard let list else { return Self.log.error("Couldn't find the list: \(error, privacy: .private)") }
+            // After the action's own toast, which would otherwise take the notice's place.
+            await actions?.settled()
             actions?.say(
                 String(
                     localized: "Couldn’t unsubscribe from \(list.displayName).", table: "Unsubscribe",
