@@ -7,7 +7,8 @@
     /// corpus into the synthetic mailbox as whole threads, messages and bodies included, so the reader and compose
     /// can be checked in the simulator without signing in. Each corpus folder is one thread at the top of the first
     /// account's Inbox. Attachments list but don't open: their data would come from a provider. A message with the
-    /// header `X-Goodmail-Unread: yes` is filed unread, and so is its thread.
+    /// header `X-Goodmail-Unread: yes` is filed unread, and so is its thread. A thread whose first message has
+    /// `X-Goodmail-Days-Ago: N` is filed that many days back, and unread only as its messages say.
     nonisolated enum SyntheticCorpus {
         static var requestedFolder: URL? {
             UserDefaults.standard.string(forKey: "GoodmailSyntheticCorpus").map { URL(filePath: $0) }
@@ -23,15 +24,18 @@
                     .filter { $0.pathExtension == "eml" }
                     .sorted { $0.lastPathComponent < $1.lastPathComponent }
                     .map { try Data(contentsOf: $0) }
-                guard !raws.isEmpty else { continue }
-                // Moved as a whole to just before launch, keeping the gaps between its messages.
-                let latest = now.addingTimeInterval(-Double(index) * 300)
+                guard let first = raws.first else { continue }
+                let daysAgo = MIMEPart(parsing: first).header("X-Goodmail-Days-Ago").flatMap(Double.init)
+                // Moved as a whole to just before launch, or to the days back it asks, keeping the gaps between its
+                // messages.
+                let latest = now.addingTimeInterval(-Double(index) * 300 - (daysAgo ?? 0) * 24 * 3600)
                 let messages = shifted(raws.enumerated().map { message($1, number: $0, in: thread) }, endingAt: latest)
                 guard let last = messages.last else { continue }
                 try database.upsert([
                     ThreadSummary(
                         id: thread, subject: messages[0].subject, snippet: last.snippet, sender: last.from,
-                        date: last.date, isUnread: index.isMultiple(of: 2) || messages.contains(where: \.isUnread),
+                        date: last.date,
+                        isUnread: (daysAgo == nil && index.isMultiple(of: 2)) || messages.contains(where: \.isUnread),
                         messageCount: messages.count,
                         labelIDs: ["INBOX", "CATEGORY_PERSONAL"])
                 ])

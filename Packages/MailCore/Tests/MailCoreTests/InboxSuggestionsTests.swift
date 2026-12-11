@@ -217,3 +217,13 @@ struct InboxSuggestionsTests {
         #expect(senders?.others == 1)
     }
 }
+
+extension InboxSuggestionsTests {
+    @Test func theReaderCanPickAnotherActionTheSuggestedOneFirst() {
+        let codes = InboxSuggestion(
+            kind: .signInCodes, members: [Self.thread("c", unread: true)], chooser: .rules)
+        #expect(codes.actions == [.delete, .archive, .markRead])
+        let pile = InboxSuggestion(kind: .sender("a@list.com"), members: [Self.thread("p")], chooser: .rules)
+        #expect(pile.actions == [.archive, .unsubscribeAndArchive, .delete])
+    }
+}

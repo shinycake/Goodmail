@@ -109,7 +109,7 @@ public final class MailboxViewController: UIViewController {
         list.headerMode = .supplementary
         list.separatorConfiguration.bottomSeparatorInsets.leading = ThreadRowMetrics.textLeadingInset(for: display)
         collectionView = UICollectionView(
-            frame: view.bounds, collectionViewLayout: UICollectionViewCompositionalLayout.list(using: list))
+            frame: view.bounds, collectionViewLayout: makeLayout(list))
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.accessibilityIdentifier = "mailbox"
         collectionView.delegate = self
@@ -265,6 +265,7 @@ public final class MailboxViewController: UIViewController {
         // A label's list learns its name once it is read off the main actor; Select mode titles itself.
         if !isEditing { title = viewModel.title }
         showRows()
+        showSuggestionShelf()
         if problemsItem.show(viewModel.problems) { toolbarEndsChanged() }
         showFilter()
         if let categoryButton, let category = viewModel.category {
@@ -411,8 +412,11 @@ public final class MailboxViewController: UIViewController {
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { view, indexPath, id in
             view.dequeueConfiguredReusableCell(using: row, for: indexPath, item: id)
         }
-        dataSource.supplementaryViewProvider = { view, _, indexPath in
-            view.dequeueConfiguredReusableSupplementary(using: header, for: indexPath)
+        let suggestion = suggestionRegistration()
+        dataSource.supplementaryViewProvider = { view, kind, indexPath in
+            kind == Self.suggestionKind
+                ? view.dequeueConfiguredReusableSupplementary(using: suggestion, for: indexPath)
+                : view.dequeueConfiguredReusableSupplementary(using: header, for: indexPath)
         }
     }
 

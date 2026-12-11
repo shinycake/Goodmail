@@ -21,15 +21,21 @@ public struct InboxSuggestion: Identifiable, Equatable, Sendable {
         case sender(String)
     }
 
-    /// What the suggestion does to its conversations.
-    public enum Action: Hashable, Sendable {
+    /// What the suggestion can do to its conversations. The reader picks one in the review, which opens on the one
+    /// suggested (`action`).
+    public enum Action: Hashable, Sendable, CaseIterable {
         case archive
         case delete
+        case markRead
+        /// Leaves the sender's mailing list, then archives: for a pile from one sender.
+        case unsubscribeAndArchive
 
+        /// What it does to each conversation; leaving the list is asked of the list on top of it.
         public var threadAction: ThreadAction {
             switch self {
-            case .archive: .archive
+            case .archive, .unsubscribeAndArchive: .archive
             case .delete: .trash
+            case .markRead: .markRead(true)
             }
         }
     }
@@ -54,11 +60,23 @@ public struct InboxSuggestion: Identifiable, Equatable, Sendable {
         self.chooser = chooser
     }
 
+    /// The action suggested. Apple's model never makes it Delete: only codes, which the rules find, suggest it.
     public var action: Action {
         switch kind {
         case .signInCodes: .delete
         case .pastBookings, .deliveries, .receipts, .promotions, .newsletters, .sender: .archive
         }
+    }
+
+    /// What the reader can pick instead, the suggested one first. Mark as Read only while one is unread, and
+    /// Unsubscribe only for one sender's pile.
+    public var actions: [Action] {
+        var actions: [Action] = [action]
+        if case .sender = kind { actions.append(.unsubscribeAndArchive) }
+        actions += [.archive, .delete]
+        if members.contains(where: \.isUnread) { actions.append(.markRead) }
+        var seen: Set<Action> = []
+        return actions.filter { seen.insert($0).inserted }
     }
 
     /// The names of the senders with the most conversations in it, most first, at most `limit`, and how many others
