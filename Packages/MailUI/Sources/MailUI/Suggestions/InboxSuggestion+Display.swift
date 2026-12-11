@@ -41,35 +41,68 @@ extension InboxSuggestion {
 
     /// Why, and who from: "You've read them. From Stratechery, Substack and 4 more."
     var subtitle: String {
-        let reason =
-            switch kind {
-            case .signInCodes:
-                String(
-                    localized: "They've expired.", table: "Suggestions", bundle: .module,
-                    comment: "Why the Inbox suggests deleting one-time codes")
-            case .pastBookings:
-                String(
-                    localized: "They're over.", table: "Suggestions", bundle: .module,
-                    comment: "Why the Inbox suggests archiving bookings")
-            case .deliveries:
-                String(
-                    localized: "They've arrived.", table: "Suggestions", bundle: .module,
-                    comment: "Why the Inbox suggests archiving delivery updates")
-            case .receipts, .newsletters:
-                String(
-                    localized: "You've read them.", table: "Suggestions", bundle: .module,
-                    comment: "Why the Inbox suggests archiving receipts or newsletters")
-            case .promotions:
-                String(
-                    localized: "More than a week old.", table: "Suggestions", bundle: .module,
-                    comment: "Why the Inbox suggests archiving promotions")
-            case .sender:
-                String(
-                    localized: "All more than a day old.", table: "Suggestions", bundle: .module,
-                    comment: "Why the Inbox suggests archiving one sender's pile")
-            }
+        let reason = members.count == 1 ? oneReason : self.reason
         if case .sender = kind { return reason }
         return reason + " " + Self.from(leadingSenders())
+    }
+
+    /// Why the Inbox suggests it, of several conversations.
+    private var reason: String {
+        switch kind {
+        case .signInCodes:
+            String(
+                localized: "They've expired.", table: "Suggestions", bundle: .module,
+                comment: "Why the Inbox suggests deleting one-time codes")
+        case .pastBookings:
+            String(
+                localized: "They're over.", table: "Suggestions", bundle: .module,
+                comment: "Why the Inbox suggests archiving bookings")
+        case .deliveries:
+            String(
+                localized: "They've arrived.", table: "Suggestions", bundle: .module,
+                comment: "Why the Inbox suggests archiving delivery updates")
+        case .receipts, .newsletters:
+            String(
+                localized: "You've read them.", table: "Suggestions", bundle: .module,
+                comment: "Why the Inbox suggests archiving receipts or newsletters")
+        case .promotions:
+            String(
+                localized: "More than a week old.", table: "Suggestions", bundle: .module,
+                comment: "Why the Inbox suggests archiving promotions")
+        case .sender:
+            String(
+                localized: "All more than a day old.", table: "Suggestions", bundle: .module,
+                comment: "Why the Inbox suggests archiving one sender's pile")
+        }
+    }
+
+    /// Why the Inbox suggests it, of one conversation.
+    private var oneReason: String {
+        switch kind {
+        case .signInCodes:
+            String(
+                localized: "It's expired.", table: "Suggestions", bundle: .module,
+                comment: "Why the Inbox suggests deleting one one-time code")
+        case .pastBookings:
+            String(
+                localized: "It's over.", table: "Suggestions", bundle: .module,
+                comment: "Why the Inbox suggests archiving one booking")
+        case .deliveries:
+            String(
+                localized: "It's arrived.", table: "Suggestions", bundle: .module,
+                comment: "Why the Inbox suggests archiving one delivery update")
+        case .receipts, .newsletters:
+            String(
+                localized: "You've read it.", table: "Suggestions", bundle: .module,
+                comment: "Why the Inbox suggests archiving one receipt or newsletter")
+        case .promotions:
+            String(
+                localized: "More than a week old.", table: "Suggestions", bundle: .module,
+                comment: "Why the Inbox suggests archiving promotions")
+        case .sender:
+            // A pile is never one conversation.
+            reason
+        }
     }
 
     /// "From Stratechery, Substack and 4 more."
@@ -200,6 +233,14 @@ enum SuggestionText {
     static let action = String(
         localized: "Action", table: "Suggestions", bundle: .module,
         comment: "Label of the picker for what an Inbox suggestion does")
+
+    static let nothingToClear = String(
+        localized: "Nothing to clear out", table: "Suggestions", bundle: .module,
+        comment: "Top of the Inbox when it has no batch suggestions")
+
+    static let nothingToClearHint = String(
+        localized: "Mail you're done with gathers here, ready to clear in one go.", table: "Suggestions",
+        bundle: .module, comment: "Under 'Nothing to clear out' at the top of the Inbox: what shows there")
 
     static let options = String(
         localized: "Options", table: "Suggestions", bundle: .module,

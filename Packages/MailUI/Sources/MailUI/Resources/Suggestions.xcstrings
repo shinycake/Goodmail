@@ -587,6 +587,39 @@
         }
       }
     },
+    "It's arrived." : {
+      "comment" : "Why the Inbox suggests archiving one delivery update",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "המשלוח הגיע."
+          }
+        }
+      }
+    },
+    "It's expired." : {
+      "comment" : "Why the Inbox suggests deleting one one-time code",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פג תוקפו."
+          }
+        }
+      }
+    },
+    "It's over." : {
+      "comment" : "Why the Inbox suggests archiving one booking",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ההזמנה כבר עברה."
+          }
+        }
+      }
+    },
     "Left out" : {
       "comment" : "VoiceOver: a conversation the reader unchecked, which the suggestion's action leaves alone",
       "localizations" : {
@@ -594,6 +627,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "לא כלולה"
+          }
+        }
+      }
+    },
+    "Mail you're done with gathers here, ready to clear in one go." : {
+      "comment" : "Under 'Nothing to clear out' at the top of the Inbox: what shows there",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כאן יתקבצו הודעות שכבר אפשר לפנות, כדי לפנות אותן בבת אחת."
           }
         }
       }
@@ -674,6 +718,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "לא עכשיו"
+          }
+        }
+      }
+    },
+    "Nothing to clear out" : {
+      "comment" : "Top of the Inbox when it has no batch suggestions",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אין מה לפנות"
           }
         }
       }
@@ -809,6 +864,17 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "You've read it." : {
+      "comment" : "Why the Inbox suggests archiving one receipt or newsletter",
+      "localizations" : {
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כבר נקראה."
           }
         }
       }

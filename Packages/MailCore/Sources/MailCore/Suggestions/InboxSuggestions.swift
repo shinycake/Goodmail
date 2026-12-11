@@ -1,7 +1,7 @@
 public import Foundation
 
 /// Groups the Inbox's conversations into the batch actions it offers (ADR-058). A conversation joins only the first
-/// kind it fits, in the order of `Kind.order`; a kind is offered once enough conversations fit it; at most `limit`
+/// kind it fits, in the order of `Kind.order`; a kind is offered once any conversation fits it, a pile once two do; at most `limit`
 /// are offered, codes first, then the biggest.
 ///
 /// Nothing the reader keeps in view joins: pinned, starred, a VIP's, awaiting a reply, back from snooze, or put aside
@@ -134,12 +134,12 @@ public enum InboxSuggestions {
             }
         }
 
-        /// The fewest conversations worth a suggestion.
+        /// The fewest conversations worth a suggestion: one is enough for a kind, as the Inbox always offers what it
+        /// can (Idan, 2026-12-11); a sender's pile takes two, as one is no pile.
         var minimum: Int {
             switch self {
-            case .codes, .bookings, .deliveries: 2
-            case .receipts, .promotions, .newsletters: 3
-            case .pile: 5
+            case .codes, .bookings, .deliveries, .receipts, .promotions, .newsletters: 1
+            case .pile: 2
             }
         }
 
