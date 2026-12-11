@@ -164,6 +164,7 @@ struct AppServices {
             SyntheticMailbox.deliverArrivalsIfRequested(to: model.database)
             TestMailTools.runIfRequested(model: model)
             model.startCannedGistsInSyntheticMailbox()
+            model.startCannedTriageInSyntheticMailbox()
         #endif
     }
 }

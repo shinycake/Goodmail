@@ -44,6 +44,8 @@ public final class MailboxViewController: UIViewController {
     var deleted: [ThreadSummary.ID: ContinuousClock.Instant] = [:]
     /// Whether the list takes changes as they come. Only the transitions in `MailboxViewController+Removal` change it.
     var listMotion = ListMotion.free
+    /// The suggestion the list shows above its rows, which its row follows. Only `showSuggestionShelf` changes it.
+    let shownSuggestion = ShownSuggestion()
     /// Select All or Empty Trash, waiting for the store to list every thread. Only `whenEveryThread` changes it.
     var everyThreadWait: Task<Void, Never>?
     /// A swiped row's Snooze, waiting for its suggested times before it asks until when. Only `askToSnooze` changes it.
@@ -109,7 +111,7 @@ public final class MailboxViewController: UIViewController {
         list.headerMode = .supplementary
         list.separatorConfiguration.bottomSeparatorInsets.leading = ThreadRowMetrics.textLeadingInset(for: display)
         collectionView = UICollectionView(
-            frame: view.bounds, collectionViewLayout: UICollectionViewCompositionalLayout.list(using: list))
+            frame: view.bounds, collectionViewLayout: makeLayout(list))
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.accessibilityIdentifier = "mailbox"
         collectionView.delegate = self
@@ -411,8 +413,11 @@ public final class MailboxViewController: UIViewController {
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { view, indexPath, id in
             view.dequeueConfiguredReusableCell(using: row, for: indexPath, item: id)
         }
-        dataSource.supplementaryViewProvider = { view, _, indexPath in
-            view.dequeueConfiguredReusableSupplementary(using: header, for: indexPath)
+        let suggestion = suggestionRegistration()
+        dataSource.supplementaryViewProvider = { view, kind, indexPath in
+            kind == Self.suggestionKind
+                ? view.dequeueConfiguredReusableSupplementary(using: suggestion, for: indexPath)
+                : view.dequeueConfiguredReusableSupplementary(using: header, for: indexPath)
         }
     }
 
@@ -435,6 +440,7 @@ public final class MailboxViewController: UIViewController {
         updateEmptyState()
         // The bars hold still with the list: threads going into a box leave the toolbar as it was until they are in.
         if isEditing, case .free = listMotion { updateSelectionChrome() }
+        showSuggestionShelf()
     }
 
     private func applySections(_ sections: [MailboxViewModel.Section], animated: Bool) {

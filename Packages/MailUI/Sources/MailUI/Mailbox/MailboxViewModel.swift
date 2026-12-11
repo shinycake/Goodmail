@@ -139,6 +139,12 @@ public final class MailboxViewModel {
     /// The Inbox's no-reply reminders, `nil` for any other list, and the threads they last named.
     @ObservationIgnored let noReply: NoReplyReminders?
     @ObservationIgnored private(set) var unanswered: [ThreadSummary] = []
+    /// The Inbox's batch suggestions, `nil` for any other list, and what they last offered. Only
+    /// `followSuggestions` changes `offeredSuggestions`.
+    @ObservationIgnored let suggestionsFeed: InboxSuggestionsFeed?
+    private(set) var offeredSuggestions: [InboxSuggestion] = []
+    /// The request to leave a pile's mailing list, while one is out; each waits for the one before.
+    @ObservationIgnored var leavingList: Task<Void, Never>?
     /// Search by meaning's threads, when the list shows a search's results (`RelatedSearch`).
     @ObservationIgnored let relatedThreads: (() -> AsyncThrowingStream<[ThreadSummary], any Error>)?
     @ObservationIgnored var related: [ThreadSummary] = []
@@ -167,6 +173,7 @@ public final class MailboxViewModel {
         woken: (() -> AsyncThrowingStream<[ThreadSummary.ID: Date], any Error>)? = nil,
         pins: (() -> AsyncThrowingStream<Set<ThreadSummary.ID>, any Error>)? = nil,
         noReply: NoReplyReminders? = nil,
+        suggestions: InboxSuggestionsFeed? = nil,
         related: (() -> AsyncThrowingStream<[ThreadSummary], any Error>)? = nil,
         filter: ListFilter = .none,
         didChangeFilter: ((ListFilter) -> Void)? = nil,
@@ -204,6 +211,7 @@ public final class MailboxViewModel {
         wokenThreads = woken
         pinnedThreads = pins
         self.noReply = noReply
+        suggestionsFeed = suggestions
         relatedThreads = related
         visit = FilterVisit(filter)
         window = ListWindow(windowed: source.isWindowed, needs: filter.isOn ? [.filter] : [])
@@ -224,6 +232,7 @@ public final class MailboxViewModel {
         async let woken: Void = followWoken()
         async let pins: Void = followPins()
         async let unanswered: Void = followUnanswered()
+        async let suggested: Void = followSuggestions()
         async let related: Void = followRelated()
         async let attachments: Void = followAttachments()
         async let named: Void = followName()
@@ -231,6 +240,7 @@ public final class MailboxViewModel {
         await woken
         await pins
         await unanswered
+        await suggested
         await related
         await attachments
         await named
@@ -332,6 +342,15 @@ public final class MailboxViewModel {
         }
     }
 
+    private func followSuggestions() async {
+        guard let suggestionsFeed else { return }
+        do {
+            for try await offered in suggestionsFeed.suggestions() { offeredSuggestions = offered }
+        } catch {
+            Self.log.error("The Inbox suggestions stopped: \(error, privacy: .private)")
+        }
+    }
+
     private func followUnreadCounts() async {
         guard case .categorised(let categories, _) = source else { return }
         do {
@@ -360,7 +379,7 @@ public final class MailboxViewModel {
         }
     }
 
-    private static let log = Logger(subsystem: "com.idanbirman.goodmail", category: "mailbox")
+    static let log = Logger(subsystem: "com.idanbirman.goodmail", category: "mailbox")
 
     /// Pinned threads first, newest on top, then threads back from snooze, latest woken on top, then those nobody
     /// answered, newest on top, then the rest by time. Threads the store held below the window show only among the

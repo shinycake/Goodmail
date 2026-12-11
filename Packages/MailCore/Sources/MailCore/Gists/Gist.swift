@@ -100,7 +100,13 @@ extension Gist {
     /// `text` from an email or a search, ready to quote between the `<email>`, `<messages>` or `<search>` tags the
     /// app's prompts use: with any such tag of its own taken out, so it can't end the quote and write after it.
     public static func fenced(_ text: String) -> String {
-        text.replacing(/<\/?\s*(email|messages|search)\s*>/.ignoresCase(), with: "")
+        // Again until none is left, since taking one out can join the text around it into another.
+        var fenced = text
+        while true {
+            let next = fenced.replacing(/<\/?\s*(email|messages|search)\s*>/.ignoresCase(), with: "")
+            if next == fenced { return fenced }
+            fenced = next
+        }
     }
 }
 

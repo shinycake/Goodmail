@@ -90,6 +90,7 @@ final class SyncScheduler {
                     group.addTask { await model.prefetchWhenConnectionAllows() }
                     group.addTask { await model.endReplyWatchesWhenTurnedOff() }
                     group.addTask { await model.forgetGistsWhenTurnedOff() }
+                    group.addTask { await model.forgetSuggestionsWhenTurnedOff() }
                     while !Task.isCancelled {
                         // Whether the reader is with the app as the round begins, so what it brings counts as seen.
                         let shown = presence.presence.showsMail
@@ -104,6 +105,7 @@ final class SyncScheduler {
                         // Each round, since leaving the foreground suspends them from a task of its own, which may
                         // land after a quick return's first round.
                         await model.gists.resume()
+                        await model.triage.resume()
                         do {
                             try await model.syncAll()
                             if shown { await model.markInboxSeen() }
