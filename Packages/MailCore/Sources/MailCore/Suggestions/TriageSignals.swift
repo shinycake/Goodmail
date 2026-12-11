@@ -22,8 +22,9 @@ extension Triage.Facts {
     /// Words that name a machine's round, never a person's inbox: `info@` or `billing@` may be someone's desk.
     private static let automatedNames: Set<String> = [
         "notification", "notifications", "notify", "alert", "alerts", "update", "updates", "news", "newsletter",
-        "newsletters", "digest", "mailer", "bounce", "bounces", "automated", "receipts", "orders", "shipping",
-        "shipment", "invoices", "marketing", "promo", "promotions", "offers", "deals",
+        "newsletters", "digest", "mailer", "bounce", "bounces", "automated", "receipt", "receipts", "order",
+        "orders", "tracking", "shipping", "shipment", "shipments", "invoice", "invoices", "marketing", "promo",
+        "promotions", "offers", "deals",
     ]
 
     /// Subdomains kept for bulk mail. Not `mail.` or `email.`, which universities give people, as `mail.huji.ac.il`.

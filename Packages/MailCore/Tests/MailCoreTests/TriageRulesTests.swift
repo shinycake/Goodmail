@@ -77,7 +77,8 @@ struct TriageRulesTests {
         ("no-reply@accounts.google.com", true), ("notifications@github.com", true), ("DoNotReply@bank.example", true),
         ("hello@em.uber.com", true), ("alerts@chase.com", true), ("dana@example.com", false),
         ("idan.birman@company.example", false), ("noa@mail.com", false), ("dana@mail.huji.ac.il", false),
-        ("info@bakery.example", false), ("account.manager@corp.example", false),
+        ("info@bakery.example", false), ("receipt@wolt.example", true), ("tracking@ups.example", true),
+        ("account.manager@corp.example", false),
     ])
     func aMachinesAddressIsKnown(_ address: String, _ automated: Bool) {
         #expect(Triage.Facts.looksAutomated(address) == automated)
