@@ -171,7 +171,7 @@ struct InboxSuggestionsTests {
     @Test func theModelCanSayNoToAnUnsubscribeLink() {
         let receiptsTooNew = (0..<3).map {
             Self.triaged(
-                Self.thread("r\($0)", from: "r\($0)@shop.example", ago: 2 * Self.day), Triage.Facts(origin: .bulk),
+                Self.thread("r\($0)", from: "r\($0)@shop.example", ago: 12 * Self.hour), Triage.Facts(origin: .bulk),
                 .answered(.receipt, .informational))
         }
         #expect(Self.suggest(receiptsTooNew).isEmpty)
@@ -259,5 +259,59 @@ extension InboxSuggestionsTests {
         let offered = Self.suggest(alerts)
         #expect(offered.first?.kind == .sender("alerts@bank.example"))
         #expect(offered.first?.actions.contains(.unsubscribeAndArchive) == false)
+    }
+
+    // MARK: - Without the model
+
+    @Test func aServicesNoticeWithNoLinkIsANotification() {
+        let alert = Self.triaged(
+            Self.thread("gh", from: "notifications@github.com"), Triage.Facts(origin: .personal, isAutomated: true))
+        let offered = Self.suggest([alert])
+        #expect(offered.map(\.kind) == [.notifications])
+        #expect(offered.first?.chooser == .rules)
+        let person = Self.triaged(Self.thread("dana", from: "dana@example.com"), Triage.Facts(origin: .personal))
+        #expect(Self.suggest([person]).isEmpty, "a person's mail is never suggested")
+    }
+
+    @Test func aListsInvoiceIsAReceiptNotANewsletter() {
+        let invoice = Self.triaged(
+            Self.thread("vet", from: "billing@vet.example"),
+            Triage.Facts(origin: .bulk, isAutomated: true, subjectSays: .receipt))
+        #expect(Self.suggest([invoice]).map(\.kind) == [.receipts])
+    }
+
+    @Test func aParcelTheSubjectSaysCameIsADelivery() {
+        let parcel = Self.triaged(
+            Self.thread("ups", from: "mcinfo@ups.com", unread: true),
+            Triage.Facts(origin: .personal, isAutomated: true, subjectSays: .delivered))
+        #expect(Self.suggest([parcel]).map(\.kind) == [.deliveries])
+    }
+
+    @Test func gmailsSocialAndUpdatesAreOffered() {
+        let social = Self.triaged(
+            Self.thread(
+                "li", from: "jobs@linkedin.com", unread: true,
+                labels: [
+                    SystemLabel.inbox, InboxCategory.social.labelID,
+                ]), Triage.Facts(origin: .bulk))
+        let update = Self.triaged(
+            Self.thread("bank", from: "bank@example.com", labels: [SystemLabel.inbox, InboxCategory.updates.labelID]),
+            Triage.Facts(origin: .personal))
+        #expect(Set(Self.suggest([social, update]).map(\.kind)) == [.social, .notifications])
+    }
+
+    @Test func monthOldPromotionsAreOfferedForDeleteYoungerOnesForArchive() {
+        let labels: Set<String> = [SystemLabel.inbox, InboxCategory.promotions.labelID]
+        let old = Self.triaged(Self.thread("old", from: "a@shop.example", ago: 31 * Self.day, labels: labels))
+        let week = Self.triaged(Self.thread("week", from: "b@shop.example", ago: 4 * Self.day, labels: labels))
+        let offered = Self.suggest([old, week])
+        #expect(offered.first { $0.kind == .stalePromotions }?.action == .delete)
+        #expect(offered.first { $0.kind == .promotions }?.members.map(\.id.threadID) == ["week"])
+    }
+
+    @Test func listMailLeftUnopenedForAWeekIsOffered() {
+        let unopened = Self.triaged(Self.thread("u", from: "news@paper.example", ago: 8 * Self.day, unread: true))
+        let fresh = Self.triaged(Self.thread("f", from: "news@other.example", ago: 3 * Self.day, unread: true))
+        #expect(Self.suggest([unopened, fresh]).map(\.kind) == [.unopened])
     }
 }

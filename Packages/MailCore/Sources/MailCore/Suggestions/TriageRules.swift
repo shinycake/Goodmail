@@ -13,7 +13,9 @@ extension Triage.Facts {
             origin: origin,
             hasCode: code.map { !books && !Self.namesAReference($0.passage) } ?? false,
             bookingEnds: markup.flatMap(Self.lastEnd),
-            readerWrote: readerWrote)
+            readerWrote: readerWrote,
+            isAutomated: Self.looksAutomated(latest.from.address),
+            subjectSays: Triage.SubjectSays(subject: latest.subject))
     }
 
     /// Whether the words naming a code say it's a booking's or an order's reference, which stays useful.

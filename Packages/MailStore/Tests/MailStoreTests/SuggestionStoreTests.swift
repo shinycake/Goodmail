@@ -159,4 +159,21 @@ struct SuggestionStoreTests {
         try ruleAll()
         #expect(try await suggestions().first?.members.count == 4)
     }
+
+    @Test func whatTheSenderAndSubjectTellIsKept() async throws {
+        let invoice = ThreadSummary(
+            id: id("vet"), subject: "Vet Care Invoice", snippet: "",
+            sender: Contact(name: "Vet Care", address: "billing@vet.example"), date: day, isUnread: false,
+            messageCount: 1, labelIDs: [SystemLabel.inbox])
+        try database.upsert([invoice])
+        try database.save(
+            [
+                Message(
+                    id: Message.ID(accountID: account.id, messageID: "m-vet"), threadID: "vet",
+                    from: Contact(name: "Vet Care", address: "billing@vet.example"), subject: "Vet Care Invoice",
+                    date: day, body: MessageBody(plain: "Thanks"))
+            ], inThread: id("vet"))
+        try ruleAll()
+        #expect(try await suggestions().map(\.kind) == [.receipts])
+    }
 }

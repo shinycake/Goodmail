@@ -13,10 +13,18 @@ public struct InboxSuggestion: Identifiable, Equatable, Sendable {
         /// Shipping updates for parcels that came.
         case deliveries
         case receipts
-        /// Promotions more than a week old.
+        /// Gmail's promotions more than a month old, offered for Delete: the rules found them, not the model.
+        case stalePromotions
+        /// Promotions more than three days old.
         case promotions
+        /// Gmail's social updates more than a day old.
+        case social
+        /// Services' notices the reader read: alerts, updates, account and security mail.
+        case notifications
         /// Mailing lists' mail the reader read.
         case newsletters
+        /// Lists' and services' mail left unopened for over a week.
+        case unopened
         /// A pile from one mailing list or service, by its address.
         case sender(String)
     }
@@ -63,11 +71,14 @@ public struct InboxSuggestion: Identifiable, Equatable, Sendable {
         self.canUnsubscribe = canUnsubscribe
     }
 
-    /// The action suggested. Apple's model never makes it Delete: only codes, which the rules find, suggest it.
+    /// The action suggested. Apple's model never makes it Delete: only codes and Gmail's month-old promotions, which
+    /// the rules find, suggest it.
     public var action: Action {
         switch kind {
-        case .signInCodes: .delete
-        case .pastBookings, .deliveries, .receipts, .promotions, .newsletters, .sender: .archive
+        case .signInCodes, .stalePromotions: .delete
+        case .pastBookings, .deliveries, .receipts, .promotions, .social, .notifications, .newsletters, .unopened,
+            .sender:
+            .archive
         }
     }
 

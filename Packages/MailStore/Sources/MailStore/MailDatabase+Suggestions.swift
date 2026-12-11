@@ -31,6 +31,16 @@ extension MailDatabase {
         }
     }
 
+    /// Adds what a sender's address and a subject tell (`Triage.Facts.isAutomated`, `subjectSays`), and forgets
+    /// every reading, so each conversation is read again with them.
+    static func addTriageSignals(_ db: Database) throws {
+        try db.execute(sql: "DELETE FROM threadTriage")
+        try db.alter(table: "threadTriage") { table in
+            table.add(column: "automated", .boolean).notNull().defaults(to: false)
+            table.add(column: "subjectSays", .text)
+        }
+    }
+
     /// How long a conversation put aside stays out of the suggestions, while no new message comes.
     static let dismissalLasts: TimeInterval = 30 * 24 * 3600
 
@@ -117,12 +127,15 @@ extension MailDatabase {
                 try db.execute(
                     sql: """
                         INSERT OR REPLACE INTO threadTriage
-                            (accountID, threadID, threadDate, origin, hasCode, bookingEnds, readerWrote, reading)
-                        SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM thread WHERE accountID = ? AND id = ?)
+                            (accountID, threadID, threadDate, origin, hasCode, bookingEnds, readerWrote, automated,
+                             subjectSays, reading)
+                        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                        WHERE EXISTS (SELECT 1 FROM thread WHERE accountID = ? AND id = ?)
                         """,
                     arguments: [
                         thread.accountID.rawValue, thread.threadID, item.date, facts.origin.stored, facts.hasCode,
-                        facts.bookingEnds, facts.readerWrote, facts.wantsReading ? "pending" : "skipped",
+                        facts.bookingEnds, facts.readerWrote, facts.isAutomated, facts.subjectSays?.rawValue,
+                        facts.wantsReading ? "pending" : "skipped",
                         thread.accountID.rawValue, thread.threadID,
                     ])
             }

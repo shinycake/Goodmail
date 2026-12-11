@@ -72,4 +72,26 @@ struct TriageRulesTests {
         let plain = Triage.Facts(latest: Self.message(plain: "No markup"), readerWrote: false, timeZone: Self.utc)
         #expect(plain.bookingEnds == nil)
     }
+
+    @Test(arguments: [
+        ("no-reply@accounts.google.com", true), ("notifications@github.com", true), ("DoNotReply@bank.example", true),
+        ("hello@email.uber.com", true), ("alerts@chase.com", true), ("dana@example.com", false),
+        ("idan.birman@company.example", false), ("noa@mail.com", false),
+    ])
+    func aMachinesAddressIsKnown(_ address: String, _ automated: Bool) {
+        #expect(Triage.Facts.looksAutomated(address) == automated)
+    }
+
+    @Test(arguments: [
+        ("Your receipt from Apple", Triage.SubjectSays.receipt), ("Austin Vet Care Invoice", .receipt),
+        ("קבלה על תשלום", .receipt), ("Your package was delivered", .delivered), ("החבילה הגיעה!", .delivered),
+    ])
+    func whatASubjectSaysIsRead(_ subject: String, _ says: Triage.SubjectSays) {
+        #expect(Triage.SubjectSays(subject: subject) == says)
+    }
+
+    @Test(arguments: ["Your package could not be delivered", "Dinner on Friday?", "In order to continue, sign in"])
+    func aSubjectThatSaysNeitherIsLeftAlone(_ subject: String) {
+        #expect(Triage.SubjectSays(subject: subject) == nil)
+    }
 }
