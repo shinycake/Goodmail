@@ -1,0 +1,10 @@
+From: Apple <no_reply@email.apple.example>
+To: you@example.com
+Subject: Your receipt
+Date: Mon, 30 Nov 2026 09:15:00 +0200
+Message-ID: <receipt1-19@example.com>
+MIME-Version: 1.0
+X-Goodmail-Days-Ago: 4
+Content-Type: text/plain; charset=utf-8
+
+Thanks for your order. Total: $24.90.

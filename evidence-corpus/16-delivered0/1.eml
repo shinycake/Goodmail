@@ -1,0 +1,10 @@
+From: Amazon <shipment@amazon.example>
+To: you@example.com
+Subject: Delivered: your package
+Date: Mon, 30 Nov 2026 09:15:00 +0200
+Message-ID: <delivered0-16@example.com>
+MIME-Version: 1.0
+X-Goodmail-Days-Ago: 3
+Content-Type: text/plain; charset=utf-8
+
+Your package was delivered to the front door.
