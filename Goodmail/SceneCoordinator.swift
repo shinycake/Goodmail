@@ -395,7 +395,6 @@ final class SceneCoordinator: NSObject {
                 woken: mailbox.labelID == SystemLabel.inbox ? { model.database.wokenThreads() } : nil,
                 pins: { model.database.pinnedThreads() },
                 noReply: mailbox.labelID == SystemLabel.inbox ? model.noReplyReminders(in: mailbox) : nil,
-                suggestions: mailbox.labelID == SystemLabel.inbox ? model.inboxSuggestions(in: mailbox) : nil,
                 filter: shown.filter,
                 didChangeFilter: { [weak self] filter in self?.navigator.send(.filter(filter)) },
                 attachmentThreads: { model.database.threadsHoldingAttachments() },

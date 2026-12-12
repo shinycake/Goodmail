@@ -13,7 +13,6 @@ struct AppleIntelligenceSection: View {
     @AppStorage(ListSummaries.isOnKey) private var summaries = true
     @AppStorage(CatchUpChoice.isOnKey) private var catchUp = true
     @AppStorage(SearchByMeaning.isOnKey) private var searchByMeaning = true
-    @AppStorage(InboxSuggestionChoice.isOnKey) private var inboxSuggestions = true
     @State private var status: SenseStatus?
     @Environment(\.scenePhase) private var scenePhase
 
@@ -46,12 +45,6 @@ struct AppleIntelligenceSection: View {
                 Text(
                     "Catch Up", tableName: "AppleIntelligence", bundle: .module,
                     comment: "Setting for the card that sums up new messages in a long conversation")
-            }
-            Toggle(isOn: $inboxSuggestions) {
-                Text(
-                    "Inbox Suggestions", tableName: "AppleIntelligence", bundle: .module,
-                    comment:
-                        "Setting for the row atop the Inbox that suggests clearing out mail the reader is done with")
             }
             if isOn {
                 Toggle(isOn: $summaries) {
@@ -92,26 +85,12 @@ struct AppleIntelligenceSection: View {
             localized:
                 "Smart Snooze suggests times from the dates in an email, such as the day before a flight. Suggestions can be wrong.",
             table: "AppleIntelligence", bundle: .module, comment: "Explains Smart Snooze")
-        let suggestions =
-            inboxSuggestions
-            ? " "
-                + (isOn
-                    ? String(
-                        localized:
-                            "Inbox Suggestions offers to clear out mail you're done with, such as old codes and newsletters you read.",
-                        table: "AppleIntelligence", bundle: .module, comment: "Explains Inbox Suggestions")
-                    : String(
-                        localized:
-                            "With Apple Intelligence off, Inbox Suggestions come from simple rules, such as old codes and newsletters you read.",
-                        table: "AppleIntelligence", bundle: .module,
-                        comment: "Explains Inbox Suggestions without Apple Intelligence"))
-            : ""
         guard isOn else {
             return snooze + " "
                 + String(
                     localized: "With Apple Intelligence off, the times come from the dates alone.",
                     table: "AppleIntelligence", bundle: .module,
-                    comment: "Explains Smart Snooze without Apple Intelligence") + suggestions
+                    comment: "Explains Smart Snooze without Apple Intelligence")
         }
         let catchUp =
             catchUp
@@ -142,10 +121,9 @@ struct AppleIntelligenceSection: View {
             comment: "Says where Apple's model reads an email")
         let canRunHere = status != .on(onDevice: .unavailable(.deviceNotEligible), privateCloud: nil)
         guard SenseChoices.isPrivateCloudEntitled, allowsPrivateCloud else {
-            return canRunHere
-                ? snooze + catchUp + suggestions + summaries + meaning + " " + onDevice : snooze + catchUp + suggestions
+            return canRunHere ? snooze + catchUp + summaries + meaning + " " + onDevice : snooze + catchUp
         }
-        return snooze + catchUp + suggestions + summaries + meaning + " " + onDevice + " "
+        return snooze + catchUp + summaries + meaning + " " + onDevice + " "
             + String(
                 localized:
                     "When it can't, Private Cloud Compute reads it on Apple's servers, which don't keep it and which Apple can't see into.",

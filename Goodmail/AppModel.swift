@@ -55,8 +55,6 @@ final class AppModel {
     let smartSnooze: SmartSnooze
     /// Writes the list's one-line summaries in the background (`Gist`).
     let gists: GistMaker
-    /// Reads the Inbox for its batch suggestions in the background (`InboxSuggestions`).
-    let triage: TriageMaker
     /// Says what a long conversation's new messages said, for the catch-up card.
     let catchUpReader: any CatchUpReader
     /// Says which times a conversation names are the reader's events, for the calendar chip.
@@ -143,8 +141,6 @@ final class AppModel {
         queryWidener = Self.makeQueryWidener(engine: sense)
         let gists = Self.makeGists(database: database, engine: sense)
         self.gists = gists
-        let triage = Self.makeTriage(database: database, engine: sense)
-        self.triage = triage
         let (storage, attachments) = (storage, attachmentsDirectory)
         let cache = database.blocking  // blocking-reads: allow: read only by `hasRoom`, on the prefetcher's actor
         let providers = Providers(accounts: followed, index: database.blocking) { id, provider in
@@ -158,9 +154,8 @@ final class AppModel {
                     hasRoom: { cache.hasRoomToPrefetch(under: storage.cacheLimit) },
                     didFinish: {
                         await Self.trim(database, attachments: attachments, limit: storage.cacheLimit)
-                        // The bodies it stored may want summaries, and the Inbox's suggestions may come from them.
+                        // The bodies it stored may want summaries.
                         await gists.start()
-                        await triage.start()
                     }))
         }
         self.providers = providers
@@ -449,7 +444,6 @@ final class AppModel {
                 for account in synced { await (try? prefetcher(for: account.id))?.start() }
                 await gists.start()
             }
-            await triage.start()
             await trimCache()
             await didChange?(.synced)
         }
@@ -486,7 +480,6 @@ final class AppModel {
         for session in providers.live.values { await session.prefetcher.cancel() }
         await threadFetcher.cancelReadAhead()
         await gists.suspend()
-        await triage.suspend()
     }
 
     /// Evicts the least recently read bodies and attachments when the cache is over its cap (ADR-007), and gives the

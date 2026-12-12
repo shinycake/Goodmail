@@ -45,28 +45,6 @@
         }
       }
     },
-    "Inbox Suggestions" : {
-      "comment" : "Setting for the row atop the Inbox that suggests clearing out mail the reader is done with",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הצעות בתיבת הדואר הנכנס"
-          }
-        }
-      }
-    },
-    "Inbox Suggestions offers to clear out mail you're done with, such as old codes and newsletters you read." : {
-      "comment" : "Explains Inbox Suggestions",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הצעות בתיבת הדואר הנכנס מציעות לפנות דואר שסיימת איתו, כמו קודים ישנים וידיעונים שקראת."
-          }
-        }
-      }
-    },
     "Long newsletters and conversations get a one-line summary in the list, marked with the Apple Intelligence symbol." : {
       "comment" : "Explains Summaries in the List",
       "localizations" : {
@@ -217,17 +195,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "כשמאז הקריאה האחרונה הגיעו לשיחה כמה הודעות, השלמת פערים מסכמת אותן מעל הראשונה."
-          }
-        }
-      }
-    },
-    "With Apple Intelligence off, Inbox Suggestions come from simple rules, such as old codes and newsletters you read." : {
-      "comment" : "Explains Inbox Suggestions without Apple Intelligence",
-      "localizations" : {
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "כש־Apple Intelligence כבויה, ההצעות בתיבת הדואר הנכנס מגיעות מכללים פשוטים, כמו קודים ישנים וידיעונים שקראת."
           }
         }
       }

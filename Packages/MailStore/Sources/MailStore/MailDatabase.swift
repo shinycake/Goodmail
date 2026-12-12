@@ -450,9 +450,10 @@ public final class MailDatabase: Sendable {
         migrator.registerMigration(
             "v46-style-sheet-snippets", foreignKeyChecks: .immediate, migrate: repairStyleSheetSnippets)
         migrator.registerMigration(
-            "v47-inbox-suggestions", foreignKeyChecks: .immediate, migrate: createInboxSuggestions)
+            "v47-inbox-suggestions", foreignKeyChecks: .immediate, migrate: retiredInboxSuggestions)
+        migrator.registerMigration("v48-triage-signals", foreignKeyChecks: .immediate, migrate: retiredTriageSignals)
         migrator.registerMigration(
-            "v48-triage-signals", foreignKeyChecks: .immediate, migrate: addTriageSignals)
+            "v49-drop-inbox-suggestions", foreignKeyChecks: .immediate, migrate: dropInboxSuggestions)
         return migrator
     }
 }

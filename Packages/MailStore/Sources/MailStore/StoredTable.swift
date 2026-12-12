@@ -9,7 +9,7 @@ import GRDB
 enum StoredTable: String, CaseIterable, Sendable {
     case account, accountsRevision, addedEvent, badgeSettings, label, message, messageSearch, outgoing, pin, replyWatch,
         smartMailbox,
-        snooze, suggestionDismissal, thread, threadGist, threadLabel, threadSearch, threadTriage, vip
+        snooze, thread, threadGist, threadLabel, threadSearch, vip
 
     /// The whole table, as what a stream follows.
     var region: Table<Row> { Table(rawValue) }
