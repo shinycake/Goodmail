@@ -109,7 +109,7 @@ public final class MailboxViewController: UIViewController {
         list.headerMode = .supplementary
         list.separatorConfiguration.bottomSeparatorInsets.leading = ThreadRowMetrics.textLeadingInset(for: display)
         collectionView = UICollectionView(
-            frame: view.bounds, collectionViewLayout: UICollectionViewCompositionalLayout.list(using: list))
+            frame: view.bounds, collectionViewLayout: MailboxListLayout(list))
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.accessibilityIdentifier = "mailbox"
         collectionView.delegate = self
