@@ -8,6 +8,13 @@ import UIKit
 /// blurs every row down to that place, as after trashing the last threads of a section scrolled under its header.
 /// A leaving header gets attributes of its own instead, which carry the same motion and fade but never a pin, so
 /// UIKit lets the header go from the edge effect as it leaves.
+///
+/// UIKit also decides whether rows lie under an edge effect, and so whether it blurs them, only when the list scrolls
+/// or the effect's style changes. An update that removes rows above the ones on screen scrolls the list by their
+/// height, to keep the rows on screen in place, before it has moved those rows (seen on iOS 27.2). With more than
+/// the top bars' height removed, nothing lies under them at that moment, so the top edge effect stops blurring and
+/// the rows that end up behind the bars stay sharp until the next scroll. Once an update has placed its rows, the
+/// layout has UIKit look again at what lies under the top edge.
 final class MailboxListLayout: UICollectionViewCompositionalLayout {
     convenience init(_ list: UICollectionLayoutListConfiguration) {
         self.init { _, environment in NSCollectionLayoutSection.list(using: list, layoutEnvironment: environment) }
@@ -21,6 +28,16 @@ final class MailboxListLayout: UICollectionViewCompositionalLayout {
                 ofKind: elementKind, at: elementIndexPath)
         else { return nil }
         return Self.unpinned(leaving, ofKind: elementKind)
+    }
+
+    override func finalizeCollectionViewUpdates() {
+        super.finalizeCollectionViewUpdates()
+        guard let edge = collectionView?.topEdgeEffect else { return }
+        // Setting the style the effect already has changes nothing, so it goes through another one and back. Both
+        // writes land in the same frame, so the other one never shows.
+        let style = edge.style
+        edge.style = style == .hard ? .soft : .hard
+        edge.style = style
     }
 
     /// A leaving section header's place, look and order on screen, without the pin. Any other kind of supplementary
