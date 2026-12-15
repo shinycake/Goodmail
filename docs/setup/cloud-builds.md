@@ -19,7 +19,7 @@ Setup also enables the tracked git hooks. Its first run in a fresh container tak
 
 ## In CI
 
-`.github/workflows/check.yml` runs the same `scripts/check` on main after each push, on an Ubuntu runner inside the `swift:6.4.2-noble` image. It checks `goodmail-sdk` out next to this repository with the `GOODMAIL_SDK_DEPLOY_KEY` secret, a read-only deploy key on goodmail-sdk, and builds the Darwin SDK fresh each run. A newer push cancels the run of an older one. Without that secret it runs only `scripts/check --lint` and warns. To create it, on the Mac: `dir=$(mktemp -d) && ssh-keygen -q -t ed25519 -N "" -C goodmail-ci -f "$dir/key" && gh repo deploy-key add "$dir/key.pub" -R shinycake/goodmail-sdk --title "goodmail CI (read-only)" && gh secret set GOODMAIL_SDK_DEPLOY_KEY -R shinycake/goodmail < "$dir/key"; rm -rf "$dir"`. After a Swift update, change the image tag along with `SWIFT_VERSION`.
+`.github/workflows/check.yml` runs the same `scripts/check` on main after each push, on an Ubuntu runner inside the `swift:6.4.3-noble` image. It checks `goodmail-sdk` out next to this repository with the `GOODMAIL_SDK_DEPLOY_KEY` secret, a read-only deploy key on goodmail-sdk, and builds the Darwin SDK fresh each run. A newer push cancels the run of an older one. Without that secret it runs only `scripts/check --lint` and warns. To create it, on the Mac: `dir=$(mktemp -d) && ssh-keygen -q -t ed25519 -N "" -C goodmail-ci -f "$dir/key" && gh repo deploy-key add "$dir/key.pub" -R shinycake/goodmail-sdk --title "goodmail CI (read-only)" && gh secret set GOODMAIL_SDK_DEPLOY_KEY -R shinycake/goodmail < "$dir/key"; rm -rf "$dir"`. After a Swift update, change the image tag along with `SWIFT_VERSION`.
 
 ## Mac Catalyst in the cloud
 
@@ -53,7 +53,7 @@ The watch also syncs Gmail and Outlook itself (ADR-023), so MailCore, MailStore,
 
 | Piece | Where from | Where to |
 | --- | --- | --- |
-| Swift 6.4.2, matching Xcode 27.2 | The official `swift:6.4.2-noble` Docker image, because cloud workers can't reach download.swift.org. `scripts/cloud/fetch-docker-layer.py` downloads its toolchain layer and checks the digest. It tries Google's mirror of Docker's official images (mirror.gcr.io) first, then Amazon ECR Public, then Docker Hub, three times each, because Docker Hub rate-limits anonymous pulls. | `/opt/swift`, plus `swift` and `swiftc` in `/usr/local/bin` |
+| Swift 6.4.3, for Xcode 27.3 | The official `swift:6.4.3-noble` Docker image, because cloud workers can't reach download.swift.org. Xcode 27.3 ships Swift 6.4.4, but Docker has no 6.4.4 image yet, and 6.4.3 compiles against its SDK. `scripts/cloud/fetch-docker-layer.py` downloads its toolchain layer and checks the digest. It tries Google's mirror of Docker's official images (mirror.gcr.io) first, then Amazon ECR Public, then Docker Hub, three times each, because Docker Hub rate-limits anonymous pulls. | `/opt/swift`, plus `swift` and `swiftc` in `/usr/local/bin` |
 | xtool 1.24.0 | GitHub release AppImage, checked against its pinned SHA-256 and unpacked because containers have no FUSE | `/opt/xtool`, plus `xtool` in `/usr/local/bin` |
 | `derq` stand-in | `scripts/cloud/derq`, for Mac Catalyst resource bundles | `/usr/bin/derq` |
 | Darwin SDK | Built by `xtool sdk build` from the Xcode subset in the private [`shinycake/goodmail-sdk`](https://github.com/shinycake/goodmail-sdk) repository: the checkout next to this one, or a fresh clone | `~/.swiftpm/swift-sdks/darwin.artifactbundle` |
@@ -74,4 +74,4 @@ scripts/cloud/export-xcode-sdk /Applications/Xcode-<version>.app ../goodmail-sdk
 cd ../goodmail-sdk && git add -A && git commit -m "Xcode <version> SDK subset" && git push
 ```
 
-Then raise `XCODE_VERSION` in `scripts/cloud/setup`, and `SWIFT_VERSION` to the Swift that ships with that Xcode. The export is about 220 MB, stored in parts under GitHub's 100 MB file limit. The repository must stay private, because Apple's Xcode license doesn't allow redistribution.
+Then raise `XCODE_VERSION` in `scripts/cloud/setup`, and `SWIFT_VERSION` to the Swift that ships with that Xcode, or the newest patch release Docker has an image for. The export is about 245 MB, stored in parts under GitHub's 100 MB file limit. The repository must stay private, because Apple's Xcode license doesn't allow redistribution.

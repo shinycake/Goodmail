@@ -3,7 +3,7 @@
 # into a checkout of the private goodmail-sdk repository, for scripts/cloud/setup to clone. Run it on the Mac after
 # each Xcode update, then commit and push goodmail-sdk (docs/setup/cloud-builds.md). Needs zstd (brew install zstd).
 #
-#   scripts/cloud/export-xcode-sdk /Applications/Xcode-27.2.0.app ../goodmail-sdk
+#   scripts/cloud/export-xcode-sdk /Applications/Xcode-27.3.0.app ../goodmail-sdk
 set -euo pipefail
 
 xcode="${1:?usage: export-xcode-sdk <Xcode.app> <goodmail-sdk checkout>}"

@@ -7,8 +7,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-SWIFT_VERSION=6.4.2
-XCODE_VERSION=27.2
+SWIFT_VERSION=6.4.3 # Xcode 27.3 ships 6.4.4, which has no official Docker image yet
+XCODE_VERSION=27.3
 XTOOL_VERSION=1.24.0 # with the AppImage checksums below
 SDK_REPO="${GOODMAIL_SDK_REPO:-https://github.com/shinycake/goodmail-sdk.git}"
 SWIFT_DIR=/opt/swift

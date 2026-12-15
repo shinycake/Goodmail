@@ -20,7 +20,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     # The image's Swift is the one Xcode ships with, so setup doesn't download its own.
-    container: swift:6.4.2-noble
+    container: swift:6.4.3-noble
     timeout-minutes: 45
     permissions:
       contents: read
