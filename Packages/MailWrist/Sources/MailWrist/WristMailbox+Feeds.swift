@@ -5,11 +5,10 @@ extension WristSnapshot {
     /// accounts it reads itself.
     ///
     /// - The accounts, their order and colors are the iPhone's.
-    /// - A direct account's rows and unread count come from the watch's own feed; a relayed account's from the
-    ///   iPhone's.
+    /// - A direct account's rows and unread count come strictly from the watch's own feed; a relayed account's from
+    ///   the iPhone's. Stale rows in the iPhone's snapshot are never brought back for a direct account.
     /// - The iPhone's extras are laid over the watch's rows: pins set, threads asleep or muted on the iPhone hidden,
     ///   and the accounts outside the Focus hidden. The iPhone's own rows already show them.
-    /// - A pinned row the watch doesn't hold is taken from the iPhone's snapshot.
     /// - Pinned first, then newest first, at most `rowLimit` rows.
     ///
     /// With no own feed, or no direct account, it is the iPhone's snapshot as it is.
@@ -28,11 +27,7 @@ extension WristSnapshot {
             row.isPinned = extras.pinned.contains(row.id)
             return row
         }
-        let held = Set(ownRows.map(\.id))
-        let phoneRows = phone.rows.filter { row in
-            guard direct.contains(row.id.accountID) else { return true }
-            return row.isPinned && !held.contains(row.id)
-        }
+        let phoneRows = phone.rows.filter { !direct.contains($0.id.accountID) }
         let newestFirst = (ownRows + phoneRows).sorted { $0.date > $1.date }
         var merged = phone
         merged.rows = Array(

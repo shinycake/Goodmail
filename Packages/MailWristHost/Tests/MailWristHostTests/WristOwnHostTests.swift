@@ -201,6 +201,35 @@ struct WristOwnHostTests {
         await host.catchUp()
         #expect(provider.changeRequests == before + 2, "the next catch-up runs afresh")
     }
+
+    @Test func followingPinsKeepsOlderLivePinnedInboxThreadsAndIgnoresDeletedAndForeignOnes() async throws {
+        let host = await host()
+        try await host.follow([gmail, icloud], independence: .on)
+        let threads = (0...WristSnapshot.rowLimit).map { index in
+            ThreadSummary(
+                id: ThreadSummary.ID(accountID: gmail.id, threadID: "t\(index)"), subject: "Subject \(index)",
+                snippet: "", sender: Contact(name: "Noa", address: "noa@x.com"),
+                date: Self.now - Double(index) * 60, isUnread: false, messageCount: 1, labelIDs: ["INBOX"])
+        }
+        let archived = ThreadSummary(
+            id: ThreadSummary.ID(accountID: gmail.id, threadID: "archived"), subject: "Gone", snippet: "",
+            sender: Contact(name: "Noa", address: "noa@x.com"), date: Self.now - 5_000, isUnread: false,
+            messageCount: 1, labelIDs: [])
+        try database.upsert(threads + [archived])
+
+        let oldPinned = threads[WristSnapshot.rowLimit].id
+        let deletedPin = ThreadSummary.ID(accountID: gmail.id, threadID: "deleted")
+        let foreignPin = ThreadSummary.ID(accountID: icloud.id, threadID: "i1")
+        try await host.follow(pins: [oldPinned, archived.id, deletedPin, foreignPin])
+
+        let afterPin = try await storedThreads()
+        #expect(afterPin.first == oldPinned.threadID)
+        #expect(!afterPin.contains("archived"))
+        #expect(!afterPin.contains("deleted"))
+
+        try await host.follow(pins: [])
+        #expect(!((try await storedThreads()).contains(oldPinned.threadID)))
+    }
 }
 
 final class MemoryKeychain: SecretStore {

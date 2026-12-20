@@ -1,4 +1,4 @@
-import MailCore
+public import MailCore
 import MailStore
 public import MailWrist
 
@@ -16,6 +16,19 @@ extension WristOwnHost {
         self.accounts = accounts
         turn(independence)
         publishFreshness()
+    }
+
+    /// Mirrors the iPhone's pins for the accounts the watch keeps, so live pinned conversations older than the
+    /// newest `WristSnapshot.rowLimit` still show at the top of the watch's own Inbox. Only threads still in the
+    /// Inbox appear (`inboxGlance`), so an orphaned pin never brings back a deleted, trashed, or archived row.
+    public func follow(pins: Set<ThreadSummary.ID>) throws {
+        let accounts = Set(try database.accounts().map(\.id))
+        let wanted = pins.filter { accounts.contains($0.accountID) }
+        let current = try database.pinnedThreadIDs()
+        var changes: [ThreadSummary.ID: Bool] = [:]
+        for id in wanted.subtracting(current) { changes[id] = true }
+        for id in current.subtracting(wanted) { changes[id] = false }
+        if !changes.isEmpty { try database.setPins(changes) }
     }
 
     private func drop(_ account: Account) throws {

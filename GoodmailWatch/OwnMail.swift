@@ -61,6 +61,7 @@ final class OwnMail {
     static func follow(_ mailbox: WristMailbox, on host: WristOwnHost) async throws {
         guard let following = Following(mailbox) else { return }
         try await host.follow(following.accounts, independence: following.independence)
+        if let pins = mailbox.extras?.pinned { try await host.follow(pins: pins) }
     }
 
     /// Asks for `chore`, done after the ones asked before it.
@@ -145,19 +146,34 @@ final class OwnMail {
         }
     }
 
-    /// Takes the accounts and the switch from each iPhone snapshot that changes them, and checks the mail after.
+    /// Takes the accounts, switch, and pins from each iPhone snapshot that changes them; checks the mail only when
+    /// the accounts or switch change.
     private func follow(_ inbox: WristInboxModel, threads: WristThreads, host: WristOwnHost) async {
-        var followed: Following?
-        for await following in Observations({ Following(inbox.mailbox) }) {
-            guard let following, following != followed else { continue }
-            followed = following
-            do {
-                try await host.follow(following.accounts, independence: following.independence)
-            } catch {
-                Self.log.error("Couldn't follow the iPhone's accounts: \(error, privacy: .private)")
+        var followed: FollowState?
+        for await state in Observations({
+            FollowState(following: Following(inbox.mailbox), pins: inbox.mailbox.extras?.pinned)
+        }) {
+            guard state != followed, let following = state.following else { continue }
+            let accountsChanged = following != followed?.following
+            if accountsChanged {
+                do {
+                    try await host.follow(following.accounts, independence: following.independence)
+                } catch {
+                    Self.log.error("Couldn't follow the iPhone's accounts: \(error, privacy: .private)")
+                }
             }
-            Self.resend(in: inbox, threads, sources: try? await host.sources(), from: host)
-            ask(.check)
+            if let pins = state.pins, accountsChanged || pins != followed?.pins {
+                do {
+                    try await host.follow(pins: pins)
+                } catch {
+                    Self.log.error("Couldn't follow the iPhone's pins: \(error, privacy: .private)")
+                }
+            }
+            followed = state
+            if accountsChanged {
+                Self.resend(in: inbox, threads, sources: try? await host.sources(), from: host)
+                ask(.check)
+            }
         }
     }
 
@@ -226,6 +242,11 @@ final class OwnMail {
         guard let own = inbox.mailbox.own else { return }
         show(own, sources: sources, from: host, in: inbox, threads)
     }
+}
+
+private nonisolated struct FollowState: Equatable, Sendable {
+    let following: Following?
+    let pins: Set<ThreadSummary.ID>?
 }
 
 /// What the watch's own mail takes from the iPhone: its accounts, without their counts, and the owner's switch.

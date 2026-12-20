@@ -91,14 +91,46 @@ struct WristFeedsTests {
         #expect(merged.accounts.map(\.unread) == [0, 1])
     }
 
-    @Test func aPinnedRowTheWatchDoesntHoldComesFromTheIPhone() {
-        let phone = snapshot([
-            row(gmail, "pinned-old", minutesAgo: 900, pinned: true), row(gmail, "unpinned", minutesAgo: 1),
-        ])
-        let own = snapshot([row(gmail, "g1", minutesAgo: 2)])
-        let extras = WristExtras(pinned: [id(gmail, "pinned-old")])
+    @Test func aDirectAccountsPinnedRowMissingFromTheWatchIsNotTakenFromTheIPhone() {
+        let stalePinned = row(gmail, "pinned-deleted", minutesAgo: 900, pinned: true)
+        let phone = snapshot([stalePinned, row(gmail, "unpinned", minutesAgo: 1)])
+        let extras = WristExtras(pinned: [stalePinned.id])
 
-        #expect(shown(phone: phone, own: own, extras: extras) == ["pinned-old", "g1"])
+        #expect(shown(phone: phone, own: snapshot([]), extras: extras).isEmpty, "Inbox Zero stays empty")
+        #expect(shown(phone: phone, own: snapshot([row(gmail, "g1", minutesAgo: 2)]), extras: extras) == ["g1"])
+    }
+
+    @Test func aPinnedRowHiddenByExtrasDoesNotLeakBackFromTheIPhone() {
+        let asleep = row(gmail, "asleep", minutesAgo: 10, pinned: true)
+        let muted = row(gmail, "muted", minutesAgo: 20, pinned: true)
+        let phone = snapshot([asleep, muted])
+        let own = snapshot([row(gmail, "asleep", minutesAgo: 10), row(gmail, "muted", minutesAgo: 20)])
+        let extras = WristExtras(pinned: [asleep.id, muted.id], asleep: [asleep.id], muted: [muted.id])
+
+        #expect(shown(phone: phone, own: own, extras: extras).isEmpty)
+
+        let outOfFocus = WristExtras(pinned: [asleep.id], focus: [icloud])
+        #expect(
+            shown(phone: snapshot([asleep]), own: snapshot([row(gmail, "asleep", minutesAgo: 10)]), extras: outOfFocus)
+                .isEmpty)
+    }
+
+    @Test func aDeletedPinnedRowOnADirectAccountStaysGoneAfterWatchConfirmsIt() throws {
+        var mailbox = WristMailbox()
+        let pinned = row(gmail, "amazon", minutesAgo: 900, pinned: true)
+        mailbox.receive(snapshot([pinned], extras: WristExtras(pinned: [pinned.id])), now: now)
+        mailbox.receiveOwn(snapshot([row(gmail, "amazon", minutesAgo: 900)]), sources: sources, now: now)
+
+        let trash = WristCommand(threads: [pinned.id], kind: .trash, madeAt: now, executor: .watch)
+        mailbox.perform(trash)
+        #expect(try #require(mailbox.shown).rows.isEmpty)
+
+        var ownAfter = snapshot([])
+        ownAfter.applied = [trash.id]
+        mailbox.receiveOwn(ownAfter, sources: sources, now: now)
+
+        #expect(mailbox.pending.isEmpty)
+        #expect(try #require(mailbox.shown).rows.isEmpty, "stale iPhone snapshot must not bring it back")
     }
 
     @Test func pinnedFirstThenNewestUpToTheRowLimit() {
