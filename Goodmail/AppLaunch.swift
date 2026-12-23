@@ -152,8 +152,12 @@ struct AppServices {
         model.senderRules.start()
         #if canImport(MailIntents)
             let spotlight = SpotlightIndexer(host: intents)
+            let follower = SpotlightFollower { await spotlight.apply($0) }
             model.didChange = { change in
-                await spotlight.follow(change)
+                switch change {
+                case .synced: await follower.follow(.refresh)
+                case .accountRemoved: await follower.follow(.rebuild)
+                }
                 WidgetCenter.shared.reloadAllTimelines()
             }
         #endif

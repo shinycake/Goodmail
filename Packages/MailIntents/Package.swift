@@ -21,10 +21,11 @@ let package = Package(
     name: "MailIntents",
     platforms: [.iOS("27.0"), .macCatalyst("27.0")],
     products: [.library(name: "MailIntents", targets: ["MailIntents"])],
-    dependencies: [.package(path: "../MailCore")],
+    dependencies: [.package(path: "../MailCore"), .package(path: "../TestSupport")],
     targets: [
         .target(name: "MailIntents", dependencies: ["MailCore"], swiftSettings: strictSwift),
-        .testTarget(name: "MailIntentsTests", dependencies: ["MailIntents"], swiftSettings: strictSwift),
+        .testTarget(
+            name: "MailIntentsTests", dependencies: ["MailIntents", "TestSupport"], swiftSettings: strictSwift),
     ],
     swiftLanguageModes: [.v6]
 )

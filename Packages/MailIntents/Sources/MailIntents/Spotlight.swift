@@ -9,7 +9,7 @@ public struct SpotlightIndexer: Sendable {
     let index: any SpotlightIndex
 
     public init(host: any MailIntentsHost) {
-        self.init(host: host, index: SystemSpotlightIndex())
+        self.init(host: host, index: QueuedSpotlightIndex(base: SystemSpotlightIndex()))
     }
 
     init(host: any MailIntentsHost, index: any SpotlightIndex) {

@@ -161,17 +161,20 @@
     }
 
     extension SpotlightIndexer {
-        /// Keeps Spotlight in step with each bulk change to the stored mail. A failure leaves the index as it was until
-        /// the next change; it is logged, since nothing on screen depends on it.
-        nonisolated func follow(_ change: AppModel.MailChange) async {
-            do {
-                switch change {
-                case .synced: try await refresh()
-                case .accountRemoved: try await rebuild()
+        /// Keeps Spotlight in step with one update's worth of bulk change to the stored mail. A failure leaves the
+        /// index as it was until the next change; it is logged, since nothing on screen depends on it. It reads the
+        /// database after whoever reported the change has moved on, so it keeps the app awake itself.
+        nonisolated func apply(_ update: SpotlightFollower.Update) async {
+            await BackgroundDatabaseWork.shared.run("Spotlight") {
+                do {
+                    switch update {
+                    case .refresh: try await refresh()
+                    case .rebuild: try await rebuild()
+                    }
+                } catch {
+                    Logger(subsystem: "com.idanbirman.goodmail", category: "spotlight")
+                        .error("Couldn't update Spotlight: \(error, privacy: .private)")
                 }
-            } catch {
-                Logger(subsystem: "com.idanbirman.goodmail", category: "spotlight")
-                    .error("Couldn't update Spotlight: \(error, privacy: .private)")
             }
         }
     }
