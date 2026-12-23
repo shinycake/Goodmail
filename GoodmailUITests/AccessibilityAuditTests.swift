@@ -211,6 +211,8 @@ final class AccessibilityAuditTests: XCTestCase {
             case .dynamicType, .contrast:
                 guard let element, element.exists, navigationBar.contains(element.frame) else { break }
                 return "the navigation bar's title and subtitle, which UIKit draws and sizes"
+            case .hitRegion where isLetterText(element):
+                return "the sender's own words and links in the message, at the size the email set"
             default:
                 break
             }
@@ -237,6 +239,19 @@ final class AccessibilityAuditTests: XCTestCase {
                 return "system secondary text, as iOS draws section headers and footers"
             }
             return nil
+        }
+
+        /// Whether `element` is text or a link inside a message's web page. Controls Goodmail adds to the page, such
+        /// as the one that unfolds a quote, are neither, so they are still checked.
+        @MainActor
+        private static func isLetterText(_ element: XCUIElement?) -> Bool {
+            guard let element, element.exists, !element.label.isEmpty,
+                element.elementType == .staticText || element.elementType == .link
+            else { return false }
+            let frame = element.frame
+            return XCUIApplication().webViews.descendants(matching: element.elementType)
+                .matching(NSPredicate(format: "label == %@", element.label))
+                .allElementsBoundByIndex.contains { $0.frame == frame }
         }
 
         /// The frame of the innermost scrolling area that holds `element`, or nil when none does.
