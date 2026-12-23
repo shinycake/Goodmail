@@ -6,10 +6,13 @@
 # after the build is out, and that push used to sit through the whole check.
 # Commits that change the app or its UI run the full UI suite (scripts/check --ui); the rest run the launch and smoke
 # tests. A ref the remote doesn't have yet is compared with origin/main, and one this clone can't compare runs it all.
+# When every pushed commit already passed what the push needs (scripts/check-stamp), the check doesn't run again.
 UI_PATHS=(Goodmail/ GoodmailUITests/ Packages/MailUI/ Goodmail.xcodeproj/)
+pushed=()  # the commits that send code
 suite=none # what the push needs, only ever raised: none, then gate, then full
 while read -r local_ref local_sha _remote_ref remote_sha; do
     [[ "$local_sha" =~ ^0+$ || "$local_ref" == refs/tags/* ]] && continue
+    pushed+=("$local_sha")
     [[ "$suite" == full ]] || suite=gate
     base=$remote_sha
     [[ "$base" =~ ^0+$ ]] && base=$(git merge-base origin/main "$local_sha" 2>/dev/null)
@@ -18,9 +21,24 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
         suite=full
     fi
 done
-check="$(git rev-parse --show-toplevel)/scripts/check"
+[[ "$suite" != none ]] || exit 0
+cd "$(git rev-parse --show-toplevel)" || exit 1
+check="$PWD/scripts/check"
+# A checkout from before the records has no scripts/check-stamp, and runs the check.
+if [[ -f scripts/check-stamp ]] && source scripts/check-stamp; then
+    required=$suite
+    [[ "$(uname)" != Linux ]] || required=linux # on Linux both suites run the same steps
+    uncovered=""
+    for sha in "${pushed[@]}"; do
+        stamp_covers "$sha" "$required" || uncovered=$sha
+    done
+    if [[ -z "$uncovered" ]]; then
+        echo "pre-push: skipping the check. The $required check already passed on every pushed commit:" "${pushed[@]}" >&2
+        exit 0
+    fi
+    echo "pre-push: no $required pass is recorded for ${uncovered:0:8}, so the check runs." >&2
+fi
 case "$suite" in
-    none) exit 0 ;;
     gate) exec "$check" ;;
     full) exec "$check" --ui ;;
 esac

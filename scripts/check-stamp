@@ -1,0 +1,70 @@
+# Sourced by scripts/check and .githooks/pre-push: the record that a commit passed the check, so pushing it doesn't
+# run the same check again. One file per commit under this worktree's git dir, never in the tree. The latest run on a
+# commit is what counts: starting one drops the commit's record, and only a pass on a clean tree writes a new one.
+# A gate run on a commit whose full pass still covers it keeps that suite: passing records full again, while failing or
+# being interrupted leaves no record. The tree is checked for cleanliness at the start and end of the run, not between.
+#
+# A record says which suite passed (gate: scripts/check; full: scripts/check --ui; linux: either, on Linux) and which
+# of the steps that depend on what's installed ran with it.
+
+stamp_file() { printf '%s/check-passed/%s' "$(git rev-parse --absolute-git-dir)" "$1"; }
+
+# scripts/check leaves these steps out where they can't run.
+has_node() { command -v node >/dev/null; }
+has_push_worker() { [[ -d PushWorker/node_modules ]]; }
+stamp_steps() {
+    ! has_node || printf ' node'
+    ! has_push_worker || printf ' pushworker'
+}
+
+# The commit the working tree holds exactly, or failure when it has anything else in it: staged, unstaged or untracked
+# files, or edits git was told to overlook (assume-unchanged, skip-worktree).
+stamp_clean_head() {
+    local changes overlooked
+    changes=$(git status --porcelain --untracked-files=normal --ignore-submodules=none) || return 1
+    overlooked=$(git ls-files -v | grep '^[a-zS]') || true
+    [[ -z "$changes$overlooked" ]] && git rev-parse --verify -q 'HEAD^{commit}'
+}
+
+# stamp_begin <suite>, before the check's first step.
+stamp_begin() {
+    stamp_suite=$1
+    stamp_ran=$(stamp_steps)
+    if stamp_sha=$(stamp_clean_head); then
+        if [[ "$stamp_suite" == gate ]] && stamp_covers "$stamp_sha" full; then stamp_suite=full; fi
+        rm -rf "$(stamp_file "$stamp_sha")"
+    else
+        stamp_sha=""
+    fi
+}
+
+# Once every step has passed. Never fails the check: without a record the push only runs it again.
+stamp_write() {
+    local file
+    if [[ -z "$stamp_sha" || "$(stamp_clean_head)" != "$stamp_sha" ]]; then
+        echo "No pass record: the working tree wasn't clean, or HEAD moved, during the check. A push runs it again."
+        return 0
+    fi
+    file=$(stamp_file "$stamp_sha")
+    # Written aside and renamed, so a reader never sees half a record.
+    if mkdir -p "${file%/*}" &&
+        printf 'goodmail-check-pass 1\ncommit %s\nsuite %s\nsteps%s\n' "$stamp_sha" "$stamp_suite" "$stamp_ran" \
+            >"$file.$$" && mv -f "$file.$$" "$file"; then
+        echo "Recorded the $stamp_suite check pass for ${stamp_sha:0:8}."
+    else
+        echo "⚠ Could not record the check pass, so a push runs the check again."
+    fi
+}
+
+# stamp_covers <sha> <suite>: the commit's record holds everything that suite would run here now.
+stamp_covers() {
+    local record pattern suite ran step
+    record=$(cat "$(stamp_file "$1")" 2>/dev/null) || return 1
+    pattern=$'^goodmail-check-pass 1\ncommit '"$1"$'\nsuite (gate|full|linux)\nsteps(( [a-z]+)*)$'
+    [[ "$record" =~ $pattern ]] || return 1
+    suite=${BASH_REMATCH[1]} ran="${BASH_REMATCH[2]} "
+    [[ "$suite" == "$2" || ("$2" == gate && "$suite" == full) ]] || return 1
+    for step in $(stamp_steps); do
+        [[ "$ran" == *" $step "* ]] || return 1
+    done
+}

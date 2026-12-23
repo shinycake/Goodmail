@@ -1,0 +1,235 @@
+#!/usr/bin/env bash
+# Tests of the check's pass records (scripts/check-stamp) with the real scripts/check and pre-push hook, pushing between
+# throwaway repositories. Every build and test runner is a stub, so it needs no Xcode and takes seconds.
+#
+#   scripts/tests/check-stamp
+# Single quotes hold code that a stub or a case runs later, with that case's variables.
+# shellcheck disable=SC2016,SC2034
+set -uo pipefail
+source_root=$(cd "$(dirname "$0")/../.." && pwd -P)
+tmp=$(mktemp -d) && tmp=$(cd "$tmp" && pwd -P) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE CLAUDE_CODE_REMOTE XCSLOT_WORKTREE XCSLOT_SLOT_DIR
+unset GIT_CONFIG_GLOBAL GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT XDG_CONFIG_HOME
+export HOME="$tmp/home" GIT_CONFIG_NOSYSTEM=1 GOODMAIL_BUILD_DIR="$tmp/build" RUNS="$tmp/runs"
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
+
+# A machine of our own: its platform is $FAKE_OS, and swift and node do nothing.
+mkdir -p "$HOME" "$tmp/bin" "$tmp/node-bin"
+stub() { printf '#!/usr/bin/env bash\n%s\n' "$2" >"$1" && chmod +x "$1"; }
+stub "$tmp/bin/uname" 'echo "${FAKE_OS:-Darwin}"'
+stub "$tmp/bin/swift" 'exit 0'
+stub "$tmp/node-bin/node" 'exit 0'
+# The real node, wherever this machine has one, stays off the PATH so the tests decide whether there is one.
+base_path="$tmp/bin"
+for tool in bash git cat cp rm mv mkdir grep sed tr wc dirname basename cut touch chmod; do
+    ln -s "$(command -v "$tool")" "$tmp/bin/$tool"
+done
+export FAKE_OS=Darwin PATH="$tmp/node-bin:$base_path"
+
+repo="$tmp/repo"
+git init -q --bare "$tmp/remote.git"
+git init -q -b main "$repo"
+cd "$repo" || exit 1
+mkdir -p .githooks scripts/cloud scripts/tests Goodmail docs PushWorker
+cp "$source_root/.githooks/pre-push" .githooks/
+cp "$source_root"/scripts/{check,check-stamp,build-paths} scripts/
+# Stubbing tests/check-stamp keeps the check under test from running this file again.
+for name in strict-swift intent-text configured-buttons blocking-reads cleanup cloud/ensure tests/check-stamp; do
+    stub "scripts/$name" 'exit 0'
+done
+# The runners: each logs its run, and fails or misbehaves when told to.
+stub scripts/check-mac 'echo "mac ${1:-gate}" >>"$RUNS"; eval "${DURING_CHECK:-}"; exit "${CHECK_STATUS:-0}"'
+stub scripts/ios-build 'echo linux >>"$RUNS"; exit "${CHECK_STATUS:-0}"'
+for package in MailCore GmailProvider MailStore IMAPProvider OutlookProvider MailWrist MailWristHost PlaneGame \
+    FieldDiagnostics; do mkdir -p "Packages/$package" && touch "Packages/$package/.keep"; done
+for root in GoodmailUITests GoodmailWatch GoodmailWatchWidgets NotificationService ShareExtension Widgets; do
+    mkdir -p "$root" && touch "$root/.keep"
+done
+echo node_modules/ >.gitignore
+echo one >docs/notes
+git add -A && git commit -qm base
+git remote add origin "$tmp/remote.git"
+git push -q origin main 2>/dev/null
+git config core.hooksPath .githooks
+
+failures=0 case_name=""
+fail() { failures=$((failures + 1)); echo "  ✘ $case_name: $1"; sed 's/^/      /' "$tmp/out"; }
+start() { case_name=$1; echo "▸ $1"; : >"$tmp/out"; : >"$RUNS"; }
+commit() { mkdir -p "$(dirname "$1")" && echo "$RANDOM$RANDOM" >>"$1" && git add -A && git commit -qm "$1"; }
+check() { scripts/check "$@" >"$tmp/out" 2>&1; }
+record() { echo "$(git rev-parse --absolute-git-dir)/check-passed/$(git rev-parse "${1:-HEAD}")"; }
+# push <expected runs, comma separated, or empty for none> <git push arguments>
+push() {
+    local expected=$1 got
+    shift
+    : >"$RUNS"
+    git push -q origin "$@" >"$tmp/out" 2>&1 || fail "push $* failed"
+    got=$(tr '\n' ',' <"$RUNS")
+    [[ "${got%,}" == "$expected" ]] || fail "push $* ran '${got%,}', expected '$expected'"
+}
+said() { grep -qF "$1" "$tmp/out" || fail "output lacks: $1"; }
+no_record() { [[ ! -e "$(record)" ]] || fail "a record was written"; }
+
+start "1. a recorded pass is accepted by a push to main"
+commit docs/notes
+check || fail "check failed"
+[[ -f "$(record)" ]] || fail "no record"
+push "" HEAD:main
+said "skipping the check"
+start "1. a full pass covers a UI push, and a push that only needs the gate"
+commit Goodmail/view && check --ui
+push "" HEAD:main
+commit docs/notes && check --ui
+push "" HEAD:main
+start "1. the hook's own pass is recorded, so a retried push skips"
+commit docs/notes
+push "mac gate" HEAD:refs/heads/first
+push "" HEAD:refs/heads/second
+
+start "2. an amended or new commit runs the check"
+commit docs/notes && check
+git commit -q --amend -m amended
+push "mac gate" HEAD:main
+commit docs/notes && check
+commit docs/notes
+push "mac gate" HEAD:main
+
+start "3. a failed check records nothing, and drops an earlier pass"
+commit docs/notes
+CHECK_STATUS=1 check && fail "check passed"
+no_record
+push "mac gate" HEAD:main
+commit docs/notes && check
+CHECK_STATUS=1 check --ui
+no_record
+
+start "3. a gate run keeps a full pass only if it passes"
+commit Goodmail/view && check --ui
+check || fail "check failed"
+grep -qx 'suite full' "$(record)" || fail "the gate pass didn't keep the full suite"
+push "" HEAD:main
+commit docs/notes && check --ui
+CHECK_STATUS=1 check && fail "check passed"
+no_record
+commit docs/notes && check --ui
+# The group's redirect hides bash's "Terminated" notice.
+{ DURING_CHECK='kill -TERM $PPID' check; } 2>/dev/null && fail "check passed"
+no_record
+push "mac gate" HEAD:main
+
+start "4. a dirty tree records nothing"
+dirty() {
+    commit docs/notes
+    eval "$1"
+    check || fail "check failed"
+    said "No pass record"
+    no_record
+    git reset -q --hard && git clean -qfd
+    push "mac gate" HEAD:main
+}
+dirty 'echo edit >>docs/notes'
+dirty 'echo edit >>docs/notes; git add docs/notes'
+dirty 'echo new >docs/untracked'
+dirty 'git config status.showUntrackedFiles no; echo new >docs/untracked'
+git config --unset status.showUntrackedFiles
+dirty 'git update-index --assume-unchanged docs/notes; echo edit >>docs/notes'
+git update-index --no-assume-unchanged docs/notes && git checkout -q docs/notes
+dirty 'git update-index --skip-worktree docs/notes; echo edit >>docs/notes'
+git update-index --no-skip-worktree docs/notes && git checkout -q docs/notes
+commit docs/notes
+DURING_CHECK='echo edit >>docs/notes' check
+no_record
+git checkout -q docs/notes
+DURING_CHECK='git commit -q --allow-empty -m moved' check
+no_record
+[[ ! -e "$(record HEAD~1)" ]] || fail "the commit HEAD left was recorded"
+push "mac gate" HEAD:main
+
+start "5. a gate pass doesn't cover a push that needs the full suite"
+commit Goodmail/view && check
+push "mac --ui" HEAD:main
+commit Goodmail/view
+check --lint
+no_record
+push "mac --ui" HEAD:main
+
+start "6. the pushed commit is what's checked, not HEAD"
+git checkout -q -b other
+commit docs/notes && check
+git checkout -q main
+push "" other:main
+git merge -q --ff-only other
+git checkout -q -b unchecked
+commit docs/notes
+git checkout -q main && check
+push "mac gate" unchecked:main
+git merge -q --ff-only unchecked
+
+start "7. several refs need every commit covered; deletions and tags send no code"
+commit docs/notes && check
+covered=$(git rev-parse HEAD)
+git checkout -q -b second
+commit docs/notes
+push "mac gate" "$covered:refs/heads/a" second:refs/heads/b
+push "" "$covered:refs/heads/c" second:refs/heads/d # the run above recorded second's commit
+push "" :refs/heads/a :refs/heads/b
+git tag v1 && push "" v1
+git checkout -q -b third
+commit docs/notes && check
+push "" third:refs/heads/e :refs/heads/c
+commit docs/notes
+push "mac gate" third:refs/heads/f :refs/heads/d
+git checkout -q main && git merge -q --ff-only third
+
+start "8. a missing, empty, malformed or tampered record runs the check"
+tampered() {
+    commit docs/notes && check
+    local file sha
+    file=$(record) sha=$(git rev-parse HEAD)
+    eval "$1"
+    push "mac gate" HEAD:main
+}
+tampered 'rm "$file"'
+tampered ': >"$file"'
+tampered 'echo garbage >"$file"'
+tampered 'printf "goodmail-check-pass 1\ncommit %s\n" "$sha" >"$file"'
+tampered 'printf "goodmail-check-pass 1\ncommit %040d\nsuite full\nsteps node\n" 0 >"$file"'
+tampered 'printf "goodmail-check-pass 1\ncommit %s\nsuite lint\nsteps node\n" "$sha" >"$file"'
+tampered 'echo extra >>"$file"'
+tampered 'rm "$file"; mkdir "$file"'
+
+start "a record without a step the hook would now run doesn't count"
+commit docs/notes
+PATH="$base_path" check
+push "mac gate" HEAD:main
+commit docs/notes && check
+mkdir -p PushWorker/node_modules
+stub "$tmp/node-bin/npm" 'exit 0'
+push "mac gate" HEAD:main
+rm -rf PushWorker/node_modules
+
+start "Linux and Mac records don't stand in for each other"
+commit docs/notes
+FAKE_OS=Linux check
+FAKE_OS=Darwin push "mac gate" HEAD:refs/heads/mac
+commit Goodmail/view
+FAKE_OS=Linux check || fail "Linux check failed"
+FAKE_OS=Linux push "" HEAD:main
+commit docs/notes && check --ui
+FAKE_OS=Linux push "linux" HEAD:main
+
+start "9. a linked worktree keeps its own records, out of git status"
+git worktree add -q -b linked "$tmp/linked"
+cd "$tmp/linked" || exit 1
+commit docs/notes
+check || fail "check failed"
+[[ "$(record)" == "$repo/.git/worktrees/linked/check-passed/"* && -f "$(record)" ]] || fail "record not in the worktree's git dir"
+[[ -z "$(git status --porcelain)" ]] || fail "git status isn't clean"
+push "" HEAD:main
+
+if ((failures)); then
+    echo "✘ $failures failures"
+    exit 1
+fi
+echo "✔ scripts/check-stamp tests passed"
